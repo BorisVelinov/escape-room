@@ -16,8 +16,8 @@
 ## Инсталирано
 | Инструмент | Версия | Път |
 |---|---|---|
-| Git | 2.48.1 | `C:\Program Files\Git` |
-| Git LFS | 3.6.1 | идва с Git |
+| Git | 2.56.1 | `C:\Program Files\Git` |
+| Git LFS | 3.8.1 | идва с Git |
 | Visual Studio Community 2026 | 18.13.2 | `C:\Program Files\Microsoft Visual Studio\18\Community` |
 | MSVC | 14.50.35717 (за Unreal), 14.52.37025 | във Visual Studio |
 | Windows SDK | 10.0.26100.0 | `C:\Program Files (x86)\Windows Kits\10` |
@@ -56,8 +56,6 @@ Visual Studio Community 2022 (17.12.4) е било на компютъра от�
 Документация: https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor
 
 ## Оставащи стъпки
-- [ ] Рестарт на Windows, за да довърши инсталацията на Visual Studio.
-- [ ] Обновяване на Git до 2.56.1. Не мина, защото друг процес ползва Git Bash. Команда, когато е затворен: `winget install --id Git.Git -e`
 - [ ] Unreal MCP: стъпките по-горе, когато има проект.
 
 ## Известни проблеми
