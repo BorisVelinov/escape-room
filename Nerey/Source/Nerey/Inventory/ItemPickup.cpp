@@ -41,10 +41,14 @@ void AItemPickup::ApplyItem()
 		return;
 	}
 	Mesh->SetStaticMesh(Item->Mesh);
-	Mesh->SetMaterial(0, Item->Material);
+	Mesh->EmptyOverrideMaterials();
+	if (Item->Material)
+	{
+		Mesh->SetMaterial(0, Item->Material);
+	}
 	Mesh->SetWorldScale3D(Item->MeshScale);
-	// Надписът стои точно пред предната страна (+X). Основните форми са 100 см.
-	Label->SetRelativeLocation(FVector(50.f + 0.1f / FMath::Max(Item->MeshScale.X, 0.01), 0.f, 0.f));
+	// Надписът стои точно пред предната страна (+X).
+	Label->SetRelativeLocation(FVector(Item->GetFrontOffset() / FMath::Max(Item->MeshScale.X, 0.01), 0.0, 0.0));
 	Label->SetVisibility(!Item->Label.IsEmpty());
 	Label->SetText(Item->Label);
 }

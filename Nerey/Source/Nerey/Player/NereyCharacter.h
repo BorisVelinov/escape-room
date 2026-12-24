@@ -37,6 +37,7 @@ public:
 	bool HasFlashlight() const { return bHasFlashlight; }
 	bool IsFlashlightOn() const;
 	bool IsAwake() const { return bAwake; }
+	int32 GetStepCount() const { return StepCount; }
 
 	/** 0: затворени очи, 1: отворени. */
 	float GetEyeOpenness() const { return EyeOpenness; }
@@ -60,6 +61,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> FlashlightSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TArray<TObjectPtr<USoundBase>> StepSounds;
+
+	/** Дължина на крачката в сантиметри. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	float StepLength = 78.f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
 	TObjectPtr<UCameraComponent> Camera;
@@ -87,6 +95,7 @@ private:
 
 	void UpdateWakeUp(float DeltaTime);
 	void FinishWakeUp();
+	void UpdateSteps(float DeltaTime);
 	void ShowHint(const FText& Text, float Seconds);
 
 	UPROPERTY(Transient)
@@ -98,6 +107,9 @@ private:
 	FText Hint;
 	FTimerHandle HintTimer;
 	float WakeUpTime = 0.f;
+	float StepDistance = 0.f;
+	int32 LastStep = INDEX_NONE;
+	int32 StepCount = 0;
 	float EyeOpenness = 0.f;
 	bool bAwake = false;
 	bool bHasFlashlight = false;

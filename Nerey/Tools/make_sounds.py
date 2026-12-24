@@ -1,0 +1,164 @@
+"""Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
+
+Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
+"""
+import io
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, fftconvolve, resample, sosfiltfilt
+
+RATE = 48000
+ASSETS = Path(__file__).resolve().parent.parent / "SourceAssets"
+TAPES = ASSETS / "Downloads" / "sounds"
+PACK = zipfile.ZipFile(TAPES / "100-CC0-wood-metal-SFX.zip")
+OUT = ASSETS / "Audio"
+
+
+def mono(source):
+    data, rate = sf.read(source, always_2d=True)
+    data = data.mean(axis=1)
+    return data if rate == RATE else resample(data, int(len(data) * RATE / rate))
+
+
+def tape(name, start, end):
+    path = next(p for p in TAPES.glob("*.wav") if p.name.startswith(name))
+    return mono(path)[int(start * RATE):int(end * RATE)]
+
+
+def pack(name):
+    entry = next(n for n in PACK.namelist() if n.endswith(f"{name}.ogg"))
+    return mono(io.BytesIO(PACK.read(entry)))
+
+
+def band(x, low=None, high=None):
+    if low:
+        x = sosfiltfilt(butter(2, low, "highpass", fs=RATE, output="sos"), x)
+    if high:
+        x = sosfiltfilt(butter(3, high, "lowpass", fs=RATE, output="sos"), x)
+    return x
+
+
+def pitch(x, factor):
+    """Под 1: по-ниско и по-бавно, като по-голям предмет."""
+    return resample(x, int(len(x) / factor))
+
+
+def fade(x, start=0.003, end=0.05):
+    x = x.copy()
+    a, b = int(start * RATE), int(end * RATE)
+    x[:a] *= np.linspace(0, 1, a)
+    x[-b:] *= np.linspace(1, 0, b)
+    return x
+
+
+def level(x, peak=1.0):
+    return x * peak / np.abs(x).max()
+
+
+def loudness(x, db):
+    x = x * 10 ** (db / 20) / np.sqrt((x ** 2).mean())
+    return np.tanh(x)
+
+
+def loop(x, seconds):
+    """Зацикля без щракване: краят прелива в началото."""
+    n = int(seconds * RATE)
+    head, tail = x[:n], x[-n:]
+    ramp = np.sqrt(np.linspace(0, 1, n))
+    return np.concatenate([head * ramp + tail * ramp[::-1], x[n:-n]])
+
+
+def mix(*parts):
+    """Части (секунда, звук)."""
+    out = np.zeros(max(int(t * RATE) + len(x) for t, x in parts))
+    for t, x in parts:
+        out[int(t * RATE):int(t * RATE) + len(x)] += x
+    return out
+
+
+def room(x, seconds=0.7, amount=0.35):
+    """Малко стоманено помещение: шум, който затихва, а високите честоти затихват по-бързо."""
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    noise = np.random.default_rng(3).standard_normal(n)
+    tail = band(noise, 150, 1800) * np.exp(-t * 6 / seconds) + 0.5 * band(noise, 1800, 6000) * np.exp(-t * 12 / seconds)
+    wet = fftconvolve(x, tail)
+    dry = np.concatenate([x, np.zeros(n - 1)])
+    return dry + amount * wet * np.abs(x).max() / np.abs(wet).max()
+
+
+def save(name, x, peak=0.8):
+    sf.write(OUT / f"{name}.wav", np.clip(level(x, peak), -1, 1), RATE, subtype="PCM_16")
+    print(f"{name}: {len(x) / RATE:.2f} s")
+
+
+def alarm():
+    x = tape("G45-15", 1.6, 9.0)
+    # Точният период на сигнала, за да не се усеща шевът.
+    envelope = band(np.abs(x), None, 12)[::48]
+    envelope = envelope - envelope.mean()
+    match = np.correlate(envelope, envelope, "full")[len(envelope):]
+    period = (450 + int(np.argmax(match[450:1100])) + 1) * 48
+    overlap = 0.06
+    body = x[:period * 6 + int(overlap * RATE)]
+    print(f"alarm period {period / RATE:.3f} s")
+    return loop(band(body, 180, 7000), overlap)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    save("S_Alarm", alarm())
+
+    # Фон: далечно боботене без ток и живият кораб след връщането му.
+    save("S_Rumble", loop(band(tape("G45-21", 25, 57), 28, 240), 3.0), 0.6)
+    save("S_Hum", loop(band(tape("G45-17", 14.5, 33), 40, 6000), 2.0), 0.6)
+
+    # Скърцане на корпуса: бавни, ниски откъси от огъната стомана.
+    girders = "METLMvmt"
+    for i, (start, end, factor) in enumerate(((2.2, 4.2, 0.55), (13.2, 15.4, 0.5), (29.8, 32.0, 0.6), (40.6, 42.8, 0.48)), 1):
+        x = band(pitch(tape(girders, start, end), factor), 35, 1500)
+        save(f"S_Creak_{i}", fade(room(fade(x, 0.5, 1.2), 1.8, 0.8), 0.01, 0.5))
+    x = band(pitch(tape("R16-30", 1.08, 2.0), 0.5), 60, 2500)
+    save("S_Creak_5", fade(room(fade(x, 0.02, 0.6), 1.8, 0.7), 0.01, 0.5), 0.6)
+
+    # Стъпки по стоманен под.
+    steps = tape("R10-56", 0, 7.3)
+    for i, start in enumerate((1.18, 1.70, 2.22, 2.74, 3.27, 3.81, 4.85, 5.99), 1):
+        x = band(steps[int(start * RATE):int((start + 0.42) * RATE)], 60, 5000)
+        save(f"S_Step_{i}", fade(x, 0.004, 0.2), 0.7)
+
+    # Искри: голямата дъга в таблото и малките от скъсания кабел.
+    arc = band(tape("G32-11", 17.35, 18.75), 90)
+    arc *= np.exp(-np.arange(len(arc)) / RATE * 2.6)
+    bang = level(band(pitch(pack("metal_slam_01"), 0.7), None, 3000), 1.0)
+    save("S_Spark", fade(room(mix((0, level(arc, 0.9)), (0, bang)), 0.6, 0.25), 0.001, 0.2), 0.95)
+    for i, (start, length) in enumerate(((6.4, 0.35), (12.35, 0.5), (22.0, 0.28)), 1):
+        x = band(tape("G32-11", start, start + length), 250)
+        x *= np.exp(-np.arange(len(x)) / RATE * 7)
+        save(f"S_Crackle_{i}", fade(x, 0.001, 0.08), 0.7)
+
+    # Табло
+    save("S_Fuse", fade(mix((0, 0.8 * level(pack("metal_close_01"))), (0.03, 0.4 * level(band(pack("tools_08"), None, 5000)))), 0.001))
+    clunk = level(band(pitch(pack("metal_slam_01"), 0.75), 40, 4500))
+    save("S_Lever", fade(room(mix((0, 0.35 * level(pack("metal_open_01"))), (0.3, clunk), (0.32, 0.5 * level(tape("R16-31", 0.33, 0.62)))), 0.5, 0.3), 0.001))
+    buzz = band(tape("G32-17", 6.5, 9.7), 45, 3500)
+    buzz *= np.interp(np.arange(len(buzz)) / RATE, (0, 0.05, 0.5, 1.4, 3.2), (0, 0.5, 0.35, 0.6, 0))
+    save("S_PowerUp", fade(room(mix((0, 0.9 * clunk), (0.05, level(buzz, 0.5)), (0.55, 0.5 * clunk)), 0.9, 0.35), 0.001, 0.4))
+
+    # Врата: резетата се освобождават, после крилото се движи тежко и опира.
+    hatch = level(tape("G45-30", 2.5, 4.1))
+    grind = level(fade(band(tape("G31-03", 14.3, 17.0), 45), 0.3, 0.5), 0.55)
+    stop = level(band(pitch(pack("metal_slam_01"), 0.55), None, 2500), 0.8)
+    save("S_Door", fade(room(mix((0, fade(hatch, 0.002, 0.5)), (0.7, grind), (2.35, stop)), 1.0, 0.35), 0.001, 0.4), 0.9)
+    save("S_Locker", fade(band(tape("G31-15", 2.7, 4.5), 80), 0.05, 0.3), 0.7)
+
+    # Дребни
+    save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
+    save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
+
+
+if __name__ == "__main__":
+    main()

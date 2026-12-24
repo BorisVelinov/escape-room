@@ -5,6 +5,7 @@
 
 class UItemDefinition;
 class ULabelComponent;
+class USparkComponent;
 class UPointLightComponent;
 class USoundBase;
 class UStaticMeshComponent;
@@ -61,6 +62,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> SparkSound;
 
+	/** Токът се връща. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> PowerSound;
+
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Cabinet;
 
@@ -86,7 +91,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Lever;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> SparkMesh;
+	TObjectPtr<USparkComponent> Sparks;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UPointLightComponent> SparkLight;
@@ -94,7 +99,6 @@ protected:
 private:
 	void UpdateSlot(int32 Slot);
 	void FinishPull();
-	void ShowSpark(bool bVisible);
 	bool IsLocked() const { return IsSolved() || LeverTime >= 0.f; }
 
 	UPROPERTY()

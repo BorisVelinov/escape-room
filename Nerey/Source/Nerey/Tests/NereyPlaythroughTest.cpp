@@ -4,6 +4,7 @@
 #include "Components/Button.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
+#include "Effects/SparkSource.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
@@ -23,6 +24,7 @@
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 #include "World/HingedDoor.h"
+#include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
 
 /**
@@ -328,6 +330,8 @@ private:
 		Wait(0.3);
 		TakeShot(TEXT("07_locked_door"));
 
+		Check(TEXT("Стъпките се чуват"), [] { return GetHero()->GetStepCount() >= 3; });
+		Check(TEXT("Кутията искри, докато няма ток"), [] { return FindActor<ASparkSource>([](ASparkSource& A) { return A.IsActive(); }) != nullptr; });
 		WalkTo(TEXT("ъгъла"), [] { return FVector(600.0, -80.0, 100.0); }, 20.f);
 		PickUp(TEXT("DA_Fuse_45"), TEXT("08_fuse_45"));
 		WalkTo(TEXT("масата"), [] { return FVector(320.0, -80.0, 100.0); }, 20.f);
@@ -403,6 +407,15 @@ private:
 		Wait(3.0);
 		Check(TEXT("100 A решава загадката"), [] { return GetPanel()->IsSolved(); });
 		TakeShot(TEXT("19_solved_panel"));
+		Check(TEXT("С тока тръгва и вентилацията, а искрите спират"), []
+		{
+			return FindActor<ANereyAtmosphere>([](ANereyAtmosphere& A) { return A.HasPower(); })
+				&& !FindActor<ASparkSource>([](ASparkSource& A) { return A.IsActive(); });
+		});
+		Check(TEXT("Аварийните лампи са угасени, а другите светят"), []
+		{
+			return FindActor<ANereyLamp>([](ANereyLamp& L) { return L.GetBrightness() != (L.IsEmergency() ? 0.f : 1.f); }) == nullptr;
+		});
 		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));

@@ -6,9 +6,13 @@
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class USpotLightComponent;
 class UStaticMeshComponent;
 
-/** Лампа, която реагира на загадка. Обикновената светва при решение, аварийната угасва. */
+/**
+ * Лампа, която реагира на загадка. Обикновената светва при решение, аварийната угасва.
+ * С BeamIntensity и SpinSpeed става сигнална: отражателят се върти и лъчът му обикаля стаята.
+ */
 UCLASS()
 class NEREY_API ANereyLamp : public AActor, public IPuzzleReceiver
 {
@@ -23,6 +27,7 @@ public:
 
 	/** 0: угасена, 1: свети напълно. */
 	float GetBrightness() const { return Brightness; }
+	bool IsEmergency() const { return bEmergency; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -42,8 +47,27 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Lamp")
 	float GlassGlow = 12.f;
 
+	/** Сила на въртящия се лъч в кандели. 0: няма лъч. */
+	UPROPERTY(EditAnywhere, Category = "Beacon")
+	float BeamIntensity = 0.f;
+
+	/** Обороти в секунда. */
+	UPROPERTY(EditAnywhere, Category = "Beacon")
+	float SpinSpeed = 0.f;
+
+	/** Светещата част. Материалът ѝ с име Glow се включва и изключва. */
 	UPROPERTY(VisibleAnywhere, Category = "Lamp")
 	TObjectPtr<UStaticMeshComponent> Glass;
+
+	UPROPERTY(VisibleAnywhere, Category = "Lamp")
+	TObjectPtr<UStaticMeshComponent> Housing;
+
+	/** Прозрачен капак. */
+	UPROPERTY(VisibleAnywhere, Category = "Lamp")
+	TObjectPtr<UStaticMeshComponent> Cover;
+
+	UPROPERTY(VisibleAnywhere, Category = "Beacon")
+	TObjectPtr<USpotLightComponent> Beam;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lamp")
 	TObjectPtr<UPointLightComponent> Light;

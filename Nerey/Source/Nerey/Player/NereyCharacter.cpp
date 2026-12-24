@@ -76,11 +76,13 @@ ANereyCharacter::ANereyCharacter()
 	Flashlight->SetupAttachment(Camera);
 	Flashlight->SetRelativeLocation(FVector(5.0, 9.0, -9.0));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Flashlight->SetIntensity(11.f);
+	Flashlight->SetIntensity(14.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
-	Flashlight->SetInnerConeAngle(6.f);
-	Flashlight->SetOuterConeAngle(31.f);
+	Flashlight->SetInnerConeAngle(1.f);
+	Flashlight->SetOuterConeAngle(36.f);
 	Flashlight->SetAttenuationRadius(1500.f);
+	Flashlight->SetSourceRadius(1.5f);
+	Flashlight->SetVolumetricScatteringIntensity(0.25f);
 	Flashlight->SetVisibility(false);
 
 	Watch = CreateDefaultSubobject<UWristWatchComponent>(TEXT("Watch"));
@@ -103,6 +105,30 @@ void ANereyCharacter::Tick(float DeltaTime)
 	if (!bAwake)
 	{
 		UpdateWakeUp(DeltaTime);
+	}
+	else
+	{
+		UpdateSteps(DeltaTime);
+	}
+}
+
+void ANereyCharacter::UpdateSteps(float DeltaTime)
+{
+	const float Speed = GetVelocity().Size2D();
+	if (Speed < 20.f || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		// След спиране първата крачка се чува по-скоро.
+		StepDistance = StepLength * 0.6f;
+		return;
+	}
+	StepDistance += Speed * DeltaTime;
+	if (StepDistance >= StepLength && !StepSounds.IsEmpty())
+	{
+		StepDistance -= StepLength;
+		++StepCount;
+		// Без два еднакви звука един след друг.
+		LastStep = (LastStep + FMath::RandRange(1, FMath::Max(1, StepSounds.Num() - 1)) + StepSounds.Num()) % StepSounds.Num();
+		UGameplayStatics::PlaySound2D(this, StepSounds[LastStep], FMath::FRandRange(0.3f, 0.45f), FMath::FRandRange(0.88f, 1.02f));
 	}
 }
 

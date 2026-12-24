@@ -1,6 +1,7 @@
 #include "World/NereyLamp.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -15,30 +16,48 @@ ANereyLamp::ANereyLamp()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	Glass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Glass"));
-	Glass->SetMobility(EComponentMobility::Movable);
-	Glass->SetCastShadow(false);
-	SetRootComponent(Glass);
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+
+	const auto MakePart = [this](FName Name)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Part->SetupAttachment(RootComponent);
+		Part->SetMobility(EComponentMobility::Movable);
+		Part->SetCastShadow(false);
+		return Part;
+	};
+	Glass = MakePart(TEXT("Glass"));
+	Housing = MakePart(TEXT("Housing"));
+	Cover = MakePart(TEXT("Cover"));
 
 	Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
-	Light->SetupAttachment(Glass);
-	Light->SetUsingAbsoluteScale(true);
+	Light->SetupAttachment(RootComponent);
 	Light->SetIntensityUnits(ELightUnits::Candelas);
 	Light->SetAttenuationRadius(900.f);
 	Light->SetSourceRadius(4.f);
+
+	Beam = CreateDefaultSubobject<USpotLightComponent>(TEXT("Beam"));
+	Beam->SetupAttachment(Glass);
+	Beam->SetIntensityUnits(ELightUnits::Candelas);
+	Beam->SetAttenuationRadius(1100.f);
+	Beam->SetInnerConeAngle(12.f);
+	Beam->SetOuterConeAngle(34.f);
+	Beam->SetSourceRadius(2.f);
+	Beam->SetVisibility(false);
 }
 
 void ANereyLamp::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	Light->SetLightColor(Color);
+	Beam->SetLightColor(Color);
 	ApplyBrightness(bEmergency ? 1.f : 0.f);
 }
 
 void ANereyLamp::BeginPlay()
 {
 	Super::BeginPlay();
-	GlassMaterial = Glass->CreateDynamicMaterialInstance(0);
+	GlassMaterial = Glass->CreateDynamicMaterialInstance(FMath::Max(Glass->GetMaterialIndex(TEXT("Glow")), 0));
 	if (GlassMaterial)
 	{
 		GlassMaterial->SetVectorParameterValue(TEXT("Color"), Color);
@@ -51,6 +70,8 @@ void ANereyLamp::ApplyBrightness(float NewBrightness)
 	Brightness = NewBrightness;
 	Light->SetIntensity(Intensity * Brightness);
 	Light->SetVisibility(Brightness > 0.f);
+	Beam->SetIntensity(BeamIntensity * Brightness);
+	Beam->SetVisibility(BeamIntensity * Brightness > 0.f);
 	if (GlassMaterial)
 	{
 		GlassMaterial->SetScalarParameterValue(TEXT("Glow"), GlassGlow * Brightness);
@@ -85,6 +106,10 @@ void ANereyLamp::OnPuzzleResult(EPuzzleResult Result)
 void ANereyLamp::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (SpinSpeed != 0.f && Brightness > 0.f)
+	{
+		Glass->AddLocalRotation(FRotator(0.0, 360.0 * SpinSpeed * DeltaTime, 0.0));
+	}
 	if (Mode == EMode::Steady)
 	{
 		return;

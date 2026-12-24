@@ -1,13 +1,12 @@
 #include "Player/WristWatchComponent.h"
 
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/WidgetComponent.h"
 #include "Core/CountdownSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInterface.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -27,33 +26,21 @@ UWristWatchComponent::UWristWatchComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	// На пауза ръката не мърда, но екранът показва последното време (00:00 при загуба).
 	PrimaryComponentTick.bTickEvenWhenPaused = true;
-
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-
-	ForearmMesh = CylinderFinder.Object;
-	CasingMesh = CubeFinder.Object;
-}
-
-void UWristWatchComponent::AddMesh(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Placement)
-{
-	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
-	Part->SetupAttachment(this);
-	Part->SetStaticMesh(Mesh);
-	Part->SetMaterial(0, Material);
-	Part->SetRelativeTransform(Placement);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Part->SetCastShadow(false);
-	Part->RegisterComponent();
 }
 
 void UWristWatchComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Предмишницата минава хоризонтално зад часовника.
-	AddMesh(ForearmMesh, ForearmMaterial, FTransform(FRotator(0.0, 0.0, 90.0), FVector(5.0, -9.0, -1.0), FVector(0.075, 0.075, 0.42)));
-	AddMesh(CasingMesh, CasingMaterial, FTransform(FRotator::ZeroRotator, FVector(0.9, 0.0, 0.0), FVector(0.015, 0.138, 0.082)));
+	for (UStaticMesh* Mesh : Parts)
+	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
+		Part->SetupAttachment(this);
+		Part->SetStaticMesh(Mesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(false);
+		Part->RegisterComponent();
+	}
 
 	// Лицето на Widget Component е по +X, а трябва да гледа към камерата.
 	Screen = NewObject<UWidgetComponent>(GetOwner());
@@ -66,6 +53,19 @@ void UWristWatchComponent::BeginPlay()
 	Screen->SetWidgetClass(ScreenClass);
 	Screen->PrimaryComponentTick.bTickEvenWhenPaused = true;
 	Screen->RegisterComponent();
+
+	// Екранът огрява ръката и корпуса на часовника.
+	UPointLightComponent* Glow = NewObject<UPointLightComponent>(GetOwner());
+	Glow->SetupAttachment(this);
+	Glow->SetRelativeLocation(FVector(-13.0, 3.0, 5.0));
+	Glow->SetIntensityUnits(ELightUnits::Candelas);
+	Glow->SetIntensity(GlowIntensity);
+	Glow->SetLightColor(FLinearColor(1.f, 0.62f, 0.42f));
+	Glow->SetAttenuationRadius(60.f);
+	Glow->SetSourceRadius(4.f);
+	Glow->SetCastShadows(false);
+	Glow->SetVolumetricScatteringIntensity(0.f);
+	Glow->RegisterComponent();
 
 	SetRelativeLocation(LoweredLocation);
 	SetPartsVisible(false);

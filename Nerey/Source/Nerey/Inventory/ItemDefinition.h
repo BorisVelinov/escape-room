@@ -31,9 +31,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UStaticMesh> Mesh;
 
+	/** Празно: предметът ползва материалите на самия модел. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UMaterialInterface> Material;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	FVector MeshScale = FVector::OneVector;
+
+	/** Разстояние от центъра до мястото на надписа, малко пред лицето (+X), в сантиметри. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
+	float LabelOffset = 0.f;
+
+	double GetFrontOffset() const;
 };

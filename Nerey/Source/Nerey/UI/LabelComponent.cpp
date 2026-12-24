@@ -7,7 +7,9 @@
 
 namespace
 {
-	constexpr float PixelsPerCm = 16.f;
+	constexpr float PixelsPerCm = 32.f;
+	/** Размерите на шрифта са избрани при 16 точки на сантиметър. */
+	constexpr float FontScale = PixelsPerCm / 16.f;
 }
 
 void ULabelWidget::SetLabel(const FText& Text, const FLinearColor& TextColor, const FLinearColor& BackColor, float FontSize)
@@ -60,7 +62,7 @@ void ULabelComponent::Refresh()
 {
 	if (ULabelWidget* Label = Cast<ULabelWidget>(GetUserWidgetObject()))
 	{
-		Label->SetLabel(Text, TextColor, BackColor, FontSize);
+		Label->SetLabel(Text, TextColor, BackColor, FontSize * FontScale);
 		RequestRenderUpdate();
 	}
 }

@@ -2,6 +2,7 @@
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Effects/SparkComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
@@ -20,7 +21,7 @@ namespace
 	constexpr float LeverUpAngle = 55.f;
 	constexpr float LeverDownAngle = -55.f;
 	constexpr float SparkDuration = 0.7f;
-	constexpr float SparkIntensity = 5.f;
+	constexpr float SparkIntensity = 9.f;
 }
 
 EPuzzleResult FFuseRule::Evaluate(TConstArrayView<int32> Fuses, int32 SlotCount, int32 RequiredLoad)
@@ -43,7 +44,6 @@ AFusePanel::AFusePanel()
 	Fuses.SetNum(SlotCount);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
@@ -97,13 +97,9 @@ AFusePanel::AFusePanel()
 	LeverPivot->SetRelativeRotation(FRotator(LeverUpAngle, 0.0, 0.0));
 	Lever = MakeBox(TEXT("Lever"), LeverPivot, FVector(10.0, 0.0, 0.0), FVector(20.0, 5.0, 4.0));
 
-	SparkMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SparkMesh"));
-	SparkMesh->SetupAttachment(RootComponent);
-	SparkMesh->SetStaticMesh(SphereFinder.Object);
-	SparkMesh->SetRelativeLocation(FVector(18.0, -18.0, -4.0));
-	SparkMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	SparkMesh->SetCastShadow(false);
-	SparkMesh->SetVisibility(false);
+	Sparks = CreateDefaultSubobject<USparkComponent>(TEXT("Sparks"));
+	Sparks->SetupAttachment(RootComponent);
+	Sparks->SetRelativeLocation(FVector(18.0, -18.0, -4.0));
 
 	SparkLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("SparkLight"));
 	SparkLight->SetupAttachment(RootComponent);
@@ -203,10 +199,14 @@ void AFusePanel::UpdateSlot(int32 Slot)
 	if (Fuse)
 	{
 		FuseMeshes[Slot]->SetStaticMesh(Fuse->Mesh);
-		FuseMeshes[Slot]->SetMaterial(0, Fuse->Material);
+		FuseMeshes[Slot]->EmptyOverrideMaterials();
+		if (Fuse->Material)
+		{
+			FuseMeshes[Slot]->SetMaterial(0, Fuse->Material);
+		}
 		FuseMeshes[Slot]->SetRelativeScale3D(Fuse->MeshScale);
 		FuseLabels[Slot]->SetText(Fuse->Label);
-		FuseLabels[Slot]->SetRelativeLocation(FuseMeshes[Slot]->GetRelativeLocation() + FVector(Fuse->MeshScale.X * 50.0 + 0.1, 0.0, 0.0));
+		FuseLabels[Slot]->SetRelativeLocation(FuseMeshes[Slot]->GetRelativeLocation() + FVector(Fuse->GetFrontOffset(), 0.0, 0.0));
 	}
 	UGameplayStatics::PlaySoundAtLocation(this, FuseSound, Sockets[Slot]->GetComponentLocation());
 }
@@ -263,17 +263,16 @@ void AFusePanel::Tick(float DeltaTime)
 	if (SparkTime >= 0.f)
 	{
 		SparkTime += DeltaTime;
-		if (SparkTime >= SparkDuration)
+		const float Fade = FMath::Max(0.f, 1.f - SparkTime / SparkDuration);
+		SparkLight->SetVisibility(Fade > 0.f && FMath::FRand() < 0.35f + 0.6f * Fade);
+		SparkLight->SetIntensity(SparkIntensity * Fade * FMath::FRandRange(0.4f, 1.f));
+		if (FMath::FRand() < Fade)
+		{
+			Sparks->Burst(6, GetActorForwardVector() - FVector(0.0, 0.0, 0.3), 70.f, 330.f);
+		}
+		if (Fade <= 0.f)
 		{
 			SparkTime = -1.f;
-			ShowSpark(false);
-		}
-		else
-		{
-			const float Fade = 1.f - SparkTime / SparkDuration;
-			ShowSpark(FMath::FRand() < 0.35f + 0.6f * Fade);
-			SparkLight->SetIntensity(SparkIntensity * Fade * FMath::FRandRange(0.4f, 1.f));
-			SparkMesh->SetRelativeScale3D(FVector(FMath::FRandRange(0.02f, 0.09f) * (0.4f + Fade)));
 		}
 	}
 }
@@ -285,16 +284,14 @@ void AFusePanel::FinishPull()
 	if (Result == EPuzzleResult::TooHigh)
 	{
 		SparkTime = 0.f;
-		ShowSpark(true);
-		UGameplayStatics::PlaySoundAtLocation(this, SparkSound, SparkMesh->GetComponentLocation());
+		Sparks->Burst(70, GetActorForwardVector() + FVector(0.0, 0.0, 0.2), 65.f, 420.f);
+		UGameplayStatics::PlaySoundAtLocation(this, SparkSound, Sparks->GetComponentLocation());
+	}
+	else if (Result == EPuzzleResult::Solved)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, PowerSound, GetActorLocation());
 	}
 	ReportResult(Result);
-}
-
-void AFusePanel::ShowSpark(bool bVisible)
-{
-	SparkMesh->SetVisibility(bVisible);
-	SparkLight->SetVisibility(bVisible);
 }
 
 #undef LOCTEXT_NAMESPACE

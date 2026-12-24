@@ -4,7 +4,6 @@
 #include "Components/SceneComponent.h"
 #include "WristWatchComponent.generated.h"
 
-class UMaterialInterface;
 class UStaticMesh;
 class UTextBlock;
 class UWidgetComponent;
@@ -61,20 +60,13 @@ protected:
 	FVector LoweredLocation = FVector(24.0, -14.0, -38.0);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	TObjectPtr<UStaticMesh> ForearmMesh;
+	float GlowIntensity = 0.07f;
 
+	/** Ръката и корпусът на часовника. Нулата им е средата на екрана. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	TObjectPtr<UMaterialInterface> ForearmMaterial;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	TObjectPtr<UStaticMesh> CasingMesh;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	TObjectPtr<UMaterialInterface> CasingMaterial;
+	TArray<TObjectPtr<UStaticMesh>> Parts;
 
 private:
-	void AddMesh(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Placement);
-
 	UPROPERTY(Transient)
 	TObjectPtr<UWidgetComponent> Screen;
 
