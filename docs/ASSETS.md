@@ -37,7 +37,7 @@
 | G45-21 Submarine Interior General | същата | тих фон |
 | G45-30 Submarine Hatch Opening | същата | врата |
 | G31-03 Huge Metal Door, G31-15 Small Metal Door | [GOLD TAPE 31](https://archive.org/details/GOLD_TAPE_31_Doors) | врата, шкаф |
-| G32-11 Sparks from Panel, G32-17 Electrical Buzz | [GOLD TAPE 32](https://archive.org/details/GOLD_TAPE_32_Electricity) | искри, връщане на тока |
+| G32-11 Sparks from Panel, G32-17 Electrical Buzz | [GOLD TAPE 32](https://archive.org/details/GOLD_TAPE_32_Electricity) | искри, връщане на тока, грешен код на сейфа |
 | METLMvmt-GIRDERS Steel girders wrench and tear | [SSE Library METAL](https://archive.org/details/SSE_Library_METAL) | скърцане на корпуса |
 | R16-30 Large Metal Squeak, R16-31 Metal Clank and Ring | [Red Library Metal](https://archive.org/details/Red_Library_Metal) | скърцане, лост |
 | R10-56 Footsteps on Metal Staircase | [Red Library Footsteps 2](https://archive.org/details/Red_Library_Footsteps_2) | стъпки |
@@ -53,7 +53,7 @@
 | Ресурс | Източник | Лиценз |
 |---|---|---|
 | Шрифт Roboto (интерфейс и табели) | Unreal Engine 5.9 | Apache 2.0 |
-| Куб за искрите и дима | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
+| Куб за искрите, дима и простите форми на загадка 2 | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
 
 ## Собствена работа
 | Ресурс | Как се прави |

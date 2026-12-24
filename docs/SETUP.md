@@ -61,6 +61,14 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Звук | записан от играта: всичко се чува, без претоварване. Не е слушан от човек |
 | Не е проверено | игра от човек, друг компютър, цели 60 минути, бутоните „Продължи“ и „Изход“ |
 
+Загадка 2, етап А (прости форми):
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 7 от 7 минават |
+| Цялата игра | автоматичният играч минава двете загадки от събуждането до края, в редактора |
+| Скорост | 103 FPS средно, 88 за най-бавния 1%, на 1920x1080 без ограничение |
+| Не е проверено | игра от човек; Windows билдът още е само със загадка 1 |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -86,9 +94,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" NereyEditor Win64 Development -Project="$PWD\Nerey\Nerey.uproject" -WaitMutex
 ```
 
-Бързи тестове (комбинации, табло, инвентар, таймер, загуба):
+Бързи тестове (комбинации, табло, сейф, врата с карта, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -133,6 +141,10 @@ uv run --with pillow --with numpy python Nerey\Tools\models\signs.py "C:\Program
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
 
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "simple,items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
+
+За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
+
 Компилаторът е закован на MSVC 14.50 в `Nerey/Source/*.Target.cs`. В редактора Esc спира Play, затова паузата се пробва с `Play.bat`.
 
 ## Unreal MCP
@@ -162,6 +174,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\signs.py "C:\Program
 - **Грешка C4459 само при билд:** Unreal обединява файловете и общо име като `Gravity` се сблъсква с негово. Давай на константите по-точни имена, например `SparkGravity`.
 - **Размазан образ при мащаб на Windows над 100%:** оправено с `bAllowHighDPIInGameMode` в `DefaultEngine.ini`. С флаг `-unattended` трябва и `bAllowHighDpiWhenUnattended`, иначе тестовете мерят в по-ниска резолюция.
 - **Материалът излиза сив или модел е ръбест в играта:** липсва разрешение (usage) за Nanite или Instanced Static Meshes. Задава се в `build_prototype.py`. В лога пише „missing usage flag“.
+- **Прост куб излиза целият в ръжда:** няма цвят по върховете. Ползвай материалите `MI_Simple_*`.
 - **Димът с материал Volume върху куб** се рисуваше гъст, каквото и число да се зададе. Вместо него има равномерна мъгла и облачета (`SmokeComponent`).
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.
