@@ -40,6 +40,10 @@ namespace
 		{ TEXT("9_canteen_back"), FVector(900.0, -390.0, 90.0), FVector(900.0, -100.0, 110.0) },
 		{ TEXT("a_cabin"), FVector(850.0, 145.0, 90.0), FVector(905.0, 330.0, 105.0) },
 		{ TEXT("b_cabin_side"), FVector(830.0, 240.0, 90.0), FVector(1008.0, 190.0, 120.0) },
+		{ TEXT("c_bunk"), FVector(885.0, 175.0, 90.0), FVector(745.0, 270.0, 95.0) },
+		{ TEXT("d_table"), FVector(905.0, -250.0, 90.0), FVector(790.0, -310.0, 75.0) },
+		{ TEXT("e_galley"), FVector(890.0, -290.0, 90.0), FVector(1000.0, -340.0, 110.0) },
+		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 
 	UWorld* GetPhotoWorld()

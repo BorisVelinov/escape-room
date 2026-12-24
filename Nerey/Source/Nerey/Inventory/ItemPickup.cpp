@@ -1,12 +1,20 @@
 #include "Inventory/ItemPickup.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/NereyCharacter.h"
 #include "UI/LabelComponent.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
+
+namespace
+{
+	/** Най-малкото разстояние от средата на предмета, на което той още се хваща. */
+	constexpr double GripRadius = 2.5;
+}
 
 AItemPickup::AItemPickup()
 {
@@ -15,6 +23,13 @@ AItemPickup::AItemPickup()
 	Mesh->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
 	Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	SetRootComponent(Mesh);
+
+	Grip = CreateDefaultSubobject<UBoxComponent>(TEXT("Grip"));
+	Grip->SetupAttachment(Mesh);
+	Grip->SetUsingAbsoluteScale(true);
+	Grip->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Grip->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Grip->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	Label = CreateDefaultSubobject<ULabelComponent>(TEXT("Label"));
 	Label->SetupAttachment(Mesh);
@@ -47,6 +62,12 @@ void AItemPickup::ApplyItem()
 		Mesh->SetMaterial(0, Item->Material);
 	}
 	Mesh->SetWorldScale3D(Item->MeshScale);
+	if (Item->Mesh)
+	{
+		const FBox Bounds = Item->Mesh->GetBoundingBox();
+		Grip->SetRelativeLocation(Bounds.GetCenter());
+		Grip->SetBoxExtent((Bounds.GetExtent() * Item->MeshScale).ComponentMax(FVector(GripRadius)));
+	}
 	// Надписът стои точно пред предната страна (+X).
 	Label->SetRelativeLocation(FVector(Item->GetFrontOffset() / FMath::Max(Item->MeshScale.X, 0.01), 0.0, 0.0));
 	Label->SetVisibility(!Item->Label.IsEmpty());

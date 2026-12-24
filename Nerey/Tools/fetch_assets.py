@@ -18,12 +18,18 @@ HEADERS = {"User-Agent": "asset-script/1.0"}
 
 # Poly Haven: име и резолюция
 TEXTURES = {"green_metal_rust": "2k", "rusty_metal_04": "2k", "rusty_metal_05": "2k", "rust_coarse_01": "2k",
-            "metal_plate": "2k", "denim_fabric_05": "1k", "scuffed_cement": "1k"}
+            "metal_plate": "2k", "denim_fabric_05": "1k", "scuffed_cement": "1k",
+            "walnut_veneer": "2k", "lacquered_cherry_wood": "1k", "poly_wool_herringbone": "1k", "cotton_jersey": "1k", "brown_leather": "1k"}
+# Снимки за рамките в каютата: изрязват се от панорами на Poly Haven
+PANORAMAS = ("gray_pier", "white_cliff_top")
 MODELS = {name: "1k" for name in (
     "small_plastic_torch", "metal_toolbox", 
     "old_gas_mask", "retro_multimeter", "clipboard", "metal_stool_02",
     "pipe_wrench", "combination_wrench", "flathead_screwdriver", "life_jacket",
-    "metal_jerrycan", "binder_notebook", "vintage_spacecraft_instrument")}
+    "metal_jerrycan", "binder_notebook", "vintage_spacecraft_instrument",
+    "desk_lamp_arm_01", "alarm_clock_01", "round_spectacles", "seadogs_compass", "painted_wooden_chair_01",
+    "modified_thermos", "vintage_binocular", "bronze_whale_statue", "pot_enamel_01", "vintage_electric_kettle", "wooden_spoon",
+    "wooden_cutting_board", "chess_set", "lemon", "metal_jug", "carrot_cake")}
 
 # archive.org, архивът на USC (Craig Smith), CC0
 ARCHIVE = {
@@ -34,9 +40,13 @@ ARCHIVE = {
     "GOLD_TAPE_31_Doors": ["G31-03-Huge Metal Door", "G31-15-Small Metal Door"],
     "SSE_Library_METAL": ["MOVEMENT/METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC"],
     "Red_Library_Metal": ["R16-30-Large Metal Squeak", "R16-31-Metal Clank and Ring"],
-    "Red_Library_Footsteps_2": ["R10-56-Footsteps on Metal Staircase"],
+    "Red_Library_Footsteps_2": ["R10-56-Footsteps on Metal Staircase", "R10-43-Footsteps on Hard Hollow Floor"],
+    "GOLD_TAPE_53_54_Water": ["G53-16-Water Drip"],
+    "SSE_Library_CLOCKS": ["TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC"],
 }
-OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip"}
+OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+         # Ръкописен шрифт с кирилица, SIL Open Font License
+         "fonts/BadScript-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/badscript/BadScript-Regular.ttf"}
 
 
 def read(url, tries=4):
@@ -77,6 +87,11 @@ def model_jobs(name, size):
         yield folder / path, info["url"], info["md5"]
 
 
+def panorama_job(name):
+    url = json.loads(read(f"https://api.polyhaven.com/files/{name}"))["tonemapped"]["url"]
+    return OUT / "panoramas" / f"{name}.jpg", url, None
+
+
 def main():
     jobs = [(OUT / path, url, None) for path, url in OTHER.items()]
     for item, names in ARCHIVE.items():
@@ -88,6 +103,7 @@ def main():
                      pool.map(lambda a: list(model_jobs(*a)), MODELS.items())):
             for found in part:
                 jobs += found
+        jobs += pool.map(panorama_job, PANORAMAS)
         done = sum(pool.map(fetch, jobs))
     print(f"{len(jobs)} files, {done / 1e6:.0f} MB downloaded")
 

@@ -152,6 +152,13 @@ def main():
     wrong = band(tape("G32-17", 6.9, 7.65), 90, 4500)
     save("S_Wrong", fade(wrong * np.interp(np.arange(len(wrong)) / RATE, (0, 0.02, 0.28, 0.31, 0.37, 0.4, 0.75), (0, 1, 1, 0, 0, 1, 1)), 0.002, 0.05), 0.6)
 
+    # Каюта и столова: будилник, капеща чешма, стъпки по линолеум.
+    save("S_Clock", loop(band(tape("CLOCKTick", 5, 14), 300, 9000), 0.1), 0.5)
+    save("S_Drip", loop(band(tape("G53-16", 6.0, 29.0), 200, 7000), 0.5), 0.6)
+    soft = tape("R10-43", 0, 7)
+    for i, start in enumerate((2.55, 3.11, 3.63, 4.17, 4.73, 5.29), 1):
+        save(f"S_Soft_{i}", fade(band(soft[int(start * RATE):int((start + 0.38) * RATE)], 60, 2600), 0.004, 0.2), 0.55)
+
     # Врата: резетата се освобождават, после крилото се движи тежко и опира.
     hatch = level(tape("G45-30", 2.5, 4.1))
     grind = level(fade(band(tape("G31-03", 14.3, 17.0), 45), 0.3, 0.5), 0.55)

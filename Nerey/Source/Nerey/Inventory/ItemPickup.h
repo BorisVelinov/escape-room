@@ -5,6 +5,7 @@
 #include "ItemPickup.generated.h"
 
 class UItemDefinition;
+class UBoxComponent;
 class ULabelComponent;
 class USoundBase;
 class UStaticMeshComponent;
@@ -35,6 +36,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Item")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/** Невидима зона около предмета. Така и тънък ключ се хваща лесно с мерника. */
+	UPROPERTY(VisibleAnywhere, Category = "Item")
+	TObjectPtr<UBoxComponent> Grip;
 
 	UPROPERTY(VisibleAnywhere, Category = "Item")
 	TObjectPtr<ULabelComponent> Label;

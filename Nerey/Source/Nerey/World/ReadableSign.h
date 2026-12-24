@@ -5,6 +5,7 @@
 #include "ReadableSign.generated.h"
 
 class ULabelComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 /** Табела, снимка или бележка в света. С Document се чете и отблизо с E. */
@@ -41,6 +42,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Sign")
 	float FontSize = 30.f;
+
+	/** Готов модел с нарисуван текст. Тогава Text служи само за описание, а Size и FontSize не важат. */
+	UPROPERTY(EditAnywhere, Category = "Sign")
+	TObjectPtr<UStaticMesh> Model;
 
 	/** Лицето е по +X, а нулата е гърбът. */
 	UPROPERTY(VisibleAnywhere, Category = "Sign")

@@ -498,7 +498,7 @@ def case():
             latch = Frame((x, sx * 25.2, 21), (1, 0, 0), (0, 0, 1), (0, sx, 0))
             m.box((0, -1, 0.8), (4.4, 8, 1), "Steel", latch, bevel=0.3)
             m.box((0, 3.6, 1.1), (5.4, 1.6, 1.8), "Steel", latch, bevel=0.4)
-    m.picture(30, 7.5, rect("compartment"), "Signs", Frame((13, 0, 29.95)))
+    m.picture(30, 7.5, rect("compartment"), "Signs", Frame((13, 0, 29.95), (1, 0, 0), (0, -1, 0), (0, 0, 1)))
     return m
 
 

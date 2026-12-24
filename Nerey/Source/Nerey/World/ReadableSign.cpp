@@ -27,6 +27,13 @@ AReadableSign::AReadableSign()
 void AReadableSign::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	Label->SetVisibility(Model == nullptr);
+	if (Model)
+	{
+		Board->SetStaticMesh(Model);
+		Board->SetRelativeTransform(FTransform::Identity);
+		return;
+	}
 	Board->SetRelativeScale3D(FVector(1.0, Size.X + 2.0, Size.Y + 2.0) / 100.0);
 	Label->Setup(Size, FontSize);
 	Label->SetText(Text);

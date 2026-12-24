@@ -123,13 +123,15 @@ void ANereyCharacter::UpdateSteps(float DeltaTime)
 		return;
 	}
 	StepDistance += Speed * DeltaTime;
-	if (StepDistance >= StepLength && !StepSounds.IsEmpty())
+	const AActor* Floor = GetCharacterMovement()->CurrentFloor.HitResult.GetActor();
+	const TArray<TObjectPtr<USoundBase>>& Sounds = Floor && Floor->ActorHasTag(TEXT("SoftFloor")) && !SoftStepSounds.IsEmpty() ? SoftStepSounds : StepSounds;
+	if (StepDistance >= StepLength && !Sounds.IsEmpty())
 	{
 		StepDistance -= StepLength;
 		++StepCount;
 		// Без два еднакви звука един след друг.
-		LastStep = (LastStep + FMath::RandRange(1, FMath::Max(1, StepSounds.Num() - 1)) + StepSounds.Num()) % StepSounds.Num();
-		UGameplayStatics::PlaySound2D(this, StepSounds[LastStep], FMath::FRandRange(0.7f, 0.95f), FMath::FRandRange(0.88f, 1.02f));
+		LastStep = (LastStep + FMath::RandRange(1, FMath::Max(1, Sounds.Num() - 1)) + Sounds.Num()) % Sounds.Num();
+		UGameplayStatics::PlaySound2D(this, Sounds[LastStep], FMath::FRandRange(0.7f, 0.95f), FMath::FRandRange(0.88f, 1.02f));
 	}
 }
 

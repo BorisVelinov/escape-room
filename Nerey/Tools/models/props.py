@@ -269,8 +269,31 @@ LIBRARY = {
     "pipe_wrench": (None, (0, 0, 0), 1.0), "combination_wrench": (None, (90, 0, 0), 1.0), "flathead_screwdriver": (None, (0, 0, 0), 1.0),
     "life_jacket": (None, (0, 0, 0), 1.0), "metal_jerrycan": (None, (0, 0, 0), 1.0),
     "binder_notebook": (("binder_notebook",), (0, 0, 0), 1.0), "vintage_spacecraft_instrument": (None, (0, 0, 0), 1.0),
-   
+    # Каютата и столовата
+    "desk_lamp_arm_01": (None, (0, 0, 0), 0.62), "alarm_clock_01": (None, (0, 0, 0), 0.7), "round_spectacles": (None, (0, 0, 0), 1.0),
+    "seadogs_compass": (None, (0, 0, 0), 1.0), "painted_wooden_chair_01": (None, (0, 0, 0), 0.94), "modified_thermos": (None, (0, 0, 0), 1.0),
+    "vintage_binocular": (None, (0, 0, 0), 1.0), "bronze_whale_statue": (None, (0, 0, 0), 0.17), "pot_enamel_01": (None, (0, 0, 0), 1.0),
+    "vintage_electric_kettle": (None, (0, 0, 0), 0.85), "wooden_spoon": (None, (0, 0, 0), 1.0), "wooden_cutting_board": (None, (0, 0, 0), 0.8),
+    "chess_set": (None, (0, 0, 0), 0.62), "lemon": (None, (0, 0, 0), 1.0), "metal_jug": (None, (0, 0, 0), 1.0),
 }
+
+
+def slot_name(asset, name):
+    """Името на материала в Unreal. Модел с няколко картинки пази имената им."""
+    name = name.split(".")[0]
+    if name.lower().endswith("_glass"):
+        return f"PH_{asset}_glass"
+    if name.endswith("_light"):
+        return "WarmGlow"
+    if name.endswith("_paper"):
+        return "Paper"
+    textures = DOWNLOADS / asset / "textures"
+    return f"PH_{name}" if any(textures.glob(f"{name}_diff_*")) else f"PH_{asset}"
+
+
+# Партия, прекъсната по средата: фигура -> (полета по X, полета по Y, паднала).
+CHESS = {"piece_pawn_white_04": (0, 2, False), "piece_pawn_black_05": (0, -2, False), "piece_knight_white_01": (1, 2, False), "piece_pawn_black_03": (0, -1, False),
+         "piece_bishop_white_02": (-1, 3, False), "piece_king_black": (0.4, -2.6, True), "piece_pawn_white_07": (0, 1, False)}
 
 
 def library_model(asset):
@@ -281,8 +304,19 @@ def library_model(asset):
     meshes = [o for o in new if o.type == "MESH"]
     if keep:
         meshes = [o for o in meshes if o.name in keep]
+    square = None
+    if asset == "chess_set":
+        spot = lambda name: next(o for o in meshes if o.name == name).matrix_world.translation
+        step = abs(spot("piece_rook_white_01").y - spot("piece_rook_black_01").y) / 7 or abs(spot("piece_rook_white_01").x - spot("piece_rook_black_01").x) / 7
+        forward = 1 if spot("piece_rook_black_01").y > spot("piece_rook_white_01").y else -1
+        square = step, forward
     for o in meshes:
         matrix = o.matrix_world.copy()
+        if square and o.name in CHESS:
+            dx, dy, fallen = CHESS[o.name]
+            place = Matrix.Translation(((dx * square[0]), dy * square[0] * square[1], 0.012 if fallen else 0)) @ Matrix.Translation(matrix.translation)
+            turn = Matrix.Rotation(math.radians(86), 4, "X") @ Matrix.Rotation(0.6, 4, "Z") if fallen else Matrix.Identity(4)
+            matrix = place @ turn @ Matrix.Translation(-matrix.translation) @ matrix
         o.parent = None
         o.data = o.data.copy()
         o.data.transform(matrix)
@@ -303,7 +337,9 @@ def library_model(asset):
     # Фенерът се върти около средата си, както го слага кодът.
     model.data.transform(Matrix.Translation(-V((middle.x, middle.y, middle.z if asset == "small_plastic_torch" else low.z))))
     for slot in model.material_slots:
-        slot.material.name = "PH_" + asset + ("_glass" if slot.material.name.endswith("_glass") else "")
+        wanted = slot_name(asset, slot.material.name)
+        slot.material = bpy.data.materials.get(wanted) or slot.material
+        slot.material.name = wanted
     for name in empties:
         bpy.data.objects.remove(bpy.data.objects[name])
     return model

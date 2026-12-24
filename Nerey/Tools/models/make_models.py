@@ -1,7 +1,9 @@
 """Прави всички модели и ги записва като FBX в SourceAssets/Models, а цялата сцена в SourceAssets/Models.blend.
 
 Пускане: blender -b --factory-startup -P Tools/models/make_models.py
+Само някои модели: добави -- --only "Cabin|Safe" (част от името).
 """
+import re
 import sys
 from pathlib import Path
 
@@ -11,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+from cabin import build_cabin  # noqa: E402
 from props import build_props  # noqa: E402
 from room import build_room  # noqa: E402
 
@@ -28,8 +31,11 @@ def export(obj):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    objects = [m.build() for m in build_room()] + build_props()
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
+    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()]
     for obj in objects:
+        if not re.search(only, obj.name):
+            continue
         export(obj)
         size = obj.dimensions * 100
         print(f"MODEL {obj.name}: {size.x:.0f} x {size.y:.0f} x {size.z:.0f} cm, {sum(len(p.vertices) - 2 for p in obj.data.polygons)} tris, "

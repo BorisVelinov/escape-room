@@ -9,6 +9,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Interaction/InteractionComponent.h"
 #include "Inventory/InventoryComponent.h"
@@ -335,6 +336,7 @@ private:
 		Wait(1.2);
 		WalkTo(TEXT("каютата"), [] { return FVector(872.0, 215.0, 100.0); }, 15.f);
 		LookAtSign(TEXT("22.03"), TEXT("22_captain_photo"));
+		Check(TEXT("Каютата е с мек под"), [] { const AActor* Floor = GetHero()->GetCharacterMovement()->CurrentFloor.HitResult.GetActor(); return Floor && Floor->ActorHasTag(TEXT("SoftFloor")); });
 		const auto Note = [] { return FindActor<AReadableSign>([](AReadableSign& S) { return !S.GetDocument().IsEmpty(); })->GetActorLocation(); };
 		Use(TEXT("бележката"), Note, [](UPrimitiveComponent* Part) { return Part->GetOwner()->IsA<AReadableSign>(); });
 		Wait(0.4);
@@ -360,10 +362,12 @@ private:
 		// Столовата: табелата и графикът.
 		WalkTo(TEXT("вратата на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
 		WalkTo(TEXT("входа на столовата"), [] { return FVector(868.0, -130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("пътеката в столовата"), [] { return FVector(908.0, -165.0, 100.0); }, 15.f);
 		WalkTo(TEXT("столовата"), [] { return FVector(905.0, -280.0, 100.0); }, 15.f);
 		LookAtSign(TEXT("14.09.2019"), TEXT("25_launch_plate"));
 		LookAtSign(TEXT("15.10"), TEXT("26_schedule"));
 
+		WalkTo(TEXT("пътеката към изхода"), [] { return FVector(908.0, -165.0, 100.0); }, 15.f);
 		WalkTo(TEXT("изхода на столовата"), [] { return FVector(868.0, -130.0, 100.0); }, 15.f);
 		WalkTo(TEXT("прага на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
 		WalkTo(TEXT("сейфа"), [] { return FVector(872.0, 215.0, 100.0); }, 15.f);
@@ -415,7 +419,7 @@ private:
 	void BuildSteps()
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
-		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 90.f); });
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 150.f); });
 		Wait(1.0);
 		TakeShot(TEXT("01_black"));
 		Add(TEXT("първо отваряне на очите"), [](double) { return GetHero()->GetEyeOpenness() > 0.6f; });
@@ -549,13 +553,13 @@ private:
 		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));
+		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
+		PlayPuzzle2();
 		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
 		Do(TEXT("край на звукозаписа"), []
 		{
 			UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, TEXT("Playthrough"), FString());
 		});
-		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
-		PlayPuzzle2();
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(1250.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);

@@ -65,6 +65,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TArray<TObjectPtr<USoundBase>> StepSounds;
 
+	/** Стъпки по мек под. Подът е актьор с етикет SoftFloor. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TArray<TObjectPtr<USoundBase>> SoftStepSounds;
+
 	/** Дължина на крачката в сантиметри. */
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	float StepLength = 78.f;
