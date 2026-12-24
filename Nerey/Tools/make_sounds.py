@@ -148,6 +148,10 @@ def main():
     buzz *= np.interp(np.arange(len(buzz)) / RATE, (0, 0.05, 0.5, 1.4, 3.2), (0, 0.5, 0.35, 0.6, 0))
     save("S_PowerUp", fade(room(mix((0, 0.9 * clunk), (0.05, level(buzz, 0.5)), (0.55, 0.5 * clunk)), 0.9, 0.35), 0.001, 0.4))
 
+    # Сейф: сърдито бръмчене при грешен код.
+    wrong = band(tape("G32-17", 6.9, 7.65), 90, 4500)
+    save("S_Wrong", fade(wrong * np.interp(np.arange(len(wrong)) / RATE, (0, 0.02, 0.28, 0.31, 0.37, 0.4, 0.75), (0, 1, 1, 0, 0, 1, 1)), 0.002, 0.05), 0.6)
+
     # Врата: резетата се освобождават, после крилото се движи тежко и опира.
     hatch = level(tape("G45-30", 2.5, 4.1))
     grind = level(fade(band(tape("G31-03", 14.3, 17.0), 45), 0.3, 0.5), 0.55)

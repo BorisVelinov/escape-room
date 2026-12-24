@@ -100,6 +100,7 @@ void ANereyLamp::OnPuzzleResult(EPuzzleResult Result)
 	case EPuzzleResult::TooLow: SetMode(EMode::FlickerOut); break;
 	case EPuzzleResult::TooHigh: SetMode(EMode::FlashOut); break;
 	case EPuzzleResult::Solved: SetMode(EMode::TurnOn); break;
+	case EPuzzleResult::Wrong: break;
 	}
 }
 

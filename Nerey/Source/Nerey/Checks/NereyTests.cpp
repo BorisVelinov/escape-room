@@ -7,6 +7,8 @@
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Misc/AutomationTest.h"
+#include "Player/NereyCharacter.h"
+#include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
 #include "Tests/AutomationCommon.h"
 #include "World/HingedDoor.h"
@@ -128,6 +130,96 @@ bool FFusePanelTest::RunTest(const FString&)
 		TestEqual(Describe(T) + TEXT(": бушонът се вади"), Panel->RemoveFuse(0) != nullptr, !bShouldSolve);
 		Wrapper.ForwardErrorMessages(this);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSafeCodeTest, "Nerey.Puzzle2.Code", UnitFlags)
+bool FSafeCodeTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	ACodeSafe* Safe = Wrapper.GetTestWorld()->SpawnActor<ACodeSafe>();
+	const auto Enter = [this, Safe](const FString& Code)
+	{
+		for (const TCHAR Digit : Code)
+		{
+			TestTrue(Code + TEXT(": бутонът работи"), Safe->PressButton(Digit - TEXT('0')));
+		}
+	};
+
+	// Рожденият ден, началото на патрула, обърната дата, годината и случайни кодове.
+	for (const TCHAR* Wrong : { TEXT("2203"), TEXT("1510"), TEXT("0914"), TEXT("2019"), TEXT("0000"), TEXT("1408"), TEXT("9041") })
+	{
+		Enter(Wrong);
+		TestFalse(TEXT("Докато проверява, бутоните не работят"), Safe->PressButton(1));
+		TickFor(Wrapper, 0.7f);
+		TestTrue(FString(Wrong) + TEXT(": червена лампа"), Safe->IsShowingError());
+		TickFor(Wrapper, 1.5f);
+		TestFalse(FString(Wrong) + TEXT(": сейфът е затворен"), Safe->IsSolved() || Safe->IsFullyOpen());
+		TestTrue(FString(Wrong) + TEXT(": може пак веднага"), Safe->GetEntered().IsEmpty() && !Safe->IsShowingError());
+	}
+
+	Enter(TEXT("140"));
+	TickFor(Wrapper, 1.f);
+	TestFalse(TEXT("Три цифри не стигат"), Safe->IsSolved());
+	Safe->PressButton(ACodeSafe::ClearButton);
+	TestTrue(TEXT("C изтрива"), Safe->GetEntered().IsEmpty());
+
+	Enter(TEXT("1409"));
+	TickFor(Wrapper, 2.5f);
+	TestTrue(TEXT("1409 отваря"), Safe->IsSolved() && Safe->IsFullyOpen());
+	TestFalse(TEXT("Отвореният сейф не приема цифри"), Safe->PressButton(1));
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCardDoorTest, "Nerey.Puzzle2.CardDoor", UnitFlags)
+bool FCardDoorTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UItemDefinition* Key = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Key_1.DA_Key_1"));
+	UItemDefinition* Card = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_AccessCard.DA_AccessCard"));
+	UItemDefinition* Logbook = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Logbook.DA_Logbook"));
+	if (!TestNotNull(TEXT("Ключ 1"), Key) || !TestNotNull(TEXT("Картата"), Card) || !TestNotNull(TEXT("Дневникът"), Logbook))
+	{
+		return false;
+	}
+	for (const TCHAR* Line : { TEXT("Ден 58"), TEXT("Ден 63"), TEXT("Ден 70"), TEXT("радиорубката") })
+	{
+		TestTrue(FString(TEXT("В дневника има: ")) + Line, Logbook->Document.ToString().Contains(Line));
+	}
+
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+	FindFProperty<FObjectProperty>(AHingedDoor::StaticClass(), TEXT("RequiredItem"))->SetObjectPropertyValue_InContainer(Door, Card);
+	Door->FinishSpawning(FTransform(FVector(500.0, 0.0, 0.0)));
+
+	Door->Interact(*Hero, nullptr);
+	TickFor(Wrapper, 1.5f);
+	TestTrue(TEXT("Без карта е заключена"), Door->IsLocked() && !Door->IsFullyOpen());
+
+	Hero->ReceiveItem(Key);
+	Door->Interact(*Hero, nullptr);
+	TickFor(Wrapper, 1.5f);
+	TestTrue(TEXT("Ключ 1 не я отключва"), Door->IsLocked() && !Door->IsFullyOpen());
+
+	Hero->ReceiveItem(Card);
+	Door->Interact(*Hero, nullptr);
+	TickFor(Wrapper, 1.5f);
+	TestTrue(TEXT("Картата я отваря"), !Door->IsLocked() && Door->IsFullyOpen());
+	TestTrue(TEXT("Ключ 1 се пази за загадка 6"), Hero->GetInventory()->Contains(Key));
+	Wrapper.ForwardErrorMessages(this);
 	return true;
 }
 

@@ -16,6 +16,7 @@
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
 #include "TimerManager.h"
 #include "World/AlarmSpeaker.h"
@@ -195,6 +196,13 @@ void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
 		return;
 	}
 	Inventory->Add(Item);
+	if (ANereyPlayerController* Reader = GetController<ANereyPlayerController>(); Reader && !Item->Document.IsEmpty())
+	{
+		Inventory->Select(Inventory->GetItems().Num() - 1);
+		Reader->ShowDocument(Item->DisplayName, Item->Document);
+		ShowHint(LOCTEXT("HintRead", "R: прочети избрания дневник"), 20.f);
+		return;
+	}
 	if (Inventory->GetItems().Num() == 2)
 	{
 		ShowHint(LOCTEXT("HintWheel", "Колелце на мишката: избор на предмет"), 6.f);
@@ -253,6 +261,7 @@ void ANereyCharacter::CreateInput()
 	InputMapping->MapKey(MakeAction(TEXT("Use"), EInputActionValueType::Boolean), EKeys::E);
 	InputMapping->MapKey(MakeAction(TEXT("Flashlight"), EInputActionValueType::Boolean), EKeys::F);
 	InputMapping->MapKey(MakeAction(TEXT("Watch"), EInputActionValueType::Boolean), EKeys::Tab);
+	InputMapping->MapKey(MakeAction(TEXT("Read"), EInputActionValueType::Boolean), EKeys::R);
 }
 
 void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -273,6 +282,7 @@ void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(InputActions[TEXT("Use")], ETriggerEvent::Started, this, &ANereyCharacter::Interact);
 	Input->BindAction(InputActions[TEXT("Flashlight")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleFlashlight);
 	Input->BindAction(InputActions[TEXT("Watch")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleWatch);
+	Input->BindAction(InputActions[TEXT("Read")], ETriggerEvent::Started, this, &ANereyCharacter::ReadSelected);
 }
 
 void ANereyCharacter::Move(const FInputActionValue& Value)
@@ -288,7 +298,7 @@ void ANereyCharacter::Move(const FInputActionValue& Value)
 void ANereyCharacter::Look(const FInputActionValue& Value)
 {
 	APlayerController* PlayerController = GetController<APlayerController>();
-	if (bAwake && PlayerController)
+	if (bAwake && PlayerController && !PlayerController->IsLookInputIgnored())
 	{
 		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity;
 		FRotator Rotation = PlayerController->GetControlRotation();
@@ -301,7 +311,7 @@ void ANereyCharacter::Look(const FInputActionValue& Value)
 void ANereyCharacter::ScrollInventory(const FInputActionValue& Value)
 {
 	const float Direction = Value.Get<float>();
-	if (bAwake && Direction != 0.f)
+	if (bAwake && !IsReading() && Direction != 0.f)
 	{
 		Inventory->CycleSelection(Direction > 0.f ? -1 : 1);
 	}
@@ -309,7 +319,37 @@ void ANereyCharacter::ScrollInventory(const FInputActionValue& Value)
 
 void ANereyCharacter::Interact()
 {
+	if (IsReading())
+	{
+		GetController<ANereyPlayerController>()->CloseDocument();
+		return;
+	}
 	Interaction->TryInteract();
+}
+
+bool ANereyCharacter::IsReading() const
+{
+	const ANereyPlayerController* Reader = GetController<ANereyPlayerController>();
+	return Reader && Reader->GetDocument();
+}
+
+void ANereyCharacter::ReadSelected()
+{
+	ANereyPlayerController* Reader = GetController<ANereyPlayerController>();
+	if (!bAwake || !Reader)
+	{
+		return;
+	}
+	if (IsReading())
+	{
+		Reader->CloseDocument();
+		return;
+	}
+	const TArray<TObjectPtr<UItemDefinition>>& Items = Inventory->GetItems();
+	if (const int32 Index = Inventory->GetSelectedIndex(); Items.IsValidIndex(Index) && !Items[Index]->Document.IsEmpty())
+	{
+		Reader->ShowDocument(Items[Index]->DisplayName, Items[Index]->Document);
+	}
 }
 
 void ANereyCharacter::ToggleFlashlight()

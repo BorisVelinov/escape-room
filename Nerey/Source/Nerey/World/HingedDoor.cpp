@@ -1,7 +1,10 @@
 #include "World/HingedDoor.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Inventory/InventoryComponent.h"
+#include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/NereyCharacter.h"
 #include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -21,17 +24,26 @@ AHingedDoor::AHingedDoor()
 	LockedText = LOCTEXT("DoorLocked", "Заключена. Няма ток.");
 }
 
+bool AHingedDoor::CanUnlock(const ANereyCharacter& Player) const
+{
+	return RequiredItem && Player.GetInventory()->Contains(RequiredItem);
+}
+
 FText AHingedDoor::GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const
 {
 	if (bLocked)
 	{
-		return LockedText;
+		return CanUnlock(Player) ? FText::Format(LOCTEXT("UnlockDoor", "Отключи: {0}"), RequiredItem->DisplayName) : LockedText;
 	}
 	return bOpen ? LOCTEXT("CloseDoor", "Затвори") : LOCTEXT("OpenDoor", "Отвори");
 }
 
 void AHingedDoor::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 {
+	if (bLocked && CanUnlock(Player))
+	{
+		bLocked = false;
+	}
 	if (!bLocked)
 	{
 		SetOpen(!bOpen);

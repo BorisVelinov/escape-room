@@ -1,13 +1,14 @@
-"""Сглобява загадка 1: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
+"""Сглобява загадки 1 и 2: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
 
 ВНИМАНИЕ: пренаписва L_Electrical и WBP_*. Ръчните промени в тях се губят.
-Пускане в редактора: Tools > Execute Python Script. Етапите се избират със STEPS.
+Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
+например items,ui,blueprints,level. Без нея минават всички.
 """
 import os
 
 import unreal
 
-STEPS = globals().get("STEPS", ("textures", "materials", "models", "sounds", "items", "ui", "blueprints", "level"))
+STEPS = os.environ.get("NEREY_STEPS", "textures,materials,models,sounds,items,ui,blueprints,level").split(",")
 
 ROOT = "/Game/Nerey"
 EAL = unreal.EditorAssetLibrary
@@ -327,15 +328,35 @@ def instance(name, parent, textures=None, vectors=None, scalars=None):
 DETAIL_GAIN = {"green_metal_rust": 16.0, "scuffed_cement": 6.6, "denim_fabric_05": 7.6, "metal_plate": 28.0}
 
 
+def surface_instance(name, simple=False):
+    """simple: за кубове. Те нямат цвят по върховете и иначе ръждясват целите."""
+    texture, rgb, roughness, metallic, wear, extra = SURFACES[name]
+    path = f"Textures/T_{texture}"
+    title = f"MI_Simple_{name}" if simple else f"MI_{name}"
+    instance(title, asset("Materials/M_Surface"),
+             {"BaseColor": f"{path}_diffuse", "BaseNormal": f"{path}_nor_dx", "BaseARM": f"{path}_arm"}, {"Color": rgb},
+             {"Roughness": roughness, "Metallic": metallic, "Wear": wear * 0.5 if simple else wear,
+              "EdgeWear": 0.42 if wear > 0.1 and not simple else 0.0, "DetailGain": DETAIL_GAIN[texture], **extra})
+
+
+SIMPLE = ("Steel", "DarkSteel", "PaintLower", "PaintUpper", "PaintGrey", "PaintDoor", "PaintStripe", "Galvanized", "Ceramic", "Sleeve",
+          "PipeBrown", "RubberMat", "Rubber", "Floor", "Brass")
+
+
+def build_simple():
+    """Материалите на простите форми от етап А."""
+    for name in SIMPLE:
+        surface_instance(name, simple=True)
+
+
 def build_materials():
-    surface, prop, glass = surface_material(), prop_material(), glass_material()
+    surface_material()
+    prop, glass = prop_material(), glass_material()
     for make in (glow_material, spark_material, label_material, smoke_material):
         make()
-    for name, (texture, rgb, roughness, metallic, wear, extra) in SURFACES.items():
-        path = f"Textures/T_{texture}"
-        instance(f"MI_{name}", surface, {"BaseColor": f"{path}_diffuse", "BaseNormal": f"{path}_nor_dx", "BaseARM": f"{path}_arm"}, {"Color": rgb},
-                 {"Roughness": roughness, "Metallic": metallic, "Wear": wear, "EdgeWear": 0.42 if wear > 0.1 else 0.0,
-                  "DetailGain": DETAIL_GAIN[texture], **extra})
+    for name in SURFACES:
+        surface_instance(name)
+    build_simple()
     instance("MI_Signs", prop)
     for name in library_textures():
         path = f"Textures/T_{name}"
@@ -413,6 +434,16 @@ def build_sounds():
 
 # ---------------------------------------------------------------- Предмети
 
+LOGBOOK = """Ден 58
+ЦЕРБЕР за втори път прие учение за истинска война.
+
+Ден 63
+Докладвах за дефекта. Чакам отговор от щаба.
+
+Ден 70
+Ако нещо се случи с нас, оставих запис в радиорубката. Не вярвайте на машината."""
+
+
 def build_items():
     def item(name, title, kind, value, label, mesh):
         data = create(f"Items/{name}", unreal.ItemDefinition, unreal.DataAssetFactory())
@@ -423,6 +454,20 @@ def build_items():
 
     for amps in (10, 20, 35, 45, 60):
         item(f"DA_Fuse_{amps}", f"Бушон {amps} A", "Fuse", amps, f"{amps} A", "SM_Fuse")
+    # Загадка 2. Ключът и картата още са прости кутии.
+    def simple(name, title, kind, value, size, material):
+        data = create(f"Items/{name}", unreal.ItemDefinition, unreal.DataAssetFactory())
+        data.set_editor_properties({
+            "display_name": title, "kind": kind, "value": value, "mesh": CUBE, "material": asset(f"Materials/{material}"),
+            "mesh_scale": vec([s / 100 for s in size])})
+        save(data)
+
+    simple("DA_Key_1", "Ключ 1", "Key", 1, (3, 9, 1.5), "MI_Simple_Brass")
+    simple("DA_AccessCard", "Карта за достъп", "Card", 0, (0.4, 8.6, 5.4), "MI_Simple_PaintStripe")
+    item("DA_Logbook", "Дневник на капитана", "Document", 0, "", "SM_binder_notebook")
+    logbook = asset("Items/DA_Logbook")
+    logbook.set_editor_property("document", LOGBOOK)
+    save(logbook)
     item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch")
 
 
@@ -485,7 +530,7 @@ def anchored(x0, y0, x1, y1, left=0, top=0, right=0, bottom=0, align=(0.0, 0.0),
 
 
 def remove_old_ui():
-    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label"):
+    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document"):
         if EAL.does_asset_exist(f"{ROOT}/UI/{name}"):
             EAL.delete_asset(f"{ROOT}/UI/{name}")
 
@@ -533,6 +578,19 @@ def build_ui():
     slot_class = unreal.load_object(None, f"{ROOT}/UI/WBP_ItemSlot.WBP_ItemSlot_C")
     unreal.get_default_object(hud.bp.generated_class()).set_editor_property("item_slot_class", slot_class)
     save(hud.bp)
+
+    document = Widget("WBP_Document", unreal.DocumentWidget)
+    back = document.add("Back", unreal.Border, None, {
+        "brush_color": color(0, 0, 0, 0.72), "horizontal_alignment": CENTER, "vertical_alignment": VCENTER})
+    page = document.add("Page", unreal.Border, back, {
+        "brush_color": color(0.62, 0.56, 0.42), "padding": unreal.Margin(70, 46, 70, 40)})
+    column = document.add("Column", unreal.VerticalBox, page)
+    document.text("TitleText", column, "Дневник", 34, (0.05, 0.04, 0.03), slot={"horizontal_alignment": CENTER})
+    body = document.text("BodyText", column, "", 25, (0.05, 0.04, 0.03), center=False, bold=False,
+                         slot={"padding": unreal.Margin(0, 26, 0, 30)})
+    body.set_editor_property("wrap_text_at", 860.0)
+    document.text("CloseText", column, "E: затвори", 18, (0.2, 0.16, 0.11), slot={"horizontal_alignment": CENTER})
+    document.finish()
 
     screen = Widget("WBP_Screen", unreal.ScreenWidget)
     back = screen.add("Back", unreal.Border, None, {
@@ -593,7 +651,8 @@ def build_blueprints():
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
-    cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI")})
+    cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
+                               "document_class": bp_class("WBP_Document", "UI")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)
@@ -615,6 +674,17 @@ def build_blueprints():
         shape_up(socket, "SM_Fuse_Socket")
     shape_up(cdo.get_editor_property("lever"), "SM_Fuse_Lever", (0, 0, 0))
     cdo.get_editor_property("sparks").set_material(0, asset("Materials/M_Spark"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_CodeSafe", unreal.CodeSafe)
+    cdo.set_editor_properties({
+        "button_sound": asset("Audio/S_Switch"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Locker")})
+    for part in cdo.get_editor_property("body"):
+        part.set_material(0, asset("Materials/MI_Simple_DarkSteel"))
+    cdo.get_editor_property("door").set_material(0, asset("Materials/MI_Simple_PaintGrey"))
+    for button in cdo.get_editor_property("buttons"):
+        button.set_material(0, asset("Materials/MI_Simple_Rubber"))
+    cdo.get_editor_property("lamp").set_material(0, asset("Materials/M_Glow"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
@@ -714,7 +784,7 @@ def door(label, hinge, leaf_model, **props):
 # Модели, направени направо на мястото си.
 ROOM = ("Hull_Left", "Hull_Right", "Ceiling", "Ribs", "Floor", "Wall_Back", "Wall_Door", "Pipes_Left", "Pipes_Right", "Bench", "Tool_Board",
         "Locker", "Control_Cabinet", "Broken_Box", "Junction_Box", "Extinguisher",
-        "Hall_Left", "Hall_Right", "Hall_Ceiling", "Hall_Ribs", "Hall_Floor", "Hall_End", "Hall_Pipes")
+        "Hall_Ceiling", "Hall_Ribs", "Hall_Floor", "Hall_Pipes")
 ROOM_THIN = ("Cables", "Signs")
 
 # Предмети от Poly Haven: (модел, място, завъртане pitch/yaw/roll)
@@ -726,6 +796,99 @@ PROPS = (
     ("Case", (612, -150, 0.2), (0, 90, 0)), ("Case", (610, -149, 30.6), (0, 86, 0)),
     ("metal_jerrycan", (34, 168, 0), (0, 32, 0)), ("old_gas_mask", (196, -92, 8), (0, 60, 84)),
 )
+
+
+def box(label, center, size, material, folder):
+    """Проста форма за етап А."""
+    actor = place(unreal.StaticMeshActor, label, center, folder=folder)
+    actor.static_mesh_component.set_static_mesh(CUBE)
+    actor.static_mesh_component.set_material(0, asset(f"Materials/MI_Simple_{material}"))
+    actor.set_actor_scale3d(vec([s / 100 for s in size]))
+    return actor
+
+
+def sign(label, location, yaw, size, font_size, text, title="", document="", ink=(0.02, 0.02, 0.02), paper=(0.62, 0.58, 0.46)):
+    actor = place(unreal.ReadableSign, label, location, (0, yaw, 0), "Signs")
+    actor.get_editor_property("label").set_editor_properties({"text_color": color(*ink), "back_color": color(*paper)})
+    actor.get_editor_property("board").set_material(0, asset("Materials/MI_Simple_DarkSteel"))
+    actor.set_editor_properties({"text": text, "title": title, "document": document, "size": unreal.Vector2D(*size), "font_size": font_size})
+    return actor
+
+
+# Загадка 2. Коридорът е по X от 714 до 1020 и по Y от -100 до 100. Столовата е при отрицателно Y, каютата при положително.
+# Крайната врата е копие на вратата на електроотсека, преместено с NEXT_DOOR по X.
+NEXT_DOOR = 314
+ROOMS = (("Canteen", -1, 430), ("Cabin", 1, 330))
+FURNITURE = (
+    ("Canteen_Table", (775, -300, 74), (70, 190, 4), "Steel"), ("Canteen_Table_Leg_1", (775, -225, 36), (50, 6, 72), "DarkSteel"),
+    ("Canteen_Table_Leg_2", (775, -375, 36), (50, 6, 72), "DarkSteel"), ("Canteen_Bench", (835, -300, 44), (30, 190, 4), "PaintLower"),
+    ("Canteen_Bench_Leg_1", (835, -225, 21), (24, 6, 42), "DarkSteel"), ("Canteen_Bench_Leg_2", (835, -375, 21), (24, 6, 42), "DarkSteel"),
+    ("Canteen_Counter", (985, -335, 45), (46, 180, 90), "Galvanized"), ("Canteen_Mug_1", (760, -260, 81), (8, 8, 10), "Ceramic"),
+    ("Canteen_Mug_2", (788, -330, 80), (8, 8, 8), "Ceramic"), ("Canteen_Tray", (780, -295, 77), (28, 38, 2), "Steel"),
+    ("Cabin_Bunk", (763, 230, 22), (74, 192, 44), "PaintLower"), ("Cabin_Mattress", (763, 230, 50), (68, 186, 12), "Sleeve"),
+    ("Cabin_Pillow", (763, 302, 60), (52, 34, 9), "Ceramic"), ("Cabin_Desk", (975, 262, 73), (66, 124, 4), "PipeBrown"),
+    ("Cabin_Desk_Side_1", (975, 204, 35), (60, 5, 71), "PipeBrown"), ("Cabin_Desk_Side_2", (975, 320, 35), (60, 5, 71), "PipeBrown"),
+    ("Cabin_Safe_Stand", (866, 310, 45), (58, 38, 90), "PaintGrey"),
+)
+
+
+def build_next_rooms():
+    """Коридорът, столовата, каютата и краят. Връща лампите, които чакат тока."""
+    for name, side, depth in ROOMS:
+        # Стена към коридора с отвор 90 x 200 между двете ребра.
+        y = side * 106
+        box(f"{name}_Wall_Hall_1", (767, y, 121), (106, 12, 250), "PaintUpper", name)
+        box(f"{name}_Wall_Hall_2", (966, y, 121), (112, 12, 250), "PaintUpper", name)
+        box(f"{name}_Wall_Hall_Top", (865, y, 223), (90, 12, 46), "PaintUpper", name)
+        middle, length = side * (100 + depth) / 2, depth - 100
+        box(f"{name}_Floor", (866, middle, -5), (306, length, 10), "RubberMat", name)
+        box(f"{name}_Ceiling", (866, middle, 246), (306, length, 12), "PaintUpper", name)
+        box(f"{name}_Wall_Back", (719, middle, 121), (12, length, 250), "PaintUpper", name)
+        box(f"{name}_Wall_Front", (1014, middle, 121), (12, length, 250), "PaintUpper", name)
+        box(f"{name}_Wall_Far", (866, side * (depth + 6), 121), (306, 12, 250), "PaintUpper", name)
+    for label, center, size, material in FURNITURE:
+        box(label, center, size, material, label.split("_")[0])
+
+    # Началото на коридора с пара: играта свършва тук.
+    model("SM_Wall_Door", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Wall_Door")
+    box("Steam_Floor", (1158, 0, -5), (284, 224, 10), "Floor", "Hall")
+    box("Steam_Ceiling", (1167, 0, 246), (266, 224, 12), "PaintUpper", "Hall")
+    for side in (-1, 1):
+        box(f"Steam_Wall_{side}", (1167, side * 106, 121), (266, 12, 250), "PaintLower", "Hall")
+    box("Steam_Wall_End", (1306, 0, 121), (12, 224, 250), "PaintLower", "Hall")
+    door("Steam_Door", (706 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", locked=True, open_angle=-95.0, open_duration=2.8,
+         required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
+    zone = place(unreal.EndZone, "End_Zone", (850 + NEXT_DOOR, 0, 100))
+    zone.set_actor_scale3d(unreal.Vector(0.8, 2.2, 2.4))
+
+    cabin_door = door("Cabin_Door", (821, 106, 0), "SM_Locker_Door", open_angle=95.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
+    leaf = cabin_door.get_editor_property("leaf")
+    leaf.set_static_mesh(CUBE)
+    leaf.set_material(0, asset("Materials/MI_Simple_PaintDoor"))
+    leaf.set_editor_properties({"relative_location": unreal.Vector(44, 0, 99.5), "relative_scale3d": unreal.Vector(0.88, 0.05, 1.98)})
+
+    # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
+    dark, light = (0.012, 0.014, 0.016), (0.7, 0.68, 0.6)
+    sign("Sign_Cabin", (772, 99.8, 150), -90, (34, 10), 72, "КАПИТАН", ink=light, paper=dark)
+    sign("Sign_Canteen", (965, -99.8, 150), 90, (34, 10), 72, "СТОЛОВА", ink=light, paper=dark)
+    sign("Sign_Steam", (1019.5, 79, 150), 180, (27, 14), 34, "КОРИДОР С ПАРА\nДостъп с карта", ink=light, paper=(0.3, 0.025, 0.02))
+    sign("Launch_Plate", (906, -429.8, 150), 90, (64, 32), 50, "НЕРЕЙ\nСпусната на вода 14.09.2019\nЕкипаж 84", paper=(0.5, 0.36, 0.14))
+    sign("Patrol_Schedule", (1007.8, -190, 150), 180, (36, 44), 66, "ГРАФИК\n\nНачало на\nпатрула:\n15.10")
+    sign("Captain_Photo", (1007.8, 165, 150), 180, (34, 26), 46, "[снимка]\n\nРожден ден на\nкапитана, 22.03")
+    clue = "Кодът е денят, в който „Нерей“ за пръв път докосна водата."
+    sign("Safe_Note", (965, 329.8, 135), -90, (32, 20), 34, "Кодът е денят, в който\n„Нерей“ за пръв път\nдокосна водата.", "Бележка", clue)
+
+    # Сейфът и трите неща в него
+    place(bp_class("BP_CodeSafe"), "Safe", (866, 329.8, 115), (0, -90, 0))
+    pickup("DA_Logbook", (852, 311, 94.3), (0, 0, 0))
+    pickup("DA_Key_1", (880, 303, 95.0), (0, -90, 0))
+    pickup("DA_AccessCard", (880, 321, 97.2), (0, -90, 0))
+    return [lamp("BP_Lamp", f"Lamp_{name}", (866, y, 239.5), intensity=14.0) for name, y in (("Canteen", -270), ("Cabin", 215))]
+
+
+def pickup(item, location, rotation):
+    actor = place(bp_class("BP_ItemPickup"), item.replace("DA_", "Item_"), location, rotation, "Items")
+    actor.set_editor_property("item", asset(f"Items/{item}"))
 
 
 def build_level():
@@ -742,7 +905,6 @@ def build_level():
         model(f"SM_{name}")
     for name in ROOM_THIN:
         model(f"SM_{name}", solid=False)
-    model("SM_Door_Leaf", (1013, -50, 0), folder="Hall", label="Hall_Next_Door")
     for i, (name, location, rotation) in enumerate(PROPS):
         model(f"SM_{name}", location, rotation, "Props", label=f"{name}_{i}")
     door("Locker_Door", (88, 155, 0), "SM_Locker_Door", open_angle=-105.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
@@ -763,12 +925,9 @@ def build_level():
     # Врата, табло, предмети
     exit_door = door("Exit_Door", (706, -50, 0), "SM_Door_Leaf", locked=True, open_angle=-95.0, open_duration=2.8)
     receivers.append(exit_door)
+    receivers += build_next_rooms()
     panel = place(bp_class("BP_FusePanel"), "Fuse_Panel", (430, 199, 138), (0, -90, 0))
     panel.set_editor_property("receivers", receivers)
-
-    def pickup(item, location, rotation):
-        actor = place(bp_class("BP_ItemPickup"), item.replace("DA_", "Item_"), location, rotation, "Items")
-        actor.set_editor_property("item", asset(f"Items/{item}"))
 
     # Надписът е върху +X. С наклон 90 той гледа нагоре.
     pickup("DA_Flashlight", (245, 38, 5.0), (90, 35, 0))
@@ -780,8 +939,6 @@ def build_level():
 
     place(unreal.PlayerStart, "Player_Start", (150, -20, 90))
     place(bp_class("BP_AlarmSpeaker"), "Alarm", (350, 0, 230))
-    zone = place(unreal.EndZone, "End_Zone", (850, 0, 100))
-    zone.set_actor_scale3d(unreal.Vector(0.8, 2.2, 2.4))
 
     volume = place(unreal.PostProcessVolume, "Post_Process", (350, 0, 120), folder="Lights")
     volume.set_editor_property("unbound", True)
@@ -799,7 +956,7 @@ def build_level():
     levels.save_current_level()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "models": build_models, "sounds": build_sounds, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "simple": build_simple, "models": build_models, "sounds": build_sounds, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

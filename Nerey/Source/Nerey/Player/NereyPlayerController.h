@@ -3,6 +3,7 @@
 #include "GameFramework/PlayerController.h"
 #include "NereyPlayerController.generated.h"
 
+class UDocumentWidget;
 class UHUDWidget;
 class UInputAction;
 class UInputMappingContext;
@@ -21,6 +22,11 @@ public:
 	void RestartGame();
 	void QuitToWindows();
 
+	/** Показва текст за четене. Времето продължава да тече, а играчът стои на място. */
+	void ShowDocument(const FText& Title, const FText& Body);
+	void CloseDocument();
+	UDocumentWidget* GetDocument() const { return Document; }
+
 	UScreenWidget* GetScreen() const { return Screen; }
 
 protected:
@@ -34,6 +40,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UScreenWidget> ScreenClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UDocumentWidget> DocumentClass;
+
 private:
 	/** Слага таван на рисуваната резолюция (виж MaxRenderHeight). */
 	void LimitRenderSize(FViewport* Viewport, uint32 Unused);
@@ -45,6 +54,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UScreenWidget> Screen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDocumentWidget> Document;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PauseAction;

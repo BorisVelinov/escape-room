@@ -28,7 +28,7 @@ public:
 	/** Играчът се е изправил: таймерът тръгва. */
 	void BeginGame();
 
-	/** Играчът е минал през вратата. */
+	/** Играчът е минал през последната готова врата. */
 	void FinishPrototype();
 
 	UFUNCTION(BlueprintPure, Category = "Game")

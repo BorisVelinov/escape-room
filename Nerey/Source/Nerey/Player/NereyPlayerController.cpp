@@ -14,6 +14,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Nerey.h"
+#include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
@@ -88,8 +89,38 @@ void ANereyPlayerController::HandlePhaseChanged(EGamePhase Phase)
 	}
 }
 
+void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body)
+{
+	if (Screen || !DocumentClass)
+	{
+		return;
+	}
+	CloseDocument();
+	Document = CreateWidget<UDocumentWidget>(this, DocumentClass);
+	Document->Setup(Title, Body);
+	Document->AddToViewport(5);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+}
+
+void ANereyPlayerController::CloseDocument()
+{
+	if (Document)
+	{
+		Document->RemoveFromParent();
+		Document = nullptr;
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+	}
+}
+
 void ANereyPlayerController::PauseGame()
 {
+	if (Document)
+	{
+		CloseDocument();
+		return;
+	}
 	if (!Screen)
 	{
 		ShowScreen(LOCTEXT("PauseTitle", "Пауза"), LOCTEXT("PauseBody", "Таймерът е спрян."), true);
@@ -98,6 +129,7 @@ void ANereyPlayerController::PauseGame()
 
 void ANereyPlayerController::ShowScreen(const FText& Title, const FText& Body, bool bCanResume)
 {
+	CloseDocument();
 	if (Screen)
 	{
 		Screen->RemoveFromParent();

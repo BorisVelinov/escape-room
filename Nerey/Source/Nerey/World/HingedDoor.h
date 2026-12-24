@@ -5,10 +5,11 @@
 #include "Puzzles/PuzzleBase.h"
 #include "HingedDoor.generated.h"
 
+class UItemDefinition;
 class USoundBase;
 class UStaticMeshComponent;
 
-/** Врата на панти. Заключената се отваря от загадка, отключената с E (например шкаф). */
+/** Врата на панти. Заключената се отваря от загадка или с предмет (карта), отключената с E (например шкаф). */
 UCLASS()
 class NEREY_API AHingedDoor : public AActor, public IInteractable, public IPuzzleReceiver
 {
@@ -23,6 +24,7 @@ public:
 	virtual void OnPuzzleResult(EPuzzleResult Result) override;
 
 	bool IsLocked() const { return bLocked; }
+	const UItemDefinition* GetRequiredItem() const { return RequiredItem; }
 	bool IsFullyOpen() const { return OpenAlpha >= 1.f; }
 
 protected:
@@ -31,6 +33,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Door")
 	FText LockedText;
+
+	/** Предмет, който отключва вратата. Остава в инвентара. Празно: отключва я само загадка. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	TObjectPtr<UItemDefinition> RequiredItem;
 
 	UPROPERTY(EditAnywhere, Category = "Door")
 	float OpenAngle = 100.f;
@@ -53,6 +59,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Leaf;
 
 private:
+	bool CanUnlock(const ANereyCharacter& Player) const;
 	void SetOpen(bool bNewOpen);
 
 	bool bOpen = false;

@@ -92,6 +92,8 @@ private:
 	void Interact();
 	void ToggleFlashlight();
 	void ToggleWatch();
+	void ReadSelected();
+	bool IsReading() const;
 
 	void UpdateWakeUp(float DeltaTime);
 	void FinishWakeUp();

@@ -20,13 +20,16 @@
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
+#include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
 #include "Tests/AutomationCommon.h"
+#include "UI/DocumentWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 #include "World/HingedDoor.h"
 #include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
+#include "World/ReadableSign.h"
 
 /**
  * Минава прототипа от начало до край с истински клавиши и прави снимки в Saved/Screenshots/Playthrough.
@@ -84,6 +87,21 @@ namespace
 	AFusePanel* GetPanel()
 	{
 		return FindActor<AFusePanel>([](AFusePanel&) { return true; });
+	}
+
+	ACodeSafe* GetSafe()
+	{
+		return FindActor<ACodeSafe>([](ACodeSafe&) { return true; });
+	}
+
+	AHingedDoor* GetSteamDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetRequiredItem() != nullptr; });
+	}
+
+	bool HasItem(const TCHAR* AssetName)
+	{
+		return GetHero()->GetInventory()->GetItems().ContainsByPredicate([&](const UItemDefinition* Item) { return GetNameSafe(Item) == AssetName; });
 	}
 
 	void SendKey(const FKey& Key, EInputEvent Event, float Amount = 1.f)
@@ -268,6 +286,116 @@ private:
 		UseSlot(Slot);
 	}
 
+	void EnterCode(const FString& Code)
+	{
+		for (const TCHAR Digit : Code)
+		{
+			const int32 Button = Digit - TEXT('0');
+			Use(FString::Printf(TEXT("бутон %d"), Button), [Button] { return GetSafe()->GetButtonPart(Button)->GetComponentLocation(); },
+				[Button](UPrimitiveComponent* Part) { return Part == GetSafe()->GetButtonPart(Button); });
+		}
+	}
+
+	/** Гледа табела и проверява, че нищо не я закрива. */
+	void LookAtSign(const TCHAR* Contains, const TCHAR* ShotName)
+	{
+		const auto Find = [Text = FString(Contains)] { return FindActor<AReadableSign>([&](AReadableSign& S) { return S.GetText().ToString().Contains(Text); }); };
+		Check(FString(TEXT("Има табела: ")) + Contains, [Find] { return Find() != nullptr; });
+		Do(TEXT("поглед към табелата"), [Find] { if (Find()) { AimAt(Find()->GetActorLocation()); } });
+		Wait(0.5);
+		Check(FString(TEXT("Табелата се вижда: ")) + Contains, [Find]
+		{
+			FHitResult Hit;
+			const FVector Eyes = GetHero()->GetCamera()->GetComponentLocation();
+			const FCollisionQueryParams Params(NAME_None, false, GetHero());
+			return Find() && GetGameWorld()->LineTraceSingleByChannel(Hit, Eyes, Eyes + GetHero()->GetCamera()->GetForwardVector() * 600.0, ECC_Visibility, Params)
+				&& Hit.GetActor() == Find();
+		});
+		TakeShot(ShotName);
+	}
+
+	void PlayPuzzle2()
+	{
+		WalkTo(TEXT("коридора"), [] { return FVector(865.0, 10.0, 100.0); }, 15.f);
+		Check(TEXT("Играта продължава след първата врата и таймерът тече"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+		Do(TEXT("поглед напред"), [] { AimAt(FVector(1020.0, 0.0, 120.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("21_hall"));
+
+		const auto SteamDoor = [] { return FVector(1016.0, 0.0, 130.0); };
+		const auto IsSteamDoor = [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetSteamDoor(); };
+		WalkTo(TEXT("вратата към парата"), [] { return FVector(1010.0, 0.0, 100.0); }, 80.f);
+		Use(TEXT("вратата без карта"), SteamDoor, IsSteamDoor);
+		Wait(0.5);
+		Check(TEXT("Без карта не се отваря"), [] { return GetSteamDoor()->IsLocked(); });
+
+		// Каютата: бележката и грешен код.
+		WalkTo(TEXT("средата на коридора"), [] { return FVector(865.0, 0.0, 100.0); }, 15.f);
+		Use(TEXT("вратата на каютата"), [] { return FVector(865.0, 104.0, 120.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner()->IsA<AHingedDoor>(); });
+		Wait(1.2);
+		WalkTo(TEXT("каютата"), [] { return FVector(872.0, 215.0, 100.0); }, 15.f);
+		LookAtSign(TEXT("22.03"), TEXT("22_captain_photo"));
+		const auto Note = [] { return FindActor<AReadableSign>([](AReadableSign& S) { return !S.GetDocument().IsEmpty(); })->GetActorLocation(); };
+		Use(TEXT("бележката"), Note, [](UPrimitiveComponent* Part) { return Part->GetOwner()->IsA<AReadableSign>(); });
+		Wait(0.4);
+		Check(TEXT("Бележката е на екрана"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("докосна водата")); });
+		TakeShot(TEXT("23_note"));
+		Do(TEXT("време и място при четене"), [this] { SavedTime = GetCountdown()->GetRemainingSeconds(); SavedPlace = GetHero()->GetActorLocation(); SendKey(EKeys::W, IE_Pressed); });
+		Wait(1.0);
+		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
+		Check(TEXT("При четене времето тече, а играчът стои"), [this]
+		{
+			return SavedTime - GetCountdown()->GetRemainingSeconds() > 0.8 && FVector::Dist(SavedPlace, GetHero()->GetActorLocation()) < 2.0;
+		});
+		Tap(EKeys::Escape);
+		Check(TEXT("Esc затваря листа без пауза"), [] { return !GetPlayer()->GetDocument() && !GetPlayer()->GetScreen(); });
+
+		EnterCode(TEXT("2203"));
+		Wait(0.45);
+		Check(TEXT("Грешен код: червена лампа"), [] { return GetSafe()->IsShowingError(); });
+		TakeShot(TEXT("24_wrong_code"));
+		Wait(1.5);
+		Check(TEXT("Грешният код не наказва"), [] { return !GetSafe()->IsSolved() && GetSafe()->GetEntered().IsEmpty() && GetPhase() == EGamePhase::Playing; });
+
+		// Столовата: табелата и графикът.
+		WalkTo(TEXT("вратата на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("входа на столовата"), [] { return FVector(868.0, -130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("столовата"), [] { return FVector(905.0, -280.0, 100.0); }, 15.f);
+		LookAtSign(TEXT("14.09.2019"), TEXT("25_launch_plate"));
+		LookAtSign(TEXT("15.10"), TEXT("26_schedule"));
+
+		WalkTo(TEXT("изхода на столовата"), [] { return FVector(868.0, -130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("прага на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("сейфа"), [] { return FVector(872.0, 215.0, 100.0); }, 15.f);
+		EnterCode(TEXT("1409"));
+		Wait(2.4);
+		Check(TEXT("1409 отваря сейфа"), [] { return GetSafe()->IsSolved() && GetSafe()->IsFullyOpen(); });
+		Do(TEXT("поглед в сейфа"), [] { AimAt(FVector(866.0, 310.0, 105.0)); });
+		Wait(0.4);
+		TakeShot(TEXT("27_safe_open"));
+		PickUp(TEXT("DA_Key_1"));
+		PickUp(TEXT("DA_AccessCard"));
+		PickUp(TEXT("DA_Logbook"));
+		Wait(0.4);
+		Check(TEXT("Дневникът се отваря на екрана"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("Ден 70")); });
+		TakeShot(TEXT("28_logbook"));
+		Tap(EKeys::E);
+		Check(TEXT("E затваря дневника"), [] { return !GetPlayer()->GetDocument(); });
+		Tap(EKeys::R);
+		Check(TEXT("R го отваря пак"), [] { return GetPlayer()->GetDocument() != nullptr; });
+		Tap(EKeys::R);
+		Check(TEXT("Ключ 1, картата и дневникът са в инвентара"), [] { return HasItem(TEXT("DA_Key_1")) && HasItem(TEXT("DA_AccessCard")) && HasItem(TEXT("DA_Logbook")); });
+
+		WalkTo(TEXT("изхода на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
+		WalkTo(TEXT("средата на коридора"), [] { return FVector(868.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("вратата към парата"), [] { return FVector(1010.0, 0.0, 100.0); }, 80.f);
+		Use(TEXT("вратата с карта"), SteamDoor, IsSteamDoor);
+		Wait(3.2);
+		Check(TEXT("Картата отваря вратата"), [] { return !GetSteamDoor()->IsLocked() && GetSteamDoor()->IsFullyOpen(); });
+		TakeShot(TEXT("29_steam_door"));
+		Check(TEXT("До последната врата таймерът тече"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+	}
+
 	void PullLever()
 	{
 		Use(TEXT("лоста"), [] { return GetPanel()->GetLeverPart()->Bounds.Origin; },
@@ -421,17 +549,18 @@ private:
 		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));
-		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
 		Do(TEXT("край на звукозаписа"), []
 		{
 			UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, TEXT("Playthrough"), FString());
 		});
 		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
-		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(900.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+		PlayPuzzle2();
+		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
+		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(1250.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
 		Wait(0.4);
-		TakeShot(TEXT("21_end"));
+		TakeShot(TEXT("30_end"));
 		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
 
 		// Рестарт и загуба.
@@ -442,10 +571,10 @@ private:
 		Check(TEXT("След рестарт пак е 60:00"), [] { return GetCountdown()->GetRemainingSeconds() > 3598.0; });
 		Do(TEXT("превъртане до последните 3 секунди"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 3.0); });
 		Wait(1.0);
-		TakeShot(TEXT("22_last_seconds"));
+		TakeShot(TEXT("31_last_seconds"));
 		Add(TEXT("загуба"), [](double) { return GetPhase() == EGamePhase::Lost; }, 5.0);
 		Wait(0.4);
-		TakeShot(TEXT("23_lost"));
+		TakeShot(TEXT("32_lost"));
 		Check(TEXT("Екранът за загуба"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Загуби"); });
 	}
 
@@ -473,6 +602,7 @@ private:
 	double StepStart = -1.0;
 	double StuckSince = -1.0;
 	double SavedTime = 0.0;
+	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
 	bool bMeasure = false;
 };

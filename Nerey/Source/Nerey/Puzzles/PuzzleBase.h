@@ -11,7 +11,9 @@ enum class EPuzzleResult : uint8
 {
 	TooLow,
 	TooHigh,
-	Solved
+	Solved,
+	/** Грешен код: няма посока като при бушоните. */
+	Wrong
 };
 
 UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))

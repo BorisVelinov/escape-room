@@ -35,6 +35,11 @@ namespace
 		{ TEXT("4_panel"), FVector(470.0, 30.0, 90.0), FVector(480.0, 200.0, 130.0) },
 		{ TEXT("5_box"), FVector(560.0, 60.0, 90.0), FVector(640.0, 200.0, 120.0) },
 		{ TEXT("6_valve"), FVector(560.0, -60.0, 90.0), FVector(470.0, -200.0, 110.0) },
+		{ TEXT("7_hall"), FVector(735.0, 40.0, 90.0), FVector(1020.0, 0.0, 115.0) },
+		{ TEXT("8_canteen"), FVector(865.0, -130.0, 90.0), FVector(880.0, -430.0, 110.0) },
+		{ TEXT("9_canteen_back"), FVector(900.0, -390.0, 90.0), FVector(900.0, -100.0, 110.0) },
+		{ TEXT("a_cabin"), FVector(850.0, 145.0, 90.0), FVector(905.0, 330.0, 105.0) },
+		{ TEXT("b_cabin_side"), FVector(830.0, 240.0, 90.0), FVector(1008.0, 190.0, 120.0) },
 	};
 
 	UWorld* GetPhotoWorld()
