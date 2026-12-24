@@ -57,3 +57,4 @@ Nerey/SourceAssets/Downloads/
 
 # Windows builds
 /Builds/
+Nerey/Build/Windows/FileOpenOrder/
