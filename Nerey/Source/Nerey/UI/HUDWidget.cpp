@@ -6,17 +6,57 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Interaction/InteractionComponent.h"
+#include "Engine/Texture2D.h"
+#include "Input/Events.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Player/NereyCharacter.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
-void UItemSlotWidget::Setup(const FText& Name, bool bSelected)
+namespace
 {
-	NameText->SetText(Name);
-	NameText->SetColorAndOpacity(bSelected ? FLinearColor(0.02f, 0.02f, 0.02f) : FLinearColor(0.75f, 0.75f, 0.72f));
-	Frame->SetBrushColor(bSelected ? FLinearColor(0.85f, 0.65f, 0.2f, 0.95f) : FLinearColor(0.02f, 0.02f, 0.02f, 0.6f));
+	/** Толкова квадратчета се събират в лентата. Останалите са в инвентара. */
+	constexpr int32 BarSlots = 9;
+}
+
+void UItemSlotWidget::Setup(const UItemDefinition* InItem, bool bInSelected)
+{
+	Item = InItem;
+	bSelected = bInSelected;
+	LabelText->SetText(InItem->Label);
+	Icon->SetBrushFromTexture(InItem->Icon);
+	Icon->SetVisibility(InItem->Icon ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	UpdateFrame(false);
+}
+
+void UItemSlotWidget::UpdateFrame(bool bHovered)
+{
+	Frame->SetBrushColor(bSelected ? FLinearColor(0.80f, 0.50f, 0.13f, 1.f) : bHovered ? FLinearColor(0.32f, 0.33f, 0.31f, 1.f) : FLinearColor(0.075f, 0.08f, 0.078f, 0.9f));
+}
+
+FReply UItemSlotWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& MouseEvent)
+{
+	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && OnClicked.IsBound())
+	{
+		// Натискането може да пресъздаде квадратчетата, затова делегатът се копира.
+		const FItemSlotClicked Clicked = OnClicked;
+		Clicked.Execute();
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(Geometry, MouseEvent);
+}
+
+void UItemSlotWidget::NativeOnMouseEnter(const FGeometry& Geometry, const FPointerEvent& MouseEvent)
+{
+	Super::NativeOnMouseEnter(Geometry, MouseEvent);
+	UpdateFrame(true);
+}
+
+void UItemSlotWidget::NativeOnMouseLeave(const FPointerEvent& MouseEvent)
+{
+	Super::NativeOnMouseLeave(MouseEvent);
+	UpdateFrame(false);
 }
 
 void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
@@ -59,12 +99,16 @@ void UHUDWidget::RefreshItems()
 		return;
 	}
 	const UInventoryComponent* Inventory = Player->GetInventory();
-	for (int32 Index = 0; Index < Inventory->GetItems().Num(); ++Index)
+	const int32 Count = Inventory->GetItems().Num();
+	const int32 First = FMath::Clamp(Inventory->GetSelectedIndex() - BarSlots / 2, 0, FMath::Max(0, Count - BarSlots));
+	for (int32 Index = First; Index < FMath::Min(Count, First + BarSlots); ++Index)
 	{
 		UItemSlotWidget* Entry = CreateWidget<UItemSlotWidget>(this, ItemSlotClass);
-		Entry->Setup(Inventory->GetItems()[Index]->DisplayName, Index == Inventory->GetSelectedIndex());
-		ItemsBox->AddChildToHorizontalBox(Entry)->SetPadding(FMargin(6.f, 0.f));
+		Entry->Setup(Inventory->GetItems()[Index], Index == Inventory->GetSelectedIndex());
+		ItemsBox->AddChildToHorizontalBox(Entry)->SetPadding(FMargin(4.f, 0.f));
 	}
+	const UItemDefinition* Selected = Inventory->GetSelected();
+	SelectedText->SetText(Selected ? Selected->DisplayName : FText::GetEmpty());
 }
 
 #undef LOCTEXT_NAMESPACE

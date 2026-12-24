@@ -27,6 +27,8 @@ public:
 	/** Избраният предмет, ако е от този вид. Иначе nullptr. */
 	UItemDefinition* GetSelectedOfKind(FName Kind) const;
 
+	UItemDefinition* GetSelected() const { return Items.IsValidIndex(SelectedIndex) ? Items[SelectedIndex].Get() : nullptr; }
+
 	const TArray<TObjectPtr<UItemDefinition>>& GetItems() const { return Items; }
 	int32 GetSelectedIndex() const { return SelectedIndex; }
 

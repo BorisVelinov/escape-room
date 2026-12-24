@@ -10,9 +10,9 @@
 
 namespace
 {
-	const FVector2D ScreenPixels(600.0, 330.0);
-	constexpr float ScreenWidthCm = 12.5f;
-	constexpr float RaiseSpeed = 2.6f;
+	const FVector2D ScreenPixels(600.0, 344.0);
+	constexpr float ScreenWidthCm = 4.92f;
+	constexpr float RaiseSpeed = 1.9f;
 }
 
 void UWatchWidget::SetContent(const FText& Time, const FText& Message)
@@ -57,12 +57,12 @@ void UWristWatchComponent::BeginPlay()
 	// Екранът огрява ръката и корпуса на часовника.
 	UPointLightComponent* Glow = NewObject<UPointLightComponent>(GetOwner());
 	Glow->SetupAttachment(this);
-	Glow->SetRelativeLocation(FVector(-13.0, 3.0, 5.0));
+	Glow->SetRelativeLocation(FVector(-5.0, 0.0, 1.0));
 	Glow->SetIntensityUnits(ELightUnits::Candelas);
 	Glow->SetIntensity(GlowIntensity);
 	Glow->SetLightColor(FLinearColor(1.f, 0.62f, 0.42f));
-	Glow->SetAttenuationRadius(60.f);
-	Glow->SetSourceRadius(4.f);
+	Glow->SetAttenuationRadius(30.f);
+	Glow->SetSourceRadius(1.6f);
 	Glow->SetCastShadows(false);
 	Glow->SetVolumetricScatteringIntensity(0.f);
 	Glow->RegisterComponent();
@@ -107,10 +107,16 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	if (RaiseAlpha != Target)
 	{
 		RaiseAlpha = FMath::FInterpConstantTo(RaiseAlpha, Target, DeltaTime, RaiseSpeed);
-		const float Smooth = FMath::SmoothStep(0.f, 1.f, RaiseAlpha);
-		SetRelativeLocation(FMath::Lerp(LoweredLocation, RaisedLocation, Smooth));
-		SetRelativeRotation(FRotator(FMath::Lerp(-40.f, 0.f, Smooth), 0.0, FMath::Lerp(25.f, 0.f, Smooth)));
 		SetPartsVisible(RaiseAlpha > 0.f);
+	}
+	if (RaiseAlpha > 0.f)
+	{
+		// Лекото люлеене е от дишането.
+		SwayTime += DeltaTime;
+		const float Smooth = GetRaise();
+		const FVector Sway(0.0, 0.10 * FMath::Sin(SwayTime * 0.9), 0.16 * FMath::Sin(SwayTime * 1.5));
+		SetRelativeLocation(FMath::Lerp(LoweredLocation, RaisedLocation, Smooth) + Sway * Smooth);
+		SetRelativeRotation(FMath::Lerp(FRotator(-38.0, 12.0, 24.0), RaisedRotation + FRotator(0.25 * FMath::Sin(SwayTime * 1.1), 0.0, 0.3 * FMath::Sin(SwayTime * 0.8)), Smooth));
 	}
 
 	const UCountdownSubsystem* Countdown = GetWorld()->GetSubsystem<UCountdownSubsystem>();

@@ -62,10 +62,27 @@ void AHingedDoor::OnPuzzleResult(EPuzzleResult Result)
 	}
 }
 
+void AHingedDoor::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	bOpen = bStartOpen;
+	OpenAlpha = bStartOpen ? 1.f : 0.f;
+	Leaf->SetCollisionResponseToChannel(ECC_Pawn, bBlocksPlayer ? ECR_Block : ECR_Ignore);
+	ApplyOpen();
+}
+
+void AHingedDoor::ApplyOpen()
+{
+	const float Eased = FMath::InterpEaseInOut(0.f, 1.f, OpenAlpha, 2.f);
+	Hinge->SetRelativeLocation(SlideOffset * Eased);
+	const float Angle = SlideOffset.IsZero() ? OpenAngle * Eased : 0.f;
+	Hinge->SetRelativeRotation(bLid ? FRotator(Angle, 0.0, 0.0) : FRotator(0.0, Angle, 0.0));
+}
+
 void AHingedDoor::SetOpen(bool bNewOpen)
 {
 	bOpen = bNewOpen;
-	UGameplayStatics::PlaySoundAtLocation(this, OpenSound, Leaf->GetComponentLocation());
+	UGameplayStatics::PlaySoundAtLocation(this, bOpen || !CloseSound ? OpenSound : CloseSound, Leaf->GetComponentLocation());
 }
 
 void AHingedDoor::Tick(float DeltaTime)
@@ -75,7 +92,7 @@ void AHingedDoor::Tick(float DeltaTime)
 	if (OpenAlpha != Target)
 	{
 		OpenAlpha = FMath::FInterpConstantTo(OpenAlpha, Target, DeltaTime, 1.f / FMath::Max(OpenDuration, 0.01f));
-		Hinge->SetRelativeRotation(FRotator(0.0, FMath::InterpEaseInOut(0.f, OpenAngle, OpenAlpha, 2.f), 0.0));
+		ApplyOpen();
 	}
 }
 

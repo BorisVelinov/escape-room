@@ -11,11 +11,15 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "HAL/IConsoleManager.h"
+#include "Inventory/InventoryComponent.h"
+#include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Nerey.h"
+#include "Player/NereyCharacter.h"
 #include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
+#include "UI/InventoryWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 
@@ -69,11 +73,15 @@ void ANereyPlayerController::SetupInputComponent()
 	PauseAction = NewObject<UInputAction>(this, TEXT("Pause"));
 	PauseMapping = NewObject<UInputMappingContext>(this);
 	PauseMapping->MapKey(PauseAction, EKeys::Escape);
+	InventoryAction = NewObject<UInputAction>(this, TEXT("Inventory"));
+	PauseMapping->MapKey(InventoryAction, EKeys::I);
 	if (auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
 		Subsystem->AddMappingContext(PauseMapping, 1);
 	}
-	CastChecked<UEnhancedInputComponent>(InputComponent)->BindAction(PauseAction, ETriggerEvent::Started, this, &ANereyPlayerController::PauseGame);
+	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
+	Input->BindAction(PauseAction, ETriggerEvent::Started, this, &ANereyPlayerController::PauseGame);
+	Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &ANereyPlayerController::ToggleInventory);
 }
 
 void ANereyPlayerController::HandlePhaseChanged(EGamePhase Phase)
@@ -99,8 +107,66 @@ void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body)
 	Document = CreateWidget<UDocumentWidget>(this, DocumentClass);
 	Document->Setup(Title, Body);
 	Document->AddToViewport(5);
-	SetIgnoreMoveInput(true);
-	SetIgnoreLookInput(true);
+	UpdateFreeze();
+}
+
+void ANereyPlayerController::ReadSelected()
+{
+	const ANereyCharacter* Hero = GetPawn<ANereyCharacter>();
+	const UItemDefinition* Item = Hero ? Hero->GetInventory()->GetSelected() : nullptr;
+	if (Item && !Item->Document.IsEmpty())
+	{
+		ShowDocument(Item->DisplayName, Item->Document);
+	}
+}
+
+void ANereyPlayerController::ToggleInventory()
+{
+	const ANereyCharacter* Hero = GetPawn<ANereyCharacter>();
+	if (InventoryPanel || Screen || !InventoryClass || !Hero || !Hero->IsAwake())
+	{
+		CloseDocument();
+		CloseInventory();
+		return;
+	}
+	CloseDocument();
+	InventoryPanel = CreateWidget<UInventoryWidget>(this, InventoryClass);
+	InventoryPanel->AddToViewport(4);
+	UpdateFreeze();
+}
+
+void ANereyPlayerController::CloseInventory()
+{
+	if (InventoryPanel)
+	{
+		InventoryPanel->RemoveFromParent();
+		InventoryPanel = nullptr;
+		UpdateFreeze();
+	}
+}
+
+void ANereyPlayerController::UpdateFreeze()
+{
+	const bool bFreeze = Document || InventoryPanel;
+	if (bFreeze != bFrozen)
+	{
+		bFrozen = bFreeze;
+		SetIgnoreMoveInput(bFreeze);
+		SetIgnoreLookInput(bFreeze);
+	}
+	if (InventoryPanel && !bShowMouseCursor)
+	{
+		// Клавишите продължават да стигат до играта, за да работят I, E и Esc.
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+	}
+	else if (!InventoryPanel && bShowMouseCursor)
+	{
+		SetInputMode(FInputModeGameOnly());
+		SetShowMouseCursor(false);
+	}
 }
 
 void ANereyPlayerController::CloseDocument()
@@ -109,8 +175,7 @@ void ANereyPlayerController::CloseDocument()
 	{
 		Document->RemoveFromParent();
 		Document = nullptr;
-		SetIgnoreMoveInput(false);
-		SetIgnoreLookInput(false);
+		UpdateFreeze();
 	}
 }
 
@@ -119,6 +184,11 @@ void ANereyPlayerController::PauseGame()
 	if (Document)
 	{
 		CloseDocument();
+		return;
+	}
+	if (InventoryPanel)
+	{
+		CloseInventory();
 		return;
 	}
 	if (!Screen)
@@ -130,6 +200,7 @@ void ANereyPlayerController::PauseGame()
 void ANereyPlayerController::ShowScreen(const FText& Title, const FText& Body, bool bCanResume)
 {
 	CloseDocument();
+	CloseInventory();
 	if (Screen)
 	{
 		Screen->RemoveFromParent();

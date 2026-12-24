@@ -52,6 +52,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Look")
 	float MouseSensitivity = 1.f;
 
+	/** Ъгъл на камерата в градуси: обикновено и когато гледа часовника. */
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float ViewAngle = 80.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float WatchViewAngle = 54.f;
+
+	/** Накъде надолу гледа героят, когато вдигне ръката. */
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float WatchGazePitch = -30.f;
+
 	/** Колко секунди трае събуждането. */
 	UPROPERTY(EditDefaultsOnly, Category = "Wake Up")
 	float WakeUpDuration = 9.f;
@@ -102,6 +113,7 @@ private:
 	void UpdateWakeUp(float DeltaTime);
 	void FinishWakeUp();
 	void UpdateSteps(float DeltaTime);
+	void UpdateGaze();
 	void ShowHint(const FText& Text, float Seconds);
 
 	UPROPERTY(Transient)

@@ -199,6 +199,38 @@ def main(font_path):
     d.rectangle((6, 6, w - 7, h - 7), outline=(60, 56, 50), width=5)
     put("chart", aged(tile, 0.3))
 
+    tile = new("old_card", (176, 172, 150))
+    d = ImageDraw.Draw(tile)
+    d.rectangle((0, 0, 384, 64), fill=(92, 72, 34))
+    line(tile, (192, 32), "СТОЛОВА", bold(44), WHITE)
+    line(tile, (192, 116), "КАРТА ЗА ХРАНА", bold(38), BLACK)
+    stamp = Image.new("L", (384, 240), 0)
+    ImageDraw.Draw(stamp).text((192, 170), "ИЗТЕКЛА", fill=230, font=bold(66), anchor="mm")
+    tile.paste((170, 30, 24), (0, 0), stamp.rotate(9, center=(192, 170)))
+    put("old_card", aged(tile, 0.35), 0.45)
+
+    tile = new("cook", (222, 214, 186))
+    for y, text in ((84, "Вторият котлон"), (150, "прегрява. Не го"), (216, "оставяйте включен!"), (320, "Готвачът")):
+        line(tile, (192, y), text, hand(44), INK, stroke=1)
+    put("cook", aged(tile, 0.35))
+
+    tile = new("aid", (28, 78, 48))
+    d = ImageDraw.Draw(tile)
+    d.ellipse((112, 10, 208, 106), fill=WHITE)
+    for box in ((150, 26, 170, 90), (128, 48, 192, 68)):
+        d.rectangle(box, fill=(28, 78, 48))
+    line(tile, (160, 148), "АПТЕЧКА", bold(54), WHITE)
+    put("aid", aged(tile, 0.3), 0.45)
+
+    # Надписите по безела на часовника.
+    tile = new("watch", (17, 17, 18))
+    line(tile, (128, 12), "НЕРЕЙ    ЕКИПАЖ", bold(20), (190, 188, 178))
+    put("watch", tile, 0.5)
+    tile = new("keys", (17, 17, 18))
+    line(tile, (44, 8), "СВЕТЛ.", bold(13), (190, 150, 60), limit=0.3)
+    line(tile, (212, 8), "РЕЖИМ", bold(13), (190, 150, 60), limit=0.3)
+    put("keys", tile, 0.5)
+
     # Гърбове на книги, една до друга.
     titles = ("НАВИГАЦИЯ", "МОРСКО ДЕЛО", "ОКЕАНОГРАФИЯ", "АСТРОНОМИЯ", "ЗВЕЗДЕН АТЛАС", "РЕЧНИК", "ФИЗИКА", "РАДИОТЕХНИКА",
               "МЕТЕОРОЛОГИЯ", "ИСТОРИЯ", "ШАХМАТ", "СТИХОВЕ", "РАЗКАЗИ")

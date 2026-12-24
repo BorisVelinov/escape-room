@@ -6,12 +6,13 @@
 """
 import os
 import re
+import sys
 
 import unreal
 
 # Само ресурсите, чието име съдържа това (регулярен израз). За textures, models и sounds.
 ONLY = os.environ.get("NEREY_ONLY", "")
-STEPS = os.environ.get("NEREY_STEPS", "textures,materials,models,sounds,items,ui,blueprints,level").split(",")
+STEPS = os.environ.get("NEREY_STEPS", "textures,materials,models,sounds,icons,items,ui,blueprints,level").split(",")
 
 ROOT = "/Game/Nerey"
 EAL = unreal.EditorAssetLibrary
@@ -21,6 +22,10 @@ TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 CUBE = unreal.load_asset("/Engine/BasicShapes/Cube")
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "SourceAssets")
 DOWNLOADS = os.path.join(SOURCE, "Downloads")
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
+
+from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS  # noqa: E402
 
 
 def asset(path):
@@ -91,7 +96,7 @@ def build_textures():
     for model, kinds in library_textures().items():
         for kind, path in kinds.items():
             files[f"T_{model}_{kind}"] = path
-    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM"):
+    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -163,6 +168,8 @@ SURFACES = {
     "Crumb": ("scuffed_cement", (0.3, 0.17, 0.07), 1.0, 0.0, 0.0, {"Tiling": 6.0}),
     "Cork": ("rust_coarse_01", (0.27, 0.16, 0.08), 1.0, 0.0, 0.0, {"Tiling": 2.0}),
     "Felt": ("poly_wool_herringbone", (0.07, 0.012, 0.012), 1.0, 0.0, 0.0, {"Tiling": 3.0, "Normal": 0.3}),
+    "Thread": ("scuffed_cement", (0.16, 0.13, 0.075), 0.9, 0.0, 0.0, {"Normal": 0.2}),
+    "Gunmetal": ("scuffed_cement", (0.1, 0.1, 0.105), 0.5, 1.0, 0.0, {"Normal": 0.12, "Dirt": 0.3, "Tiling": 6.0}),
     "Sleeve": ("denim_fabric_05", (0.028, 0.045, 0.075), 1.0, 0.0, 0.0, {"Normal": 1.3, "Tiling": 6.0}),
 }
 PROP = unreal.MaterialProperty
@@ -287,6 +294,27 @@ def prop_material():
     return g.finish(nanite=True)
 
 
+def skin_material():
+    """Кожа: меки сенки, които се зачервяват. Subsurface Profile не става тук, защото ръката не хвърля сянка и прегаря."""
+    g = Graph("M_Skin")
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_PREINTEGRATED_SKIN)
+    diffuse = g.texture("BaseColor", "Textures/T_Skin_diffuse")
+    normal = g.texture("Normal", "Textures/T_Skin_nor_dx", None, SAMPLER.SAMPLERTYPE_NORMAL)
+    arm = g.texture("ARM", "Textures/T_Skin_arm", None, SAMPLER.SAMPLERTYPE_MASKS)
+    # Квадратът усилва разликите: вени, гънки и мръсотия личат и на силна светлина.
+    rgb = (diffuse[0], "RGB")
+    tone = g.lerp(rgb, g.mul(g.mul(rgb, rgb), 2.0), 0.35)
+    tone = g.lerp(tone, g.grey((diffuse[0], "RGB")), 0.27)
+    g.output(g.mul(tone, g.vector("Tint", 0.27, 0.26, 0.25)), "BASE_COLOR")
+    g.output((normal[0], "RGB"), "NORMAL")
+    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
+    g.output((arm[0], "G"), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.4), "SPECULAR")
+    g.output(g.node("Constant3Vector", constant=color(0.045, 0.008, 0.004)), "SUBSURFACE_COLOR")
+    g.output(g.node("Constant", r=0.8), "OPACITY")
+    g.finish(nanite=True)
+
+
 def glass_material():
     g = Graph("M_Glass")
     g.material.set_editor_properties({
@@ -376,6 +404,7 @@ def surface_instance(name):
 
 def build_materials():
     surface_material()
+    skin_material()
     prop, glass = prop_material(), glass_material()
     for make in (glow_material, spark_material, label_material, smoke_material):
         make()
@@ -392,13 +421,18 @@ def build_materials():
                      {"Tint": tints[name]} if name in tints else None)
     instance("MI_RedGlass", glass, None, {"Color": (0.6, 0.012, 0.008)}, {"Opacity": 0.3})
     instance("MI_ClearGlass", glass)
+    instance("MI_WatchGlass", glass, None, {"Color": (0.02, 0.02, 0.02)}, {"Opacity": 0.01})
 
 
 # ---------------------------------------------------------------- Модели
 
 def slot_material(slot):
+    if slot == "Skin":
+        return asset("Materials/M_Skin")
     if slot == "Glow":
         return asset("Materials/M_Glow")
+    if slot == "Watch_glass":
+        return asset("Materials/MI_WatchGlass")
     if slot.endswith("_glass"):
         return asset("Materials/MI_ClearGlass")
     return asset(f"Materials/MI_{slot}")
@@ -486,24 +520,49 @@ LOGBOOK = """Ден 58
 Ако нещо се случи с нас, оставих запис в радиорубката. Не вярвайте на машината."""
 
 
+CLUE = "Кодът е денят, в който „Нерей“ за пръв път докосна водата."
+# Легналите предмети се изправят за картинката: (pitch, yaw, roll).
+FACE_UP = (-68, 0, 0)
+ICON_TURN = {
+    "DA_Flashlight": (20, 55, 0), "DA_Key_1": FACE_UP, "DA_Old_Key": FACE_UP, "DA_Logbook": (-55, 18, 0), "DA_AccessCard": (0, 18, 0), "DA_Old_Card": (0, -18, 0),
+    "DA_Safe_Note": (0, 10, 0), "DA_Cook_Note": (0, 12, 0), "DA_Chess_Note": (0, -12, 0), "DA_Screwdriver": (10, 240, 35), "DA_Wrench": (0, -78, 35),
+    "DA_Cigarette_Case": (-55, 25, 0), "DA_Medical_Box": (-52, 14, 0), "DA_Oil_Can": (-12, 115, 0), "DA_Medical_Tape": (-30, 20, 0),
+    "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20)}
+
+
 def build_items():
-    def item(name, title, kind, value, label, mesh):
+    def item(name, title, kind, value, label, mesh, about, document="", material=None):
         data = create(f"Items/{name}", unreal.ItemDefinition, unreal.DataAssetFactory())
+        icon = f"{ROOT}/Icons/T_Icon_{name[3:]}"
+        pitch, yaw, roll = ICON_TURN.get(name, (-14, 24, 0))
         data.set_editor_properties({
-            "display_name": title, "kind": kind, "value": value, "label": label, "mesh": asset(f"Models/{mesh}"),
-            "material": None, "mesh_scale": unreal.Vector(1, 1, 1), "label_offset": 2.12 if kind == "Fuse" else 0.0})
+            "display_name": title, "kind": kind, "value": value, "label": label, "mesh": asset(f"Models/{mesh}"), "description": about, "document": document,
+            "material": asset(f"Materials/{material}") if material else None, "mesh_scale": unreal.Vector(1, 1, 1), "label_offset": 2.12 if kind == "Fuse" else 0.0,
+            "icon": unreal.load_asset(icon) if EAL.does_asset_exist(icon) else None, "icon_rotation": unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)})
         save(data)
 
     for amps in (10, 20, 35, 45, 60):
-        item(f"DA_Fuse_{amps}", f"Бушон {amps} A", "Fuse", amps, f"{amps} A", "SM_Fuse")
-    # Загадка 2
-    item("DA_Key_1", "Ключ 1", "Key", 1, "", "SM_Key_1")
-    item("DA_AccessCard", "Карта за достъп", "Card", 0, "", "SM_Access_Card")
-    item("DA_Logbook", "Дневник на капитана", "Document", 0, "", "SM_Logbook")
-    logbook = asset("Items/DA_Logbook")
-    logbook.set_editor_property("document", LOGBOOK)
-    save(logbook)
-    item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch")
+        item(f"DA_Fuse_{amps}", f"Бушон {amps} A", "Fuse", amps, f"{amps} A", "SM_Fuse", f"Керамичен предпазител за {amps} ампера.")
+    item("DA_Key_1", "Ключ 1", "Key", 1, "", "SM_Key_1", "Месингов ключ с червен етикет „1“. Беше в сейфа на капитана.")
+    item("DA_AccessCard", "Карта за достъп", "Card", 0, "", "SM_Access_Card", "Служебна карта. На вратата към коридора с пара има четец.")
+    item("DA_Logbook", "Дневник на капитана", "Document", 0, "", "SM_Logbook", "Последните записи са от този патрул.", LOGBOOK)
+    item("DA_Safe_Note", "Бележка до сейфа", "Document", 0, "", "SM_Safe_Note", "Написана на ръка. Беше забодена до сейфа.", CLUE)
+    item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch", "")
+    for name, title, about, mesh, _, _, _, document in DECOYS:
+        item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
+    for name, title, about, mesh, _, _ in CRATE_DECOYS:
+        item(name, title, "Junk", 0, "", mesh, about)
+
+
+def build_icons():
+    """Картинките се правят от готовите предмети: първо items, после теста Nerey.Icons и make_icons.py, после icons и пак items."""
+    folder = os.path.join(SOURCE, "Icons")
+    names = [n[:-4] for n in sorted(os.listdir(folder)) if n.endswith(".png")]
+    import_files({n: os.path.join(folder, f"{n}.png") for n in names}, "Icons")
+    for name in names:
+        texture = asset(f"Icons/{name}")
+        texture.set_editor_properties({"lod_group": unreal.TextureGroup.TEXTUREGROUP_UI, "compression_settings": unreal.TextureCompressionSettings.TC_EDITOR_ICON})
+        save(texture)
 
 
 # ---------------------------------------------------------------- Интерфейс
@@ -526,6 +585,14 @@ class Widget:
         if slot:
             widget.get_editor_property("slot").set_editor_properties(slot)
         return widget
+
+    def sized(self, name, parent, width, height=None, slot=None):
+        """Рамка с точен размер. Само функциите включват размера, не самите свойства."""
+        box = self.add(name, unreal.SizeBox, parent, None, slot)
+        box.set_width_override(width)
+        if height:
+            box.set_height_override(height)
+        return box
 
     def text(self, name, parent, content, size, tint=(0.85, 0.85, 0.82), center=True, slot=None, bold=True):
         block = self.add(name, unreal.TextBlock, parent)
@@ -565,9 +632,46 @@ def anchored(x0, y0, x1, y1, left=0, top=0, right=0, bottom=0, align=(0.0, 0.0),
 
 
 def remove_old_ui():
-    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document"):
+    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory"):
         if EAL.does_asset_exist(f"{ROOT}/UI/{name}"):
             EAL.delete_asset(f"{ROOT}/UI/{name}")
+
+
+def build_inventory(slot_class):
+    """Инвентар на цял екран: вляво картинките, вдясно избраният предмет."""
+    panel = Widget("WBP_Inventory", unreal.InventoryWidget)
+    amber, pale, dim = (0.88, 0.58, 0.2), (0.93, 0.91, 0.85), (0.6, 0.59, 0.54)
+    back = panel.add("Back", unreal.Border, None, {
+        "brush_color": color(0, 0, 0, 0.8), "horizontal_alignment": CENTER, "vertical_alignment": VCENTER})
+    size = panel.sized("Size", back, 1320, 780)
+    edge = panel.add("Edge", unreal.Border, size, {"brush_color": color(0.14, 0.145, 0.14, 1), "padding": unreal.Margin(2, 2, 2, 2)})
+    face = panel.add("Face", unreal.Border, edge, {"brush_color": color(0.02, 0.023, 0.024, 0.98), "padding": unreal.Margin(44, 34, 44, 30)})
+    rows = panel.add("Rows", unreal.VerticalBox, face)
+    panel.text("Heading", rows, "ИНВЕНТАР", 32, amber, center=False)
+    fill = unreal.SlateChildSize(value=1.0, size_rule=unreal.SlateSizeRule.FILL)
+    columns = panel.add("Columns", unreal.HorizontalBox, rows, None, {"padding": unreal.Margin(0, 22, 0, 12), "size": fill})
+    left = panel.add("Left", unreal.VerticalBox, columns, None, {"size": fill})
+    panel.text("ItemsTitle", left, "Предмети", 18, dim, center=False, bold=False, slot={"padding": unreal.Margin(4, 0, 0, 8)})
+    grid = {"inner_slot_padding": unreal.Vector2D(8, 8), "explicit_wrap_size": True, "wrap_size": 730.0}
+    panel.add("ItemsGrid", unreal.WrapBox, left, grid)
+    panel.text("NotesTitle", left, "Бележки", 18, dim, center=False, bold=False, slot={"padding": unreal.Margin(4, 26, 0, 8)})
+    panel.add("NotesGrid", unreal.WrapBox, left, grid)
+    line = panel.add("Line", unreal.Border, columns, {"brush_color": color(0.14, 0.145, 0.14, 1), "padding": unreal.Margin(1, 0, 1, 0)},
+                     {"padding": unreal.Margin(22, 0, 34, 0)})
+    side = panel.sized("Side", columns, 400)
+    about = panel.add("About", unreal.VerticalBox, side)
+    big = panel.sized("BigSize", about, 330, 330, {"horizontal_alignment": CENTER})
+    panel.add("BigIcon", unreal.Image, big)
+    panel.text("NameText", about, "", 26, pale, slot={"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 14, 0, 8)}).set_editor_property("auto_wrap_text", True)
+    panel.text("DescriptionText", about, "", 18, dim, bold=False, slot={"horizontal_alignment": FILL}).set_editor_property("auto_wrap_text", True)
+    button = panel.add("ReadButton", unreal.Button, about, {"background_color": color(0.5, 0.3, 0.08), "is_focusable": False},
+                       {"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 22, 0, 0)})
+    caption = panel.text("ReadText", button, "Прочети", 20, pale)
+    caption.get_editor_property("slot").set_editor_property("padding", unreal.Margin(46, 6, 46, 6))
+    panel.text("Help", rows, "Мишка: избор     E: прочети     I: затвори", 16, dim, bold=False, slot={"horizontal_alignment": CENTER})
+    panel.finish()
+    unreal.get_default_object(panel.bp.generated_class()).set_editor_property("item_slot_class", slot_class)
+    save(panel.bp)
 
 
 def build_ui():
@@ -584,15 +688,22 @@ def build_ui():
         "brush_color": color(0.004, 0.008, 0.007), "horizontal_alignment": FILL, "vertical_alignment": VCENTER,
         "padding": unreal.Margin(10, 6, 10, 6)})
     column = watch.add("Column", unreal.VerticalBox, back)
-    watch.text("TimeText", column, "60:00", 104, (1.0, 0.12, 0.05), slot={"horizontal_alignment": CENTER})
-    message = watch.text("MessageText", column, "ЦЕРБЕР", 19, (1.0, 0.45, 0.1), slot={"horizontal_alignment": FILL})
+    watch.text("TimeText", column, "60:00", 124, (1.0, 0.12, 0.05), slot={"horizontal_alignment": CENTER})
+    message = watch.text("MessageText", column, "ЦЕРБЕР", 21, (1.0, 0.45, 0.1), slot={"horizontal_alignment": FILL})
     message.set_editor_property("auto_wrap_text", True)
     watch.finish()
 
     entry = Widget("WBP_ItemSlot", unreal.ItemSlotWidget)
-    frame = entry.add("Frame", unreal.Border, None, {"padding": unreal.Margin(18, 9, 18, 9)})
-    entry.text("NameText", frame, "Бушон", 18)
+    size = entry.sized("Size", None, 92, 92)
+    frame = entry.add("Frame", unreal.Border, size, {"padding": unreal.Margin(3, 3, 3, 3), "horizontal_alignment": FILL, "vertical_alignment": VFILL})
+    inner = entry.add("Inner", unreal.Border, frame, {
+        "brush_color": color(0.013, 0.015, 0.016, 0.94), "padding": unreal.Margin(5, 5, 5, 5), "horizontal_alignment": FILL, "vertical_alignment": VFILL})
+    layers = entry.add("Layers", unreal.Overlay, inner)
+    entry.add("Icon", unreal.Image, layers, None, {"horizontal_alignment": FILL, "vertical_alignment": VFILL})
+    entry.text("LabelText", layers, "", 15, (0.95, 0.93, 0.86), slot={
+        "horizontal_alignment": unreal.HorizontalAlignment.H_ALIGN_RIGHT, "vertical_alignment": unreal.VerticalAlignment.V_ALIGN_BOTTOM})
     entry.finish()
+    slot_class = bp_class("WBP_ItemSlot", "UI")
 
     hud = Widget("WBP_HUD", unreal.HUDWidget)
     canvas = hud.add("Canvas", unreal.CanvasPanel)
@@ -603,16 +714,19 @@ def build_ui():
     for name, x, y, size in (("PromptText", 0.5, 0.57, 22), ("HintText", 0.5, 0.08, 20)):
         hud.text(name, canvas, "", size, (0.95, 0.95, 0.9),
                  slot=anchored(x, y, x, y, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
-    hud.add("ItemsBox", unreal.HorizontalBox, canvas, None, anchored(0.5, 1, 0.5, 1, 0, -36, 0, 0, (0.5, 1.0), True))
+    hud.add("ItemsBox", unreal.HorizontalBox, canvas, None, anchored(0.5, 1, 0.5, 1, 0, -30, 0, 0, (0.5, 1.0), True))
+    hud.text("SelectedText", canvas, "", 17, (0.92, 0.9, 0.84),
+             slot=anchored(0.5, 1, 0.5, 1, 0, -130, 0, 0, (0.5, 1.0), True)).set_editor_properties(shadow)
     # Клепачите покриват по половин екран и се свиват към ръба.
     for name, y0, y1, pivot in (("UpperEyelid", 0.0, 0.5, 0.0), ("LowerEyelid", 0.5, 1.0, 1.0)):
         hud.add(name, unreal.Image, canvas, {
             "color_and_opacity": color(0, 0, 0), "render_transform_pivot": unreal.Vector2D(0.5, pivot)},
             anchored(0, y0, 1, y1, 0, 0, 0, 0))
     hud.finish()
-    slot_class = unreal.load_object(None, f"{ROOT}/UI/WBP_ItemSlot.WBP_ItemSlot_C")
     unreal.get_default_object(hud.bp.generated_class()).set_editor_property("item_slot_class", slot_class)
     save(hud.bp)
+
+    build_inventory(slot_class)
 
     document = Widget("WBP_Document", unreal.DocumentWidget)
     back = document.add("Back", unreal.Border, None, {
@@ -687,7 +801,7 @@ def build_blueprints():
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
     cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
-                               "document_class": bp_class("WBP_Document", "UI")})
+                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)
@@ -823,8 +937,8 @@ def lamp(blueprint_name, label, location, rotation=(0, 0, 0), **props):
     return actor
 
 
-def door(label, hinge, leaf_model, **props):
-    actor = place(bp_class("BP_HingedDoor"), label, hinge)
+def door(label, hinge, leaf_model, yaw=0, **props):
+    actor = place(bp_class("BP_HingedDoor"), label, hinge, (0, yaw, 0))
     shape_up(actor.get_editor_property("leaf"), leaf_model, (0, 0, 0))
     actor.set_editor_properties(props)
     return actor
@@ -842,7 +956,7 @@ PROPS = (
     ("retro_multimeter", (292, -150, 84.7), (0, 14, 0)), ("clipboard", (228, -146, 84.7), (0, 74, 0)), ("binder_notebook", (196, -150, 84.7), (0, -12, 0)),
     ("pipe_wrench", (229, -191, 108.5), (0, 0, 0)), ("combination_wrench", (262, -191, 115), (0, 0, 0)), ("flathead_screwdriver", (283, -190.6, 122), (0, 0, 0)),
     ("metal_stool_02", (62, -160, 0), (0, 25, 0)), ("life_jacket", (62, -188, 72), (0, 180, 0)),
-    ("Case", (612, -150, 0.2), (0, 90, 0)), ("Case", (610, -149, 30.6), (0, 86, 0)),
+    ("Case", (612, -150, 0.2), (0, 90, 0)), ("Case_Body", CRATE["center"], (0, CRATE["yaw"], 0)),
     ("metal_jerrycan", (34, 168, 0), (0, 32, 0)), ("old_gas_mask", (196, -92, 8), (0, 60, 84)),
 )
 
@@ -896,14 +1010,14 @@ def build_next_rooms():
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
     zone = place(unreal.EndZone, "End_Zone", (850 + NEXT_DOOR, 0, 100))
     zone.set_actor_scale3d(unreal.Vector(0.8, 2.2, 2.4))
-    door("Cabin_Door", (821, 106, 0), "SM_Cabin_Door", open_angle=95.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
+    door("Cabin_Door", (909, 106, 0), "SM_Cabin_Door", yaw=180, open_angle=-95.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
     sign("Launch_Plate", (866, -429.9, 150), 90, "SM_Launch_Plate", "НЕРЕЙ\nСпусната на вода 14.09.2019\nЕкипаж 84")
     sign("Patrol_Schedule", (1007.9, -170, 150), 180, "SM_Schedule", "ГРАФИК\nНачало на патрула: 15.10")
-    sign("Captain_Photo", (1007.9, 177, 155), 180, "SM_Captain_Photo", "Рожден ден на капитана, 22.03")
-    clue = "Кодът е денят, в който „Нерей“ за пръв път докосна водата."
-    sign("Safe_Note", (962, 329.9, 135), -90, "SM_Safe_Note", clue, "Бележка", clue)
+    sign("Captain_Photo", (1007.9, 230, 157), 180, "SM_Captain_Photo", "Рожден ден на капитана, 22.03")
+    pickup("DA_Safe_Note", (962, 329.9, 135), (0, -90, 0))
+    build_cabinets()
 
     # Сейфът и трите неща в него
     place(bp_class("BP_CodeSafe"), "Safe", (866, 329.8, 115), (0, -90, 0))
@@ -920,9 +1034,34 @@ def build_next_rooms():
             lamp("BP_CabinLamp", "Lamp_Cabin", (866, 222, 239.5)), lamp("BP_Lamp", "Lamp_Steam", (1220, 0, 239.5), intensity=2.0)]
 
 
+def build_cabinets():
+    """Вратички, чекмеджета и предметите в тях. Описани са в Tools/models/cabinets.py."""
+    wood = {"open_sound": asset("Audio/S_Wood_Open"), "close_sound": asset("Audio/S_Wood_Close")}
+    metal = {"open_sound": asset("Audio/S_Locker")}
+    leaves = {}
+    for c in CABINETS:
+        leaves[c.name] = door(c.name, c.hinge, c.model, yaw=c.yaw, open_angle=c.open_angle, slide_offset=unreal.Vector(c.slide, 0, 0), open_duration=0.7,
+                              start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
+        leaves[c.name].set_folder_path(c.folder)
+    for name, _, _, _, cabinet, (right, above, inside), (pitch, yaw, roll), _ in DECOYS:
+        c = BY_NAME[cabinet]
+        # Дъното на чекмеджето е малко над долния му ръб, а дъното на шкафа почти съвпада с него.
+        floor = -c.height / 2 + (2.0 if c.is_drawer else 0.4)
+        actor = pickup(name, c.point(right, floor + above, inside), (pitch, c.yaw + yaw, roll))
+        if c.is_drawer:
+            keep = unreal.AttachmentRule.KEEP_WORLD
+            actor.attach_to_component(leaves[cabinet].get_editor_property("leaf"), "", keep, keep, keep, False)
+    x, y, z = CRATE["center"]
+    lid = door("Crate_Lid", (x, y - 25.4, z + 22.4), "SM_Case_Lid", yaw=CRATE["yaw"] + 4, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
+    lid.set_folder_path("Room")
+    for name, _, _, _, (dx, dy, above), (pitch, yaw, roll) in CRATE_DECOYS:
+        pickup(name, (x + dy, y + dx * 0.9, z + above), (pitch, yaw, roll))
+
+
 def pickup(item, location, rotation):
     actor = place(bp_class("BP_ItemPickup"), item.replace("DA_", "Item_"), location, rotation, "Items")
     actor.set_editor_property("item", asset(f"Items/{item}"))
+    return actor
 
 
 def build_level():
@@ -990,7 +1129,7 @@ def build_level():
     levels.save_current_level()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "models": build_models, "sounds": build_sounds, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

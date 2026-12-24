@@ -1,18 +1,32 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AssetRegistry/IAssetRegistry.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/PointLight.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Inventory/ItemDefinition.h"
+#include "Inventory/ItemPickup.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/NereyCharacter.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/FusePanel.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
+#include "World/HingedDoor.h"
+#include "World/NereyAtmosphere.h"
+#include "World/NereyLamp.h"
 
 /**
  * Снима отсека от избрани места без ток и с ток, за преглед на светлината и материалите.
@@ -139,6 +153,404 @@ bool FPhotoTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPhotoCommand());
+	return true;
+}
+
+/** Снима ръката с часовника на червена и на обикновена светлина в Saved/Screenshots/Watch. */
+class FWatchPhotoCommand : public IAutomationLatentCommand
+{
+public:
+	virtual bool Update() override
+	{
+		UWorld* World = GetPhotoWorld();
+		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		if (!Hero || !Hero->IsAwake())
+		{
+			return false;
+		}
+		static const struct { const TCHAR* Name; FVector Place; double Yaw; } Shots[] =
+		{
+			{ TEXT("1_red"), FVector(300.0, 0.0, 90.0), 0.0 }, { TEXT("2_power"), FVector(300.0, 0.0, 90.0), 0.0 },
+			{ TEXT("3_cabin"), FVector(872.0, 215.0, 90.0), 90.0 }, { TEXT("4_canteen"), FVector(905.0, -200.0, 90.0), -90.0 },
+		};
+		const double Now = FPlatformTime::Seconds();
+		if (Now < NextTime)
+		{
+			return false;
+		}
+		if (bPlaced)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/Watch/%s.png"), Shots[Index].Name), false, false);
+			bPlaced = false;
+			++Index;
+			NextTime = Now + 0.15;
+			return false;
+		}
+		if (Index >= UE_ARRAY_COUNT(Shots))
+		{
+			return true;
+		}
+		if (Index == 1)
+		{
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(World))
+			{
+				Lamp->OnPuzzleResult(EPuzzleResult::Solved);
+			}
+		}
+		if (!Hero->GetWatch()->IsRaised())
+		{
+			Hero->GetWatch()->Toggle();
+		}
+		Hero->SetActorLocation(Shots[Index].Place, false, nullptr, ETeleportType::TeleportPhysics);
+		Player->SetControlRotation(FRotator(0.0, Shots[Index].Yaw, 0.0));
+		bPlaced = true;
+		NextTime = Now + 2.5;
+		return false;
+	}
+
+private:
+	double NextTime = 0.0;
+	int32 Index = 0;
+	bool bPlaced = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchPhotoTest, "Nerey.Watch", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FWatchPhotoTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FWatchPhotoCommand());
+	return true;
+}
+
+/**
+ * Върти камерата и снима поредни кадри. Така се вижда дали образът се къса или размазва в движение.
+ * Снимките са в Saved/Screenshots/Turn. Накъсване от монитора (без VSync) не може да се снима.
+ */
+class FTurnCommand : public IAutomationLatentCommand
+{
+public:
+	virtual bool Update() override
+	{
+		UWorld* World = GetPhotoWorld();
+		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		if (!Hero || !Hero->IsAwake())
+		{
+			return false;
+		}
+		constexpr int32 FramesPerPlace = 60;
+		const FVector Places[] = { FVector(350.0, 0.0, 90.0), FVector(872.0, 215.0, 90.0) };
+		if (Frame == 0)
+		{
+			GEngine->GameViewport->RemoveAllViewportWidgets();
+			Hero->GetWatch()->Toggle();
+		}
+		const int32 Place = Frame / FramesPerPlace;
+		if (Place >= UE_ARRAY_COUNT(Places))
+		{
+			return true;
+		}
+		const int32 Step = Frame % FramesPerPlace;
+		if (Step == 0)
+		{
+			Hero->SetActorLocation(Places[Place], false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		// Бързо завъртане с мишката: 3 градуса на кадър.
+		Player->SetControlRotation(FRotator(0.0, Step * 3.0, 0.0));
+		if (Step >= 50)
+		{
+			// -TurnTag=име: отделна папка, за да се сравняват настройки.
+			FString Tag;
+			FParse::Value(FCommandLine::Get(), TEXT("TurnTag="), Tag);
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/Turn%s/%d_%02d.png"), *Tag, Place, Step), false, false);
+		}
+		++Frame;
+		return false;
+	}
+
+private:
+	int32 Frame = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTurnTest, "Nerey.Turn", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FTurnTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FTurnCommand());
+	return true;
+}
+
+/** Снима всеки предмет за инвентара в Saved/Screenshots/Icons. После Tools/make_icons.py ги изрязва. */
+class FIconCommand : public IAutomationLatentCommand
+{
+public:
+	virtual bool Update() override
+	{
+		UWorld* World = GetPhotoWorld();
+		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		if (!Hero || !Hero->IsAwake())
+		{
+			return false;
+		}
+		const double Now = FPlatformTime::Seconds();
+		if (Now < NextTime)
+		{
+			return false;
+		}
+		const FVector Studio(0.0, 0.0, -5000.0);
+		if (!Stand)
+		{
+			TArray<FAssetData> Assets;
+			IAssetRegistry::GetChecked().GetAssetsByPath(TEXT("/Game/Nerey/Items"), Assets);
+			for (const FAssetData& Asset : Assets)
+			{
+				Items.Add(Cast<UItemDefinition>(Asset.GetAsset()));
+			}
+			GEngine->GameViewport->RemoveAllViewportWidgets();
+			Hero->GetWatch()->Toggle();
+			Hero->GetCharacterMovement()->DisableMovement();
+			Hero->SetActorLocation(Studio + FVector(90.0, 0.0, -77.0), false, nullptr, ETeleportType::TeleportPhysics);
+			Player->SetControlRotation(FRotator(0.0, 180.0, 0.0));
+			for (AActor* Actor : TActorRange<AActor>(World))
+			{
+				if (Actor->IsA<ANereyAtmosphere>() || Actor->IsA<APostProcessVolume>())
+				{
+					Actor->Destroy();
+				}
+			}
+			Stand = World->SpawnActor<AStaticMeshActor>(Studio, FRotator::ZeroRotator);
+			Stand->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+			const auto AddLight = [World, &Studio](const FVector& Place, float Power, const FLinearColor& Color)
+			{
+				APointLight* Light = World->SpawnActor<APointLight>(Studio + Place, FRotator::ZeroRotator);
+				UPointLightComponent* Bulb = CastChecked<UPointLightComponent>(Light->GetLightComponent());
+				Bulb->SetMobility(EComponentMobility::Movable);
+				Bulb->SetIntensityUnits(ELightUnits::Candelas);
+				Bulb->SetIntensity(Power);
+				Bulb->SetLightColor(Color);
+				Bulb->SetSourceRadius(18.f);
+			};
+			AddLight(FVector(70.0, 60.0, 70.0), 9.f, FLinearColor(1.f, 0.94f, 0.85f));
+			AddLight(FVector(60.0, -80.0, 10.0), 3.5f, FLinearColor(0.7f, 0.82f, 1.f));
+			AddLight(FVector(-60.0, 10.0, 60.0), 6.f, FLinearColor::White);
+			// Светещи плоскости зад камерата: металът има какво да отразява.
+			for (const double Side : { -1.0, 1.0 })
+			{
+				AStaticMeshActor* Panel = World->SpawnActor<AStaticMeshActor>(Studio + FVector(170.0, Side * 130.0, 60.0), FRotator(0.0, Side * 35.0, 0.0));
+				Panel->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				Panel->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				Panel->GetStaticMeshComponent()->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Nerey/Materials/MI_WarmGlow.MI_WarmGlow")));
+				Panel->SetActorScale3D(FVector(0.05, 1.6, 2.4));
+			}
+			NextTime = Now + 2.0;
+			return false;
+		}
+		if (bPlaced)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots/Icons") / GetNameSafe(Items[Index]) + TEXT(".png"), false, false);
+			bPlaced = false;
+			++Index;
+			NextTime = Now + 0.15;
+			return false;
+		}
+		if (Index >= Items.Num())
+		{
+			return true;
+		}
+		const UItemDefinition* Item = Items[Index];
+		UStaticMeshComponent* Mesh = Stand->GetStaticMeshComponent();
+		Mesh->SetStaticMesh(Item->Mesh);
+		Mesh->EmptyOverrideMaterials();
+		for (int32 Slot = 0; Item->Material && Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			Mesh->SetMaterial(Slot, Item->Material);
+		}
+		// Всички предмети са еднакво големи на картинката.
+		const FQuat Turn = Item->IconRotation.Quaternion();
+		const FBox Bounds = Item->Mesh->GetBoundingBox();
+		const FBox Turned = Bounds.TransformBy(FTransform(Turn));
+		const double Scale = 47.0 / FMath::Max(Turned.GetSize().Y, Turned.GetSize().Z);
+		Stand->SetActorTransform(FTransform(Turn, Studio - Turned.GetCenter() * Scale, FVector(Scale)));
+		bPlaced = true;
+		NextTime = Now + 0.7;
+		return false;
+	}
+
+private:
+	TArray<UItemDefinition*> Items;
+	AStaticMeshActor* Stand = nullptr;
+	double NextTime = 0.0;
+	int32 Index = 0;
+	bool bPlaced = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FIconTest, "Nerey.Icons", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FIconTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FIconCommand());
+	return true;
+}
+
+/**
+ * Отваря всички шкафове наведнъж и ги снима. Проверява, че всеки предмет се вижда и може да се вземе, а затворен не може.
+ * Снимките са в Saved/Screenshots/Cabinets.
+ */
+class FCabinetCommand : public IAutomationLatentCommand
+{
+public:
+	explicit FCabinetCommand(FAutomationTestBase* InTest) : Test(InTest) {}
+
+	virtual bool Update() override
+	{
+		UWorld* World = GetPhotoWorld();
+		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		if (!Hero || !Hero->IsAwake())
+		{
+			return false;
+		}
+		const double Now = FPlatformTime::Seconds();
+		if (Now < NextTime)
+		{
+			return false;
+		}
+		if (Stage == 0)
+		{
+			GEngine->GameViewport->RemoveAllViewportWidgets();
+			Hero->GetWatch()->Toggle();
+			Hero->GetCharacterMovement()->DisableMovement();
+			for (AFusePanel* Panel : TActorRange<AFusePanel>(World))
+			{
+				int32 Slot = 0;
+				for (const TCHAR* Amps : { TEXT("20"), TEXT("35"), TEXT("45") })
+				{
+					Panel->InsertFuse(Slot++, LoadObject<UItemDefinition>(nullptr, *FString::Printf(TEXT("/Game/Nerey/Items/DA_Fuse_%s.DA_Fuse_%s"), Amps, Amps)));
+				}
+				Panel->PullLever();
+			}
+			++Stage;
+			NextTime = Now + 11.0;
+			return false;
+		}
+		if (Stage == 1)
+		{
+			for (AHingedDoor* Door : TActorRange<AHingedDoor>(World))
+			{
+				if (!Door->IsLocked())
+				{
+					Hidden.Add(Door, Door->GetLeaf()->Bounds.Origin);
+					if (!Door->IsOpen())
+					{
+						Door->Interact(*Hero, nullptr);
+					}
+				}
+			}
+			++Stage;
+			NextTime = Now + 2.0;
+			return false;
+		}
+		if (Stage == 2)
+		{
+			int32 Moved = 0;
+			for (const TPair<AHingedDoor*, FVector>& Entry : Hidden)
+			{
+				Test->TestTrue(GetNameSafe(Entry.Key) + TEXT(" е отворен"), Entry.Key->IsFullyOpen());
+				Moved += FVector::Dist(Entry.Key->GetLeaf()->Bounds.Origin, Entry.Value) > 5.0 ? 1 : 0;
+			}
+			UE_LOG(LogTemp, Display, TEXT("Cabinets: %d doors, %d moved"), Hidden.Num(), Moved);
+			CheckReach(*World, *Hero);
+			++Stage;
+		}
+		static const FPhotoView Views[] =
+		{
+			{ TEXT("1_control"), FVector(520.0, 80.0, 90.0), FVector(529.0, 180.0, 40.0) },
+			{ TEXT("2_crate"), FVector(590.0, -75.0, 90.0), FVector(612.0, -152.0, 40.0) },
+			{ TEXT("3_galley"), FVector(900.0, -290.0, 90.0), FVector(985.0, -335.0, 45.0) },
+			{ TEXT("4_desk"), FVector(885.0, 225.0, 90.0), FVector(935.0, 306.0, 45.0) },
+			{ TEXT("5_safe_low"), FVector(870.0, 210.0, 90.0), FVector(866.0, 310.0, 40.0) },
+			{ TEXT("6_wardrobe"), FVector(880.0, 235.0, 90.0), FVector(970.0, 135.0, 90.0) },
+			{ TEXT("7_bunk"), FVector(880.0, 180.0, 90.0), FVector(790.0, 262.0, 60.0) },
+			{ TEXT("8_lockers"), FVector(885.0, 200.0, 90.0), FVector(755.0, 235.0, 190.0) },
+			{ TEXT("9_rail"), FVector(885.0, 230.0, 90.0), FVector(799.0, 225.0, 165.0) },
+			{ TEXT("a_books"), FVector(866.0, 240.0, 90.0), FVector(860.0, 320.0, 178.0) },
+		};
+		if (bPlaced)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/Cabinets/%s.png"), Views[Index].Name), false, false);
+			bPlaced = false;
+			++Index;
+			NextTime = Now + 0.15;
+			return false;
+		}
+		if (Index >= UE_ARRAY_COUNT(Views))
+		{
+			return true;
+		}
+		Hero->SetActorLocation(Views[Index].Place, false, nullptr, ETeleportType::TeleportPhysics);
+		Player->SetControlRotation((Views[Index].Target - Views[Index].Place - FVector(0.0, 0.0, 77.0)).Rotation());
+		bPlaced = true;
+		NextTime = Now + 1.0;
+		return false;
+	}
+
+private:
+	/** За всеки предмет търси място на пода, откъдето ръката го стига. */
+	void CheckReach(UWorld& World, ANereyCharacter& Hero)
+	{
+		for (AItemPickup* Pickup : TActorRange<AItemPickup>(&World))
+		{
+			const FVector Item = Pickup->GetActorLocation();
+			// Играчът може да затвори другите врати и чекмеджета, затова те не се броят.
+			TArray<AActor*> OtherDoors;
+			for (AHingedDoor* Door : TActorRange<AHingedDoor>(&World))
+			{
+				if (Door != Pickup->GetAttachParentActor())
+				{
+					OtherDoors.Add(Door);
+				}
+			}
+			// Нещата в сейфа ги проверява минаването на играта.
+			if (FVector::Dist(Item, FVector(866.0, 311.0, 95.0)) < 30.0)
+			{
+				continue;
+			}
+			bool bReached = false;
+			for (double X = Item.X - 150.0; X <= Item.X + 150.0 && !bReached; X += 12.0)
+			{
+				for (double Y = Item.Y - 150.0; Y <= Item.Y + 150.0 && !bReached; Y += 12.0)
+				{
+					FCollisionQueryParams Params(NAME_None, false, &Hero);
+					Params.AddIgnoredActors(OtherDoors);
+					if (World.OverlapBlockingTestByChannel(FVector(X, Y, 92.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(28.f, 86.f), Params))
+					{
+						continue;
+					}
+					const FVector Eyes(X, Y, 167.0);
+					FHitResult Hit;
+					const FVector End = Eyes + (Item - Eyes).GetSafeNormal() * 190.0;
+					bReached = FVector::Dist(Eyes, Item) < 188.0 && World.LineTraceSingleByChannel(Hit, Eyes, End, ECC_Visibility, Params) && Hit.GetActor() == Pickup;
+				}
+			}
+			Test->TestTrue(FString::Printf(TEXT("%s се стига с ръка"), *GetNameSafe(Pickup->GetItem())), bReached);
+		}
+	}
+
+	FAutomationTestBase* Test;
+	TMap<AHingedDoor*, FVector> Hidden;
+	double NextTime = 0.0;
+	int32 Stage = 0;
+	int32 Index = 0;
+	bool bPlaced = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCabinetTest, "Nerey.Cabinets", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCabinetTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FCabinetCommand(this));
 	return true;
 }
 

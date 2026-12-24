@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -29,7 +30,9 @@ MODELS = {name: "1k" for name in (
     "metal_jerrycan", "binder_notebook", "vintage_spacecraft_instrument",
     "desk_lamp_arm_01", "alarm_clock_01", "round_spectacles", "seadogs_compass", "painted_wooden_chair_01",
     "modified_thermos", "vintage_binocular", "bronze_whale_statue", "pot_enamel_01", "vintage_electric_kettle", "wooden_spoon",
-    "wooden_cutting_board", "chess_set", "lemon", "metal_jug", "carrot_cake")}
+    "wooden_cutting_board", "chess_set", "lemon", "metal_jug", "carrot_cake",
+    "pocket_watch", "vintage_lighter", "magnifying_glass_01", "small_oil_can_01", "medical_tape", "lightbulb_01", "cigarette_case",
+    "rubber_duck_toy", "screwdriver")}
 
 # archive.org, архивът на USC (Craig Smith), CC0
 ARCHIVE = {
@@ -46,7 +49,9 @@ ARCHIVE = {
 }
 OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
          # Ръкописен шрифт с кирилица, SIL Open Font License
-         "fonts/BadScript-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/badscript/BadScript-Regular.ttf"}
+         "fonts/BadScript-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/badscript/BadScript-Regular.ttf",
+         # Китката на героя: Human Base Meshes на Blender Studio, CC0
+         "hand/hand.zip": "https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip"}
 
 
 def read(url, tries=4):
@@ -105,6 +110,8 @@ def main():
                 jobs += found
         jobs += pool.map(panorama_job, PANORAMAS)
         done = sum(pool.map(fetch, jobs))
+    if not (OUT / "hand" / "human-base-meshes-bundle-v1.4.1").exists():
+        zipfile.ZipFile(OUT / "hand" / "hand.zip").extractall(OUT / "hand")
     print(f"{len(jobs)} files, {done / 1e6:.0f} MB downloaded")
 
 

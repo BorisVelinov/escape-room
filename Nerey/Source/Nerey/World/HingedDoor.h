@@ -9,7 +9,7 @@ class UItemDefinition;
 class USoundBase;
 class UStaticMeshComponent;
 
-/** Врата на панти. Заключената се отваря от загадка или с предмет (карта), отключената с E (например шкаф). */
+/** Врата на панти, капак или чекмедже. Заключената се отваря от загадка или с предмет (карта), отключената с E (например шкаф). */
 UCLASS()
 class NEREY_API AHingedDoor : public AActor, public IInteractable, public IPuzzleReceiver
 {
@@ -18,6 +18,7 @@ class NEREY_API AHingedDoor : public AActor, public IInteractable, public IPuzzl
 public:
 	AHingedDoor();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
@@ -25,6 +26,8 @@ public:
 
 	bool IsLocked() const { return bLocked; }
 	const UItemDefinition* GetRequiredItem() const { return RequiredItem; }
+	bool IsOpen() const { return bOpen; }
+	UStaticMeshComponent* GetLeaf() const { return Leaf; }
 	bool IsFullyOpen() const { return OpenAlpha >= 1.f; }
 
 protected:
@@ -44,12 +47,32 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Door")
 	float OpenDuration = 0.8f;
 
+	/** Не е нула: чекмедже, което се плъзга толкова вместо да се върти. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	FVector SlideOffset = FVector::ZeroVector;
+
+	/** Капак: отваря се нагоре вместо настрани. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	bool bLid = false;
+
+	/** Отворена още в началото. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	bool bStartOpen = false;
+
+	/** Вратичките на мебелите не спират играча, за да не го заклещят. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	bool bBlocksPlayer = true;
+
 	/** Пауза между решаването на загадката и отварянето. */
 	UPROPERTY(EditAnywhere, Category = "Door")
 	float UnlockDelay = 1.6f;
 
 	UPROPERTY(EditAnywhere, Category = "Door")
 	TObjectPtr<USoundBase> OpenSound;
+
+	/** Празно: същият звук като при отваряне. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	TObjectPtr<USoundBase> CloseSound;
 
 	/** Пантата е в центъра на актьора. Крилото се мести спрямо нея. */
 	UPROPERTY(VisibleAnywhere, Category = "Door")
@@ -61,6 +84,7 @@ protected:
 private:
 	bool CanUnlock(const ANereyCharacter& Player) const;
 	void SetOpen(bool bNewOpen);
+	void ApplyOpen();
 
 	bool bOpen = false;
 	float OpenAlpha = 0.f;

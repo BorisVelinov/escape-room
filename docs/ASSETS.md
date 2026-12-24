@@ -35,6 +35,12 @@
 | [vintage_binocular](https://polyhaven.com/a/vintage_binocular), [bronze_whale_statue](https://polyhaven.com/a/bronze_whale_statue), [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) | каютата |
 | [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01), [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), [wooden_spoon](https://polyhaven.com/a/wooden_spoon), [wooden_cutting_board](https://polyhaven.com/a/wooden_cutting_board), [lemon](https://polyhaven.com/a/lemon), [metal_jug](https://polyhaven.com/a/metal_jug), [chess_set](https://polyhaven.com/a/chess_set) | столовата |
 | [carrot_cake](https://polyhaven.com/a/carrot_cake) | само на снимката за рождения ден |
+| [pocket_watch](https://polyhaven.com/a/pocket_watch), [vintage_lighter](https://polyhaven.com/a/vintage_lighter), [magnifying_glass_01](https://polyhaven.com/a/magnifying_glass_01), [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01), [medical_tape](https://polyhaven.com/a/medical_tape), [lightbulb_01](https://polyhaven.com/a/lightbulb_01), [cigarette_case](https://polyhaven.com/a/cigarette_case), [rubber_duck_toy](https://polyhaven.com/a/rubber_duck_toy), [screwdriver](https://polyhaven.com/a/screwdriver) | предмети за объркване в шкафовете |
+
+## Ръката на героя: Blender Studio, CC0
+| Ресурс | Къде се ползва |
+|---|---|
+| [Human Base Meshes 1.4.1](https://www.blender.org/download/demo-files/), модел „Hand - Realistic“ (Dan Ulrich) | формата на лявата китка. Лицензът CC0 е записан в самия файл (README) |
 
 ## Снимки в рамките: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -63,7 +69,7 @@
 ## Звуци: OpenGameArt, CC0
 | Ресурс | Звук в играта |
 |---|---|
-| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | лост, бушон, вземане, копче на фенера, удари във врата и искра |
+| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | лост, бушон, вземане, копче на фенера, удари във врата и искра, дървени вратички и чекмеджета |
 
 `Nerey/Tools/make_sounds.py` реже и смесва записите.
 
@@ -77,7 +83,9 @@
 ## Собствена работа
 | Ресурс | Как се прави |
 |---|---|
-| Корпус, врата, табло, бушони, лампи, тръби, кабели, шкафове, маса, сандък, часовник, ръка | `Nerey/Tools/models/make_models.py` (Blender) |
+| Корпус, врата, табло, бушони, лампи, тръби, кабели, шкафове, маса, сандък | `Nerey/Tools/models/make_models.py` (Blender) |
 | Стени, мебели, посуда, книги, сейф, ключ, карта и дневник от загадка 2 | `Nerey/Tools/models/cabin.py` |
 | Снимки, бележка, график, морска карта и табели от загадка 2 | `Nerey/Tools/models/cabin_signs.py`, `cake_photo.py` |
+| Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
+| Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |

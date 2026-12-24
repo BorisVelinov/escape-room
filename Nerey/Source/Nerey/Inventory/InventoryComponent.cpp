@@ -52,6 +52,6 @@ void UInventoryComponent::Select(int32 Index)
 
 UItemDefinition* UInventoryComponent::GetSelectedOfKind(FName Kind) const
 {
-	UItemDefinition* Item = Items.IsValidIndex(SelectedIndex) ? Items[SelectedIndex].Get() : nullptr;
+	UItemDefinition* Item = GetSelected();
 	return Item && Item->Kind == Kind ? Item : nullptr;
 }

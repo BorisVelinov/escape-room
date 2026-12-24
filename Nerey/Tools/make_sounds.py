@@ -159,6 +159,10 @@ def main():
     for i, start in enumerate((2.55, 3.11, 3.63, 4.17, 4.73, 5.29), 1):
         save(f"S_Soft_{i}", fade(band(soft[int(start * RATE):int((start + 0.38) * RATE)], 60, 2600), 0.004, 0.2), 0.55)
 
+    # Дървени вратички и чекмеджета.
+    save("S_Wood_Open", fade(mix((0, 0.5 * level(band(pack("wood_squeak_01"), 200, 5000))), (0.02, 0.7 * level(band(pack("wood_misc_03"), 80, 5000)))), 0.002, 0.08), 0.5)
+    save("S_Wood_Close", fade(band(pack("wood_close_01"), 60, 5000), 0.002, 0.08), 0.6)
+
     # Врата: резетата се освобождават, после крилото се движи тежко и опира.
     hatch = level(tape("G45-30", 2.5, 4.1))
     grind = level(fade(band(tape("G31-03", 14.3, 17.0), 45), 0.3, 0.5), 0.55)

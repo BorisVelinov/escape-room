@@ -1,9 +1,10 @@
-"""Предмети, с които се играе, лампите, ръката с часовника и моделите от Poly Haven."""
+"""Предмети, с които се играе, лампите и моделите от Poly Haven. Ръката с часовника е в make_arm.py."""
 import math
 from pathlib import Path
 
+import bmesh
 import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector
 
 from room import handwheel
 from shapes import FACE_X, RNG, V, Frame, Model, rounded
@@ -136,118 +137,6 @@ def pilot():
     return m
 
 
-# ------------------------------------------------------------------ Часовник и ръка
-
-def watch():
-    """Служебен компютър за китка. Екранът е на x = 0 и гледа към -X, като в кода."""
-    m = Model("SM_Watch")
-    face = Frame((0, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0))
-    m.plate(rounded(15.6, 9.6, 1.6), 1.7, "WatchBody", face.at(c=-2.0), bevel=0.4, margin=0.5)
-    m.plate(rounded(15.6, 9.6, 1.6), 2.6, "WatchBody", face.at(c=-2.0), rounded(12.6, 6.95, 0.3), bevel=0.45, margin=0.35)
-    for a in (-7.05, 7.05):
-        for b in (-3.9, 3.9):
-            m.lathe([(0.42, 0), (0.42, 0.12), (0.3, 0.2), (0, 0.12)], "Steel", face.at(a, b, 0.6), 6, 0.7, smooth=1)
-    for b in (-2, 0, 2):
-        m.box((7.9, b, -0.8), (0.9, 1.3, 1.1), "Rubber", face, bevel=0.25)
-    m.box((0, 5.0, -0.9), (5, 0.8, 1.2), "Rubber", face, bevel=0.25)
-    # Каишка около ръката
-    for y in (-4.6, 4.6):
-        ring = [(4.6 + 4.05 * math.cos(math.pi * k / 16), y, -0.6 + 4.45 * math.sin(math.pi * k / 16)) for k in range(32)]
-        for dy in (-0.9, -0.3, 0.3, 0.9):
-            m.tube([(p[0], p[1] + dy, p[2]) for p in ring], 0.42, "Strap", sides=8, closed=True)
-    return m
-
-
-def arm():
-    """Лявата предмишница с ръкав и ръкавица. Ръката идва отляво, дланта е свита."""
-    parts = []
-
-    def ball(center, size, rotation=(0, 0, 0)):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16)
-        o = bpy.context.object
-        o.scale = [s / 100 for s in size]
-        o.location = (center[0] / 100, -center[1] / 100, center[2] / 100)
-        o.rotation_euler = [math.radians(r) for r in rotation]
-        parts.append(o)
-
-    def limb(points):
-        """Верига от сфери с менящ се радиус."""
-        for (a, ra), (b, rb) in zip(points, points[1:]):
-            steps = max(2, int((V(b) - V(a)).length / 0.35))
-            for k in range(steps + 1):
-                t = k / steps
-                c, r = V(a).lerp(V(b), t), ra + (rb - ra) * t
-                ball(c, (r, r, r))
-
-    def join(name, voxel, smooth):
-        bpy.ops.object.select_all(action="DESELECT")
-        for o in parts:
-            o.select_set(True)
-        bpy.context.view_layer.objects.active = parts[0]
-        bpy.ops.object.join()
-        o = bpy.context.object
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        remesh = o.modifiers.new("remesh", "REMESH")
-        remesh.mode, remesh.voxel_size = "VOXEL", voxel
-        blur = o.modifiers.new("smooth", "SMOOTH")
-        blur.factor, blur.iterations = 0.5, smooth
-        for modifier in list(o.modifiers):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
-        o.name = o.data.name = name
-        parts.clear()
-        return o
-
-    # Ръкавица: длан и свити пръсти. Ръката сочи към +Y.
-    ball((5.6, 14.6, 0.2), (2.3, 4.4, 4.3))
-    ball((5.2, 17.2, 0.4), (2.2, 2.6, 4.2))
-    limb([((5.6, 7.6, 0), 3.0), ((5.6, 11.5, 0), 3.0)])
-    for k, z in enumerate((3.4, 1.2, -1.0, -3.0)):
-        long = (0.95, 1.05, 1.0, 0.85)[k]
-        limb([((4.6, 18.4, z), 1.15), ((5.0, 18.4 + 3.4 * long, z * 1.02), 1.05), ((7.6, 18.6 + 3.6 * long, z), 1.0), ((8.8, 17.8 + 1.4 * long, z), 0.95), ((8.4, 16.6, z), 0.85)])
-    limb([((4.6, 12.0, 3.2), 1.5), ((4.4, 15.0, 5.4), 1.25), ((5.6, 18.6, 5.2), 1.1), ((7.0, 20.4, 3.9), 0.95)])
-    glove = join("SM_Glove", 0.0016, 6)
-
-    # Ръкав с гънки
-    for k in range(60):
-        t = k / 59
-        y = -46 + t * 53
-        r = 5.1 - 1.15 * t
-        ball((5.4, y, -0.2 - 2.4 * (1 - t)), (r, 1.4, r))
-    sleeve = join("SM_Sleeve", 0.0022, 10)
-    for vertex in sleeve.data.vertices:
-        p = vertex.co * 100
-        toward = (vertex.co.x * 100 - 5.4, vertex.co.z * 100)
-        length = math.hypot(*toward) or 1
-        fold = noise.noise(V((p.y * 0.32 + p.z * 0.16, p.x * 0.1, p.z * 0.13))) * 0.55 + noise.noise(p * 0.45) * 0.22
-        # Под каишката ръкавът е притиснат.
-        near = min(1.0, max(0.0, (abs(p.y) - 6.5) / 4))
-        vertex.co.x += toward[0] / length * fold * near / 100
-        vertex.co.z += toward[1] / length * fold * near / 100
-    for o, material in ((glove, "Glove"), (sleeve, "Sleeve")):
-        finish_sculpt(o, material)
-    cuff = Model("SM_Cuff")
-    cuff.tube([(5.6 + 3.75 * math.cos(k * math.pi / 16), 8.0, 3.75 * math.sin(k * math.pi / 16)) for k in range(32)], 0.55, "Glove", sides=10, closed=True)
-    return join_as("SM_Arm", [glove, sleeve, cuff.build()])
-
-
-def finish_sculpt(o, material):
-    """UV около оста Y, гладки нормали и еднакъв формат на цвета."""
-    mesh = o.data
-    mesh.materials.clear()
-    mesh.materials.append(bpy.data.materials.get(material) or bpy.data.materials.new(material))
-    for layer in list(mesh.uv_layers):
-        mesh.uv_layers.remove(layer)
-    uv = mesh.uv_layers.new(name="UV")
-    mesh.color_attributes.new("Wear", "BYTE_COLOR", "CORNER")
-    for loop in mesh.loops:
-        p = mesh.vertices[loop.vertex_index].co
-        n = loop.normal if hasattr(loop, "normal") else mesh.vertices[loop.vertex_index].normal
-        uv.data[loop.index].uv = (p.y, p.z) if abs(n.x) > 0.6 else ((p.y, p.x) if abs(n.z) > 0.6 else (p.x, p.z))
-    for data in mesh.color_attributes["Wear"].data:
-        data.color_srgb = (0, 0, 0, 1)
-    mesh.shade_smooth()
-
-
 def join_as(name, objects):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
@@ -274,6 +163,11 @@ LIBRARY = {
     "seadogs_compass": (None, (0, 0, 0), 1.0), "painted_wooden_chair_01": (None, (0, 0, 0), 0.94), "modified_thermos": (None, (0, 0, 0), 1.0),
     "vintage_binocular": (None, (0, 0, 0), 1.0), "bronze_whale_statue": (None, (0, 0, 0), 0.17), "pot_enamel_01": (None, (0, 0, 0), 1.0),
     "vintage_electric_kettle": (None, (0, 0, 0), 0.85), "wooden_spoon": (None, (0, 0, 0), 1.0), "wooden_cutting_board": (None, (0, 0, 0), 0.8),
+    # Предмети за объркване в шкафовете
+    "pocket_watch": (None, (0, 0, 0), 1.0), "vintage_lighter": (None, (0, 0, 0), 1.0), "magnifying_glass_01": (None, (0, 0, 0), 0.7),
+    "small_oil_can_01": (None, (0, 0, 0), 0.8), "medical_tape": (None, (0, 0, 0), 1.3), "lightbulb_01": (None, (0, 0, 0), 1.0),
+    "cigarette_case": (("cigarette_case",), (0, 0, 0), 1.0), "rubber_duck_toy": (None, (0, 0, 0), 0.42),
+    "screwdriver": (None, (90, 0, 0), 1.0),
     "chess_set": (None, (0, 0, 0), 0.62), "lemon": (None, (0, 0, 0), 1.0), "metal_jug": (None, (0, 0, 0), 1.0),
 }
 
@@ -324,6 +218,16 @@ def library_model(asset):
         for layer in o.data.uv_layers:
             layer.name = "UV"
             break
+    if asset == "pocket_watch":
+        # Стъклото на джобния часовник отразява толкова, че скрива циферблата.
+        meshes = [o for o in meshes if not all("glass" in s.material.name.lower() for s in o.material_slots)]
+        for o in meshes:
+            glass = [i for i, s in enumerate(o.material_slots) if "glass" in s.material.name.lower()]
+            work = bmesh.new()
+            work.from_mesh(o.data)
+            bmesh.ops.delete(work, geom=[f for f in work.faces if f.material_index in glass], context="FACES")
+            work.to_mesh(o.data)
+            work.free()
     # Празните обекти от файла не трябват. Имената се взимат преди обединяването, защото то ги трие.
     empties = [o.name for o in new if o.type != "MESH" or o not in meshes]
     model = join_as("SM_" + asset, meshes)
@@ -346,5 +250,5 @@ def library_model(asset):
 
 
 def build_props():
-    simple = [fuse(), fuse_socket(), fuse_panel(), fuse_lever(), *ceiling_lamp(), *beacon(), pilot(), watch()]
-    return [m.build() for m in simple] + [arm()] + [library_model(name) for name in LIBRARY]
+    simple = [fuse(), fuse_socket(), fuse_panel(), fuse_lever(), *ceiling_lamp(), *beacon(), pilot()]
+    return [m.build() for m in simple] + [library_model(name) for name in LIBRARY]

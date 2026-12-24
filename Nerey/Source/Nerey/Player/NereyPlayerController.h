@@ -7,6 +7,7 @@ class UDocumentWidget;
 class UHUDWidget;
 class UInputAction;
 class UInputMappingContext;
+class UInventoryWidget;
 class UScreenWidget;
 enum class EGamePhase : uint8;
 
@@ -27,6 +28,14 @@ public:
 	void CloseDocument();
 	UDocumentWidget* GetDocument() const { return Document; }
 
+	/** Отваря избраната бележка или дневник. */
+	void ReadSelected();
+
+	/** Инвентарът с I. Времето тече и докато е отворен. */
+	void ToggleInventory();
+	void CloseInventory();
+	UInventoryWidget* GetInventoryPanel() const { return InventoryPanel; }
+
 	UScreenWidget* GetScreen() const { return Screen; }
 
 protected:
@@ -43,9 +52,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UDocumentWidget> DocumentClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UInventoryWidget> InventoryClass;
+
 private:
 	/** Слага таван на рисуваната резолюция (виж MaxRenderHeight). */
 	void LimitRenderSize(FViewport* Viewport, uint32 Unused);
+	/** При четене и в инвентара героят стои и не се оглежда. В инвентара има и мишка. */
+	void UpdateFreeze();
 	void HandlePhaseChanged(EGamePhase Phase);
 	void ShowScreen(const FText& Title, const FText& Body, bool bCanResume);
 
@@ -57,6 +71,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDocumentWidget> Document;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInventoryWidget> InventoryPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> InventoryAction;
+
+	bool bFrozen = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PauseAction;

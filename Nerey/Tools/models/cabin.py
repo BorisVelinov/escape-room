@@ -7,7 +7,8 @@ import math
 from mathutils import noise
 
 from cabin_layout import spot
-from room import ALONG_X, ceiling, flange, handwheel, hull_profile, hull_strip, rib
+from cabinets import CABINETS
+from room import ALONG_X, carcass, ceiling, flange, handwheel, hull_profile, hull_strip, rib
 from shapes import RNG, V, WORLD, Frame, Model, rounded
 
 X0, X1 = 725, 1008
@@ -298,21 +299,11 @@ def galley():
     y0, y1, front = -428, -238, 960
     m.box((985, (y0 + y1) / 2, 88), (47, y1 - y0, 4), "Stainless", bevel=0.7, wear=0.1)
     m.box((1006, (y0 + y1) / 2, 99), (2, y1 - y0, 18), "Stainless", bevel=0.4, wear=0.1)
-    m.box((988, (y0 + y1) / 2, 46), (38, y1 - y0 - 2, 80), "PaintGrey", bevel=0.4)
+    carcass(m, wall_frame("+x", (969, -333, 0)), (-93, -46.5, 0, 46.5, 93), (8.8, 84.4), 37, "PaintGrey")
+    # Тенджери и буркани за сметка на празните рафтове.
+    for y, r, h, mat in ((-412, 9, 14, "Stainless"), (-392, 7, 11, "Galvanized"), (-345, 11, 17, "Stainless"), (-272, 6, 19, "PipeBlue")):
+        m.lathe([(0, 0), (r, 0), (r, h), (r - 0.4, h), (r - 0.4, 0.8), (0, 0.8)], mat, Frame((993, y, 9.7)), 32, 0.4)
     m.box((986, (y0 + y1) / 2, 4), (36, y1 - y0 - 6, 8), "Rubber", bevel=0.2, wear=0)
-    count = 4
-    step = (y1 - y0 - 4) / count
-    for k in range(count):
-        middle = y0 + 2 + step * (k + 0.5)
-        door = Frame((968.8, middle, 46), (0, 1, 0), (0, 0, 1), (-1, 0, 0))
-        if k == 2:
-            # Едно вратче е останало отворено.
-            m.box((0, 0, 0.1), (step - 5, 70, 0.5), "Burnt", door, bevel=0.1, wear=0)
-            hinge = door.point((step / 2 - 1, 0, 0.6))
-            door = Frame(hinge, V((0.82, -0.57, 0)).normalized() * -1, (0, 0, 1), V((-0.57, -0.82, 0)).normalized()).at(a=step / 2 - 1)
-        m.plate(rounded(step - 2, 74, 1), 1.8, "PaintGrey", door, bevel=0.4)
-        m.plate(rounded(step - 12, 62, 1), 2.4, "PaintGrey", door, rounded(step - 14, 60, 0.6), bevel=0.2, margin=0.4)
-        m.tube([(-step / 2 + 6, 26, 1.6), (-step / 2 + 6, 26, 4.4), (-step / 2 + 6, 14, 4.4), (-step / 2 + 6, 14, 1.6)], 0.5, "Chrome", door, 10, bend=1.2)
     # Мивка с чешма, която капе.
     sink = Frame((983, -270, 90.1))
     m.plate(rounded(38, 46, 6), 0.7, "Stainless", sink, rounded(31, 39, 5), bevel=0.25, margin=0.4)
@@ -386,12 +377,10 @@ def knob(m, frame):
 
 def bunk():
     m = Model("SM_Cabin_Bunk")
-    m.box((763, 230, 21), (74, 192, 42), "WoodDark", bevel=0.6, wear=0)
     face = wall_frame("-x", (800, 230, 0))
-    for a in (-63, 0, 63):
-        m.plate(rounded(60, 30, 1, (0, 22)), 1.6, "WoodPanel", face.at(a), bevel=0.4, wear=0)
-        for d in (-15, 15):
-            knob(m, face.at(a + d, 24, 1.6))
+    carcass(m, face, (-95.2, -31.5, 31.5, 95.2), (1, 41), 74, "WoodDark")
+    for b, h in ((3.6, 5.6), (39.4, 3.4)):
+        m.box((0, b, -1), (190, h, 2), "WoodDark", face, bevel=0.2, wear=0)
     m.box((800.5, 230, 45), (2.4, 192, 9), "WoodDark", bevel=0.8, wear=0)
     for y in (135, 325):
         m.box((763, y, 58), (76, 3, 36), "WoodDark", bevel=1.0, wear=0)
@@ -399,7 +388,7 @@ def bunk():
 
     def blanket(u, v):
         """Отметнато одеяло: тръгва от стената, минава през ръба и пада отпред."""
-        s = u * 96
+        s = u * 87
         y = 140 + 118 * v + 5 * noise.noise(V((s * 0.03, 7, 1))) * v
         folds = 2.8 * noise.noise(V((s * 0.045, y * 0.05, 1))) + 1.3 * noise.noise(V((s * 0.13, y * 0.09, 6)))
         rise = 7 * math.exp(-((v - 0.93) / 0.055) ** 2) * (0.75 + 0.5 * noise.noise(V((s * 0.06, 3, 3))))
@@ -407,8 +396,8 @@ def bunk():
             return 729 + s, y, 57.6 + abs(folds) + rise
         bend = min((s - 70) / 6, 1) * math.pi / 2
         down = max(0, s - 76)
-        return 799 + 3.8 * math.sin(bend) + 0.7 * folds + rise * 0.4, y, 57.6 - 3.8 * (1 - math.cos(bend)) - down + abs(folds) * math.cos(bend) + rise * math.cos(bend)
-    surface(m, "Blanket", 64, 80, blanket, lambda p: (max(0, p.x - 790) * 0.3, 0, 1), (96, 118), both=True)
+        return 799 + (5.6 + max(folds, -1.2) * 0.7) * math.sin(bend) + rise * 0.4, y, 57.6 - 3.8 * (1 - math.cos(bend)) - down + abs(folds) * math.cos(bend) + rise * math.cos(bend)
+    surface(m, "Blanket", 64, 80, blanket, lambda p: (max(0, p.x - 790) * 0.3, 0, 1), (87, 118), both=True)
 
     def pillow(u, v):
         a, b = 2 * math.pi * u, math.pi * (v - 0.5)
@@ -420,13 +409,17 @@ def bunk():
     surface(m, "Sheet", 64, 28, pillow, lambda p: p - V((763, 303, 61)), (110, 40))
 
     # Шкафчета над леглото.
-    m.box((747, 230, 198), (42, 192, 50), "WoodDark", bevel=0.6, wear=0)
-    upper = wall_frame("-x", (768, 230, 198))
-    for a in (-64, 0, 64):
-        m.plate(rounded(61, 45, 1), 1.6, "WoodPanel", upper.at(a), bevel=0.4, wear=0)
-        knob(m, upper.at(a + 25, -16, 1.6))
+    carcass(m, wall_frame("-x", (768, 230, 0)), (-95, -31.5, 31.5, 95), (174.5, 221.5), 41, "WoodDark")
+    for k, mat in enumerate(("Blanket", "Sheet", "Blanket")):
+        m.box((746, 230 + k, 177.4 + k * 4.4), (32, 44 - k * 2, 4.2), mat, bevel=1.6, wear=0)
     # Завеса на релса, събрана при краката.
-    m.tube([(799, 136, 170), (799, 324, 170)], 0.7, "Brass", sides=12)
+    # Релсата стига до двете стени и е захваната с розетки.
+    m.tube([(799, 112, 170), (799, 330, 170)], 0.7, "Brass", sides=14)
+    for y, out in ((112.6, 1), (329.4, -1)):
+        m.lathe([(2.4, 0), (2.4, 0.5), (1.5, 1.0), (1.1, 2.2), (0.7, 2.4)], "Brass", Frame((799, y, 170), (1, 0, 0), (0, 0, 1), (0, out, 0)), 24, 0.1)
+    for k in range(10):
+        y = 138.5 + k * 2.9
+        m.tube([(799 + 1.15 * math.cos(t * math.pi / 8), y, 170 + 1.15 * math.sin(t * math.pi / 8) - 0.35) for t in range(16)], 0.14, "Brass", sides=6, closed=True)
 
     def curtain(u, v):
         y, z = 138 + 27 * u, 169 - 104 * v
@@ -439,13 +432,12 @@ def desk():
     m = Model("SM_Cabin_Desk")
     m.box((975, 262, 73), (66, 124, 4), "WoodDark", bevel=0.9, wear=0)
     m.box((966, 256, 75.1), (40, 62, 0.6), "Leather", bevel=0.25, wear=0)
-    m.box((977, 306, 36), (58, 32, 70), "WoodDark", bevel=0.5, wear=0)
+    front = wall_frame("+x", (948, 306, 0))
+    carcass(m, front, (-15.4, 15.4), (2, 70.2), 58, "WoodDark")
+    for b, h in ((4, 2.6), (31.5, 1.4), (50.5, 1.4)):
+        m.box((0, b, -0.8), (30, h, 1.6), "WoodDark", front, bevel=0.15, wear=0)
     m.box((975, 203, 36), (60, 4, 71), "WoodDark", bevel=0.6, wear=0)
     m.box((1004, 262, 52), (2, 120, 38), "WoodDark", bevel=0.3, wear=0)
-    front = wall_frame("+x", (948, 306, 0))
-    for b, h in ((60, 17), (41, 17), (18, 25)):
-        m.plate(rounded(28, h, 0.8, (0, b)), 1.5, "WoodPanel", front, bevel=0.35, wear=0)
-        knob(m, front.at(0, b, 1.5))
     # Борд отзад и отстрани, за да не падат нещата.
     m.box((1006, 262, 77), (1.6, 124, 5), "WoodDark", bevel=0.4, wear=0)
     # Карта, листове и молив.
@@ -460,22 +452,98 @@ def desk():
 def safe_cabinet():
     """Шкафче под сейфа, рафт за книги над него и гардероб до вратата."""
     m = Model("SM_Cabin_Cabinets")
-    m.box((866, 311, 45), (62, 38, 90), "WoodDark", bevel=0.7, wear=0)
     face = wall_frame("+y", (866, 292, 0))
-    for a in (-15.2, 15.2):
-        m.plate(rounded(29, 76, 1, (0, 46)), 1.5, "WoodPanel", face.at(a), bevel=0.4, wear=0)
-        knob(m, face.at(a * 0.25, 52, 1.5))
+    carcass(m, face, (-30.2, 0, 30.2), (7.4, 84.6), 37, "WoodDark")
+    m.box((0, 3.2, -19), (60, 6.4, 36), "WoodDark", face, bevel=0.3, wear=0)
+    m.box((0, 87.7, -18.5), (62, 4.6, 39), "WoodDark", face, bevel=0.7, wear=0)
     m.box((866, 318, 166), (120, 23, 2.4), "WoodDark", bevel=0.5, wear=0)
     m.tube([(807, 307.5, 172), (925, 307.5, 172)], 0.45, "Brass", sides=10)
     for x in (807, 866, 925):
         m.tube([(x, 307.5, 167), (x, 307.5, 172)], 0.35, "Brass", sides=8)
         m.box((x, 319, 160.5), (2, 20, 9), "WoodDark", bevel=0.5, wear=0)
-    m.box((969, 132, 106), (76, 40, 212), "WoodDark", bevel=0.8, wear=0)
     face = wall_frame("-y", (969, 152, 0))
+    carcass(m, face, (-37.2, 0, 37.2), (6.4, 91, 208.4), 39.5, "WoodDark")
+    m.box((0, 2.8, -19.5), (74, 5.6, 38), "WoodDark", face, bevel=0.3, wear=0)
+    m.box((0, 210.6, -19.5), (76, 3, 40), "WoodDark", face, bevel=0.6, wear=0)
+    # Лост за дрехи, празна закачалка и сгънато одеяло.
     for a in (-18.6, 18.6):
-        for b, h in ((48, 82), (150, 114)):
-            m.plate(rounded(35, h, 1, (0, b)), 1.5, "WoodPanel", face.at(a), bevel=0.4, wear=0)
-        knob(m, face.at(a * 0.18, 86, 1.5))
+        m.tube([(a - 18, 199, -20), (a + 18, 199, -20)], 0.9, "Brass", face, 14)
+    m.tube([(18.6, 201.4, -20), (19.6, 200.2, -20), (18.6, 197, -20), (18.6, 195, -20)], 0.2, "Steel", face, 8, bend=0.8)
+    m.tube([(18.6, 195, -20), (18.6, 188, -4), (18.6, 188, -36), (18.6, 195, -20)], 0.55, "WoodPanel", face, 10, bend=1.5, wear=0)
+    for k, mat in enumerate(("Blanket", "Sheet")):
+        m.box((18.6, 9.6 + k * 5, -20), (30, 4.8, 30), mat, face, bevel=1.8, wear=0)
+    return m
+
+
+def leaf(c):
+    """Вратичка. Нулата е на пантата, лицето е по +X."""
+    m = Model(c.model)
+    side = 1 if c.opening == "L" else -1
+    face = FACE.at(side * c.width / 2)
+    w, h = c.width, c.height
+    if c.style == "Wood":
+        m.plate(rounded(w, h, 1), 1.5, "WoodPanel", face, bevel=0.4, wear=0)
+        m.plate(rounded(w, h, 1), 0.3, "WoodDark", Frame(face.point((0, 0, 0)), face.a * -1, face.b, face.c * -1), bevel=0.05, wear=0)
+        knob(m, face.at(side * (w / 2 - 4), -h / 2 + 14 if h < 60 else 6, 1.5))
+    else:
+        m.plate(rounded(w, h, 1), 1.8, "PaintGrey", face, bevel=0.4)
+        m.plate(rounded(w - 10, h - 12, 1), 2.4, "PaintGrey", face, rounded(w - 12, h - 14, 0.6), bevel=0.2, margin=0.4)
+        a = side * (w / 2 - 6)
+        m.tube([(a, 26, 1.6), (a, 26, 4.4), (a, 14, 4.4), (a, 14, 1.6)], 0.5, "Chrome" if c.style == "Metal" else "Steel", face, 10, bend=1.2)
+        if c.style == "Vent":
+            for k in range(9):
+                m.box((0, -20 + k * 3.4, 2.1), (36, 1.6, 1.0), "PaintGrey", face, bevel=0.35)
+                m.box((0, -21.7 + k * 3.4, 1.86), (35, 1.3, 0.1), "Rubber", face, bevel=0.02, wear=0)
+    for b in (-h / 2 + 7, h / 2 - 7):
+        m.cylinder(0.5, 5, "Brass" if c.style == "Wood" else "Steel", Frame((0.8, 0, b - 2.5)), 12, 0.1)
+    return m
+
+
+def drawer(c):
+    """Чекмедже. Нулата е средата на лицето, което гледа по +X."""
+    m = Model(c.model)
+    w, h, d = c.width, c.height, c.depth
+    m.plate(rounded(w, h, 0.8), 1.5, "WoodPanel", FACE, bevel=0.35, wear=0)
+    inner, low = w - 3, -h / 2 + 1.6
+    tall = h - 5
+    m.box((0, low, -d / 2), (inner, 0.8, d), "WoodDark", FACE, bevel=0.1, wear=0)
+    for a in (-inner / 2 + 0.5, inner / 2 - 0.5):
+        m.box((a, low + tall / 2, -d / 2), (1, tall, d), "WoodDark", FACE, bevel=0.15, wear=0)
+    for depth in (0.5, d - 0.5):
+        m.box((0, low + tall / 2, -depth), (inner, tall, 1), "WoodDark", FACE, bevel=0.15, wear=0)
+    for a in ((-15, 15) if w > 40 else (0,)):
+        knob(m, FACE.at(a, 1, 1.5))
+    return m
+
+
+def leaves():
+    """По един модел за всеки различен размер."""
+    made = {}
+    for c in CABINETS:
+        if c.model not in made:
+            made[c.model] = drawer(c) if c.is_drawer else leaf(c)
+    return list(made.values())
+
+
+def first_aid():
+    """Тенекиена аптечка. Нулата е средата на дъното, лицето с ключалката е по +X."""
+    m = Model("SM_First_Aid")
+    m.box((0, 0, 3.1), (17, 25, 6.2), "PipeGreen", bevel=0.7, wear=0.5)
+    m.box((0, 0, 7.4), (17, 25, 2.2), "PipeGreen", bevel=0.7, wear=0.5)
+    m.box((0, 0, 6.25), (17.3, 25.3, 0.35), "Steel", bevel=0.12, wear=0.4)
+    m.picture(19, 11.4, spot("aid"), "Cabin", Frame((0.4, 0, 8.65), (0, -1, 0), (-1, 0, 0), (0, 0, 1)))
+    for y in (-7, 7):
+        latch = Frame((8.5, y, 5.6), (0, -1, 0), (0, 0, 1), (1, 0, 0))
+        m.box((0, 0, 0.3), (2.4, 3.4, 0.5), "Chrome", latch, bevel=0.15, wear=0.3)
+    m.tube([(8.4, -3.4, 3.4), (10.2, -3.4, 3.0), (10.2, 3.4, 3.0), (8.4, 3.4, 3.4)], 0.3, "Chrome", bend=0.9, sides=10)
+    return m
+
+
+def paper(name, tile, width, height):
+    """Листче. Лицето е по +X."""
+    m = Model(name)
+    m.box((0, 0, 0.05), (width, height, 0.1), "Paper", FACE, bevel=0.02, wear=0)
+    m.picture(width - 0.1, height - 0.1, spot(tile), "Cabin", FACE.at(c=0.22))
     return m
 
 
@@ -495,7 +563,7 @@ def books():
             m.box((a, height / 2, -depth / 2), (0.3, height, depth), cover, book, bevel=0.1, wear=0)
         m.box((0, height / 2, -0.15), (width, height, 0.5), cover, book, bevel=0.15, wear=0)
         m.box((0, height / 2, -depth / 2 - 0.2), (width - 0.6, height - 0.7, depth - 0.9), "Paper", book, bevel=0.05, wear=0)
-        m.picture(width - 0.25, height - 0.3, (l + (r - l) * k / count, t, l + (r - l) * (k + 1) / count, b), "Cabin", book.at(0, height / 2, 0.14))
+        m.picture(width - 0.25, height - 0.3, (l + (r - l) * k / count, t, l + (r - l) * (k + 1) / count, b), "Cabin", book.at(0, height / 2, 0.32))
     return m
 
 
@@ -507,8 +575,8 @@ def picture(m, frame, width, height, name, mat="WoodDark"):
 def cabin_photos():
     m = Model("SM_Cabin_Photos")
     wall = wall_frame("+x", (X1 - 0.1, 0, 0))
-    picture(m, wall.at(228, 158, 0, spin=0.6), 39, 26, "coast")
-    picture(m, wall.at(283, 161, 0, spin=-1.2), 30, 21, "lake", "Brass")
+    picture(m, wall.at(178, 156, 0, spin=0.6), 39, 26, "coast")
+    picture(m, wall.at(285, 161, 0, spin=-1.2), 30, 21, "lake", "Brass")
     return m
 
 
@@ -617,14 +685,16 @@ def safe():
     return [body, leaf, button, lamp]
 
 
-def key():
-    """Месингов ключ с етикет „1“. Лежи по Y, нулата е средата."""
-    m = Model("SM_Key_1")
-    m.tube([(0, -4.4, 0), (0, 1.6, 0)], 0.42, "Brass", sides=14, wear=0.2)
-    m.tube([(1.55 * math.cos(k * math.pi / 14), 3.1 + 1.55 * math.sin(k * math.pi / 14), 0) for k in range(28)], 0.38, "Brass", sides=12, closed=True, wear=0.2)
-    m.lathe([(0.7, 0), (0.75, 0.3), (0.7, 0.6)], "Brass", Frame((0, 1.0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0)), 14, 0.2)
+def key(name="SM_Key_1", metal="Brass", tagged=True):
+    """Ключ, който лежи по Y. Нулата е средата. Истинският е месингов, с етикет „1“."""
+    m = Model(name)
+    m.tube([(0, -4.4, 0), (0, 1.6, 0)], 0.42, metal, sides=14, wear=0.2)
+    m.tube([(1.55 * math.cos(k * math.pi / 14), 3.1 + 1.55 * math.sin(k * math.pi / 14), 0) for k in range(28)], 0.38, metal, sides=12, closed=True, wear=0.2)
+    m.lathe([(0.7, 0), (0.75, 0.3), (0.7, 0.6)], metal, Frame((0, 1.0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0)), 14, 0.2)
     for y, w in ((-4.0, 1.5), (-3.2, 1.0), (-2.5, 1.6)):
-        m.box((w / 2 + 0.2, y, 0), (w, 0.55, 0.3), "Brass", bevel=0.06, wear=0.3)
+        m.box((w / 2 + 0.2, y, 0), (w, 0.55, 0.3), metal, bevel=0.06, wear=0.3)
+    if not tagged:
+        return m
     m.tube([(0, 4.5, 0), (-1.4, 5.6, 0.2), (-2.6, 5.0, 0), (-1.6, 4.3, -0.2)], 0.1, "Steel", sides=6, bend=0.8)
     tag = Frame((-3.6, 3.0, -0.2), (0, -1, 0), (-1, 0, 0), (0, 0, 1))
     m.plate(rounded(4.4, 3.4, 0.6), 0.3, "Red", tag, bevel=0.08, wear=0)
@@ -632,10 +702,10 @@ def key():
     return m
 
 
-def access_card():
-    m = Model("SM_Access_Card")
+def access_card(name="SM_Access_Card", tile="card"):
+    m = Model(name)
     m.plate(rounded(8.6, 5.4, 0.35), 0.2, "Ceramic", FACE.at(c=-0.1), bevel=0.05, wear=0)
-    m.picture(8.4, 5.25, spot("card"), "Cabin", FACE.at(c=0.21))
+    m.picture(8.4, 5.25, spot(tile), "Cabin", FACE.at(c=0.21))
     return m
 
 
@@ -675,4 +745,6 @@ def hall_signs():
 def build_cabin():
     return [hall_side("SM_Hall_Canteen", -1), hall_side("SM_Hall_Cabin", 1), *canteen_shell(), *cabin_shell(), *steam_start(),
             canteen_table(), canteen_dishes(), galley(), schedule_board(), launch_plate(), bunk(), desk(), safe_cabinet(), books(), cabin_photos(),
-            captain_photo(), safe_note(), cabin_door(), *cabin_lamp(), *safe(), key(), access_card(), logbook(), hall_signs()]
+            captain_photo(), safe_note(), cabin_door(), *cabin_lamp(), *safe(), key(), access_card(), logbook(), hall_signs(),
+            *leaves(), key("SM_Old_Key", "Steel", False), access_card("SM_Old_Card", "old_card"),
+            first_aid(), paper("SM_Cook_Note", "cook", 12, 12.25), paper("SM_Chess_Note", "scribble", 12, 10)]

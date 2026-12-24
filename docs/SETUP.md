@@ -65,8 +65,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Какво | Проверка |
 |---|---|
 | Бързи тестове | 7 от 7 минават |
+| Шкафове | всички се отварят, а всеки предмет в тях се стига с ръка |
 | Цялата игра | автоматичният играч минава двете загадки от събуждането до края, в редактора и в билд Development |
-| Скорост | 97 FPS средно, 76 за най-бавния 1%, на 1920x1080 без ограничение |
+| Скорост | 91 FPS средно, 73 за най-бавния 1%, на 1920x1080 без ограничение |
 | Билд Shipping | тръгва на цял екран, проверен е само до началото на играта |
 | Звук | записан от двете загадки, без претоварване. Не е слушан от човек |
 | Не е проверено | игра от човек, друг компютър |
@@ -79,7 +80,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта: двоен клик на `Builds\Shipping\Windows\Nerey.exe`. Не иска Unreal. За друг компютър се копира цялата папка `Windows` (около 840 MB).
+Пускане на играта: двоен клик на `Builds\Shipping\Windows\Nerey.exe`. Не иска Unreal. За друг компютър се копира цялата папка `Windows` (около 860 MB).
 
 Пускане на последния код без билд: `Play.bat` в корена, след компилиране. Затваряне: Esc > Изход.
 
@@ -116,7 +117,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | 1920x1080 | 108 FPS | 90 FPS |
 | 3840x2160, таван 1200 реда | 78 FPS | 78 FPS |
 
-Мерено с автоматичното минаване. В играта има ограничение от 60 FPS.
+Мерено с автоматичното минаване при загадка 1. В играта VSync е включен, затова кадрите са колкото херца на екрана. За мерене: `r.VSync 0`.
 
 ### Windows билд
 Играта излиза в `Builds/Shipping/Windows`. Папката `Builds` не влиза в Git.
@@ -147,6 +148,16 @@ uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\P
 ```
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
+```
+
+Ръката с часовника е отделно (около 45 секунди):
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py
+```
+
+Нов предмет в инвентара има нужда от картинка: `build_prototype.py` със стъпка `items`, после играта с теста `Nerey.Icons`, после командата долу и пак `build_prototype.py` със стъпки `icons,items`.
+```powershell
+uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
 Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
@@ -186,6 +197,10 @@ uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\P
 - **Релеф на тухли по табелите:** `DefaultNormal` на Unreal не е плоска. Ползвай `BaseFlattenNormalMap`.
 - **Текст върху хоризонтална плоскост е огледален:** при лице нагоре осите трябва да са a = Y, b = X (виж `cabin.py`).
 - **Звукозаписът от теста е празен:** прозорецът на играта не е на фокус. Пусни с `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0`.
+- **Светла ивица по ръба при въртене на камерата:** мъглата помни предишните кадри. Затова `r.VolumetricFog.TemporalReprojection=0` в `DefaultEngine.ini`. Проверява се с теста `Nerey.Turn`.
+- **Образът се къса хоризонтално при въртене:** VSync е изключен. Включва се в `DefaultGameUserSettings.ini`. На снимка не се вижда.
+- **SizeBox не спазва размера:** от Python свойството `width_override` не стига, трябва функцията `set_width_override`.
+- **Кожата прегаря:** Subsurface Profile пропуска светлина през ръката, защото тя не хвърля сянка. Затова `M_Skin` е Preintegrated Skin.
 - **Димът с материал Volume върху куб** се рисуваше гъст, каквото и число да се зададе. Вместо него има равномерна мъгла и облачета (`SmokeComponent`).
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.

@@ -43,6 +43,9 @@ public:
 
 	bool IsRaised() const { return bRaised; }
 
+	/** 0: ръката е свалена, 1: часовникът е пред очите. */
+	float GetRaise() const { return FMath::SmoothStep(0.f, 1.f, RaiseAlpha); }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -54,13 +57,17 @@ protected:
 
 	/** Спрямо камерата. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FVector RaisedLocation = FVector(30.0, -5.0, -6.0);
+	FVector RaisedLocation = FVector(25.0, -3.6, -0.6);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FVector LoweredLocation = FVector(24.0, -14.0, -38.0);
+	FVector LoweredLocation = FVector(20.0, -17.0, -30.0);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	float GlowIntensity = 0.07f;
+	float GlowIntensity = 0.004f;
+
+	/** Естествен наклон на ръката пред очите. */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	FRotator RaisedRotation = FRotator(3.0, -5.0, -7.0);
 
 	/** Ръката и корпусът на часовника. Нулата им е средата на екрана. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
@@ -75,5 +82,6 @@ private:
 	FText Message;
 	float RaiseAlpha = 0.f;
 	float AutoLowerTime = 0.f;
+	float SwayTime = 0.f;
 	bool bRaised = false;
 };

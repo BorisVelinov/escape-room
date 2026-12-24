@@ -25,6 +25,8 @@
 #include "Puzzles/FusePanel.h"
 #include "Tests/AutomationCommon.h"
 #include "UI/DocumentWidget.h"
+#include "UI/HUDWidget.h"
+#include "UI/InventoryWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 #include "World/HingedDoor.h"
@@ -315,6 +317,21 @@ private:
 		TakeShot(ShotName);
 	}
 
+	static void ClickSlot(const TCHAR* AssetName)
+	{
+		for (const UItemDefinition* Item : GetHero()->GetInventory()->GetItems())
+		{
+			if (GetNameSafe(Item) == AssetName)
+			{
+				if (UItemSlotWidget* Entry = GetPlayer()->GetInventoryPanel()->FindSlot(Item))
+				{
+					Entry->OnClicked.Execute();
+				}
+				return;
+			}
+		}
+	}
+
 	void PlayPuzzle2()
 	{
 		WalkTo(TEXT("коридора"), [] { return FVector(865.0, 10.0, 100.0); }, 15.f);
@@ -337,8 +354,7 @@ private:
 		WalkTo(TEXT("каютата"), [] { return FVector(872.0, 215.0, 100.0); }, 15.f);
 		LookAtSign(TEXT("22.03"), TEXT("22_captain_photo"));
 		Check(TEXT("Каютата е с мек под"), [] { const AActor* Floor = GetHero()->GetCharacterMovement()->CurrentFloor.HitResult.GetActor(); return Floor && Floor->ActorHasTag(TEXT("SoftFloor")); });
-		const auto Note = [] { return FindActor<AReadableSign>([](AReadableSign& S) { return !S.GetDocument().IsEmpty(); })->GetActorLocation(); };
-		Use(TEXT("бележката"), Note, [](UPrimitiveComponent* Part) { return Part->GetOwner()->IsA<AReadableSign>(); });
+		PickUp(TEXT("DA_Safe_Note"), nullptr, 1000.f);
 		Wait(0.4);
 		Check(TEXT("Бележката е на екрана"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("докосна водата")); });
 		TakeShot(TEXT("23_note"));
@@ -351,6 +367,25 @@ private:
 		});
 		Tap(EKeys::Escape);
 		Check(TEXT("Esc затваря листа без пауза"), [] { return !GetPlayer()->GetDocument() && !GetPlayer()->GetScreen(); });
+
+		// Бележката вече е в инвентара и се чете оттам.
+		Tap(EKeys::I);
+		Wait(0.5);
+		Check(TEXT("I отваря инвентара"), [] { return GetPlayer()->GetInventoryPanel() != nullptr && GetPlayer()->bShowMouseCursor; });
+		TakeShot(TEXT("23b_inventory"));
+		Do(TEXT("избор на бушон с мишка"), [] { ClickSlot(TEXT("DA_Fuse_10")); });
+		Wait(0.2);
+		Check(TEXT("Избран е бушонът"), [] { return GetPlayer()->GetInventoryPanel()->GetSelectedName().ToString() == TEXT("Бушон 10 A"); });
+		Do(TEXT("избор на бележката с мишка"), [] { ClickSlot(TEXT("DA_Safe_Note")); });
+		Wait(0.2);
+		Tap(EKeys::E);
+		Wait(0.2);
+		Check(TEXT("Бележката се чете от инвентара"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("докосна водата")); });
+		TakeShot(TEXT("23c_note_again"));
+		Tap(EKeys::Escape);
+		Check(TEXT("Esc се връща в инвентара"), [] { return !GetPlayer()->GetDocument() && GetPlayer()->GetInventoryPanel() && !GetPlayer()->GetScreen(); });
+		Tap(EKeys::I);
+		Check(TEXT("I затваря инвентара"), [] { return !GetPlayer()->GetInventoryPanel() && !GetPlayer()->bShowMouseCursor; });
 
 		EnterCode(TEXT("2203"));
 		Wait(0.45);
@@ -388,6 +423,15 @@ private:
 		Tap(EKeys::R);
 		Check(TEXT("R го отваря пак"), [] { return GetPlayer()->GetDocument() != nullptr; });
 		Tap(EKeys::R);
+		Tap(EKeys::I);
+		Wait(0.5);
+		TakeShot(TEXT("28b_inventory"));
+		Tap(EKeys::I);
+		Tap(EKeys::Tab);
+		Wait(1.2);
+		TakeShot(TEXT("28c_watch"));
+		Tap(EKeys::Tab);
+		Wait(0.8);
 		Check(TEXT("Ключ 1, картата и дневникът са в инвентара"), [] { return HasItem(TEXT("DA_Key_1")) && HasItem(TEXT("DA_AccessCard")) && HasItem(TEXT("DA_Logbook")); });
 
 		WalkTo(TEXT("изхода на каютата"), [] { return FVector(868.0, 130.0, 100.0); }, 15.f);
@@ -430,9 +474,11 @@ private:
 		Wait(1.0);
 		TakeShot(TEXT("03_watch"));
 		Check(TEXT("Часовникът е вдигнат"), [] { return GetHero()->GetWatch()->IsRaised(); });
+		Check(TEXT("Погледът слиза към часовника"), [] { return GetHero()->GetCamera()->GetComponentRotation().Pitch < -20.0; });
 		Tap(EKeys::Tab);
 		Wait(0.7);
 		Check(TEXT("Tab сваля часовника"), [] { return !GetHero()->GetWatch()->IsRaised(); });
+		Check(TEXT("Погледът се връща прав"), [] { return FMath::Abs(GetHero()->GetCamera()->GetComponentRotation().Pitch) < 1.0; });
 		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
 		Wait(0.5);
 		TakeShot(TEXT("04_emergency_light"));

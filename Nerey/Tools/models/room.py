@@ -122,6 +122,16 @@ def floor():
     return m
 
 
+def carcass(m, frame, a_edges, b_edges, depth, mat, t=1.6):
+    """Кух шкаф: стени по a_edges, рафтове по b_edges и гръб. Лицето е на c = 0, навътре е отрицателно."""
+    a0, a1, b0, b1 = a_edges[0], a_edges[-1], b_edges[0], b_edges[-1]
+    for a in a_edges:
+        m.box((a, (b0 + b1) / 2, -depth / 2), (t, b1 - b0 + t, depth), mat, frame, bevel=0.25, wear=0.25)
+    for b in b_edges:
+        m.box(((a0 + a1) / 2, b, -depth / 2), (a1 - a0, t, depth - 0.4), mat, frame, bevel=0.25, wear=0.25)
+    m.box(((a0 + a1) / 2, (b0 + b1) / 2, -depth + 0.5), (a1 - a0, b1 - b0, 1), mat, frame, bevel=0.1, wear=0)
+
+
 def end_wall(name, frame, hole=None):
     """Челна стена с ребра. Местните оси: a е Y на стаята, b нагоре, c навътре."""
     m = Model(name)
@@ -438,14 +448,11 @@ def locker_door():
 def cabinet():
     """Шкаф за управление с уреди, вдясно от главното табло."""
     m = Model("SM_Control_Cabinet")
-    m.box((529, 181, 84), (62, 34, 160), "PaintGrey", bevel=0.8)
+    m.box((529, 181, 121.5), (62, 34, 85), "PaintGrey", bevel=0.8)
+    carcass(m, Frame((529, 164, 0), (-1, 0, 0), (0, 0, 1), (0, -1, 0)), (-30.2, 30.2), (5.5, 78.5), 34, "PaintGrey")
     m.box((529, 181, 2), (64, 36, 5), "DarkSteel", bevel=0.4)
     front = Frame((529, 164, 0), (-1, 0, 0), (0, 0, 1), (0, -1, 0))
-    m.plate(rounded(56, 66, 1.5, (0, 42)), 1.6, "PaintGrey", front, bevel=0.4)
     m.plate(rounded(56, 78, 1.5, (0, 120)), 1.6, "PaintGrey", front, bevel=0.4)
-    for k in range(9):
-        m.box((0, 22 + k * 3.4, 1.9), (36, 1.6, 1.0), "PaintGrey", front, bevel=0.35)
-        m.box((0, 20.3 + k * 3.4, 1.62), (35, 1.3, 0.1), "Rubber", front, bevel=0.02, wear=0)
     gauge(m, front.at(-14, 141, 2.4), 10, "volt_dial", 0.0)
     gauge(m, front.at(14, 141, 2.4), 10, "amp_dial", 0.0)
     for k, a in enumerate((-17, 0, 17)):
@@ -454,9 +461,8 @@ def cabinet():
         m.lathe([(3.4, 0), (3.4, 0.6), (2.6, 1), (2.4, 2.6), (0, 2.8)], "Rubber", knob, 20, 0.2)
         m.box((0, 0, 3), (1.3, 5.6, 1.8), "Rubber", knob.at(spin=(35, -20, 0)[k]), bevel=0.4, wear=0.3)
     m.picture(46, 9.6, rect("lights"), "Signs", front.at(0, 108.5, 1.72))
-    m.tube([(23, 88, 1.4), (23, 88, 5), (23, 74, 5), (23, 74, 1.4)], 0.8, "Steel", front.at(b=2), 10, bend=1.6, wear=0.4)
     for a in (-25, 25):
-        for b in (12, 72, 84, 156):
+        for b in (84, 156):
             m.bolt(front.at(a, b, 1.6), 0.6)
     return m
 
@@ -500,6 +506,39 @@ def case():
             m.box((0, 3.6, 1.1), (5.4, 1.6, 1.8), "Steel", latch, bevel=0.4)
     m.picture(30, 7.5, rect("compartment"), "Signs", Frame((13, 0, 29.95), (1, 0, 0), (0, -1, 0), (0, 0, 1)))
     return m
+
+
+def open_case():
+    """Същият сандък, но кух и с отделен капак. Нулата на капака е на пантата, по +X е към отварящия."""
+    m, lid = Model("SM_Case_Body"), Model("SM_Case_Lid")
+    for sx, size in ((-1, 0), (1, 0)):
+        m.box((sx * 39, 0, 11), (2, 50, 21.4), "PaintLower", bevel=0.4)
+        m.box((0, sx * 24, 11), (80, 2, 21.4), "PaintLower", bevel=0.4)
+        m.box((0, sx * 24.6, 21.6), (81.4, 2.2, 1.4), "Steel", bevel=0.4)
+        m.box((sx * 39.6, 0, 21.6), (2.2, 51.4, 1.4), "Steel", bevel=0.4)
+        for sy in (-1, 1):
+            m.box((sx * 38, sy * 23, 2.6), (5, 5, 5.4), "Steel", bevel=1.2)
+        end = Frame((sx * 40, 0, 13), (0, 1, 0), (0, 0, 1), (sx, 0, 0))
+        m.tube([(-7, 1, 0), (-7, 1, 2.4), (-7, -3, 3), (7, -3, 3), (7, 1, 2.4), (7, 1, 0)], 0.6, "Steel", end, 10, bend=1.4, wear=0.4)
+    m.box((0, 0, 0.9), (78, 48, 1.6), "PaintLower", bevel=0.2)
+    m.box((0, 0, 1.9), (76, 46, 0.5), "RubberMat", bevel=0.1, wear=0)
+    for x in (-26, 0, 26):
+        for sy in (-1, 1):
+            m.box((x, sy * 25.2, 11), (4, 1.2, 21), "PaintLower", bevel=0.4)
+    # Капакът: X е напречно на сандъка, Y по дължината.
+    lid.box((25.4, 0, 6.6), (50, 80, 1.6), "PaintLower", bevel=0.5)
+    for sy in (-1, 1):
+        lid.box((25.4, sy * 39, 3.4), (50, 2, 6.6), "PaintLower", bevel=0.4)
+    for x in (1.4, 49.4):
+        lid.box((x, 0, 3.4), (2, 80, 6.6), "PaintLower", bevel=0.4)
+    for y in (-26, 0, 26):
+        lid.box((25.4, y, 7.2), (51, 4, 1.4), "PaintLower", bevel=0.5)
+    for y in (-14, 14):
+        latch = Frame((50.6, y, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0))
+        lid.box((0, 0, 0.8), (4.4, 8, 1), "Steel", latch, bevel=0.3)
+        lid.cylinder(0.8, 8, "Steel", Frame((0, y - 4, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0)), 14, 0.2)
+    lid.picture(30, 7.5, rect("compartment"), "Signs", Frame((25.4, 13, 8.05), (0, -1, 0), (-1, 0, 0), (0, 0, 1)))
+    return [m, lid]
 
 
 def junction_box():
@@ -605,4 +644,4 @@ def hall():
 def build_room():
     return [hull_side("SM_Hull_Left", -1), hull_side("SM_Hull_Right", 1), ceiling(), rib("SM_Ribs", RIBS), floor(), back_wall(), front_wall(),
             door_leaf(), pipes_left(), pipes_right(), cables(), bench(), tool_board(), locker(), locker_door(), cabinet(), broken_box(),
-            case(), junction_box(), extinguisher(), signs()] + hall()
+            case(), *open_case(), junction_box(), extinguisher(), signs()] + hall()

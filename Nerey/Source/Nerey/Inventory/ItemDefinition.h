@@ -5,6 +5,7 @@
 
 class UMaterialInterface;
 class UStaticMesh;
+class UTexture2D;
 
 /** Описание на предмет. Всеки предмет в играта е отделен Data Asset. */
 UCLASS(BlueprintType)
@@ -15,6 +16,10 @@ class NEREY_API UItemDefinition : public UDataAsset
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FText DisplayName;
+
+	/** Едно-две изречения в инвентара. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item", meta = (MultiLine = true))
+	FText Description;
 
 	/** Видът на предмета, например Fuse. Загадките питат по него. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
@@ -34,6 +39,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UStaticMesh> Mesh;
+
+	/** Картинката в инвентара. Прави се с теста Nerey.Icons. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UTexture2D> Icon;
+
+	/** Как е завъртян моделът на картинката. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
+	FRotator IconRotation = FRotator::ZeroRotator;
 
 	/** Празно: предметът ползва материалите на самия модел. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")

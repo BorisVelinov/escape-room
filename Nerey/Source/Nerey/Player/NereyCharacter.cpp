@@ -70,8 +70,7 @@ ANereyCharacter::ANereyCharacter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
 	Camera->SetRelativeLocation(StandingEyes);
-	Camera->bUsePawnControlRotation = true;
-	Camera->SetFieldOfView(80.f);
+	Camera->SetFieldOfView(ViewAngle);
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(Camera);
@@ -110,7 +109,17 @@ void ANereyCharacter::Tick(float DeltaTime)
 	else
 	{
 		UpdateSteps(DeltaTime);
+		UpdateGaze();
 	}
+}
+
+void ANereyCharacter::UpdateGaze()
+{
+	// Очите слизат към часовника и се съсредоточават върху него. После погледът се връща там, където е бил.
+	const float Raise = Watch->GetRaise();
+	const float Pitch = Controller ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f;
+	Camera->SetRelativeRotation(FRotator(FMath::Lerp(Pitch, FMath::Min(Pitch, 0.f) * 0.3f + WatchGazePitch, Raise), 0.f, 0.f));
+	Camera->SetFieldOfView(FMath::Lerp(ViewAngle, WatchViewAngle, Raise));
 }
 
 void ANereyCharacter::UpdateSteps(float DeltaTime)
@@ -170,7 +179,7 @@ void ANereyCharacter::FinishWakeUp()
 	{
 		Controller->SetControlRotation(FRotator(0.0, GetActorRotation().Yaw, 0.0));
 	}
-	Camera->bUsePawnControlRotation = true;
+	UpdateGaze();
 	Interaction->SetInteractionEnabled(true);
 
 	for (AAlarmSpeaker* Alarm : TActorRange<AAlarmSpeaker>(GetWorld()))
@@ -201,9 +210,13 @@ void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
 	if (ANereyPlayerController* Reader = GetController<ANereyPlayerController>(); Reader && !Item->Document.IsEmpty())
 	{
 		Inventory->Select(Inventory->GetItems().Num() - 1);
-		Reader->ShowDocument(Item->DisplayName, Item->Document);
-		ShowHint(LOCTEXT("HintRead", "R: прочети избрания дневник"), 20.f);
+		Reader->ReadSelected();
+		ShowHint(LOCTEXT("HintRead", "I: инвентар. Там бележката може да се прочете пак."), 12.f);
 		return;
+	}
+	if (Inventory->GetItems().Num() == 1)
+	{
+		ShowHint(LOCTEXT("HintInventory", "I: инвентар"), 6.f);
 	}
 	if (Inventory->GetItems().Num() == 2)
 	{
@@ -326,6 +339,11 @@ void ANereyCharacter::Interact()
 		GetController<ANereyPlayerController>()->CloseDocument();
 		return;
 	}
+	if (ANereyPlayerController* Reader = GetController<ANereyPlayerController>(); Reader && Reader->GetInventoryPanel())
+	{
+		Reader->ReadSelected();
+		return;
+	}
 	Interaction->TryInteract();
 }
 
@@ -347,11 +365,7 @@ void ANereyCharacter::ReadSelected()
 		Reader->CloseDocument();
 		return;
 	}
-	const TArray<TObjectPtr<UItemDefinition>>& Items = Inventory->GetItems();
-	if (const int32 Index = Inventory->GetSelectedIndex(); Items.IsValidIndex(Index) && !Items[Index]->Document.IsEmpty())
-	{
-		Reader->ShowDocument(Items[Index]->DisplayName, Items[Index]->Document);
-	}
+	Reader->ReadSelected();
 }
 
 void ANereyCharacter::ToggleFlashlight()
