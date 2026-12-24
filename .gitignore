@@ -1,0 +1,53 @@
+# Unreal Engine: generated folders
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/*/
+!Build/*.ico
+.vsconfig
+
+# Visual Studio, Rider, VS Code
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.user
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Compiled files
+*.obj
+*.pdb
+*.dll
+*.lib
+*.exp
+*.ilk
+*.pch
+
+# Blender backups
+*.blend[0-9]*
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+credentials*.json
+.claude/settings.local.json
+
+# Installers and archives
+*.exe
+*.msi
+*.zip
+*.7z
+*.rar
+
+# Windows
+Thumbs.db
+desktop.ini
