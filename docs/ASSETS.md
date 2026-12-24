@@ -17,6 +17,11 @@
 | [metal_plate](https://polyhaven.com/a/metal_plate) | под |
 | [scuffed_cement](https://polyhaven.com/a/scuffed_cement) | гума, керамика, бакелит |
 | [denim_fabric_05](https://polyhaven.com/a/denim_fabric_05) | ръкав |
+| [walnut_veneer](https://polyhaven.com/a/walnut_veneer) | ламперия и вратички в каютата |
+| [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | тъмно дърво: бюро, легло, рамки |
+| [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | одеяло, завеса, килимче, плат в сейфа |
+| [cotton_jersey](https://polyhaven.com/a/cotton_jersey) | чаршаф, възглавница, кърпа, хартия |
+| [brown_leather](https://polyhaven.com/a/brown_leather) | пейки, подложка на бюрото, дневник, книги |
 
 ## Модели: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -26,6 +31,16 @@
 | [pipe_wrench](https://polyhaven.com/a/pipe_wrench), [combination_wrench](https://polyhaven.com/a/combination_wrench), [flathead_screwdriver](https://polyhaven.com/a/flathead_screwdriver) | табло с инструменти |
 | [old_gas_mask](https://polyhaven.com/a/old_gas_mask) | на пода при героя |
 | [metal_stool_02](https://polyhaven.com/a/metal_stool_02), [life_jacket](https://polyhaven.com/a/life_jacket), [metal_jerrycan](https://polyhaven.com/a/metal_jerrycan) | стая |
+| [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01), [alarm_clock_01](https://polyhaven.com/a/alarm_clock_01), [round_spectacles](https://polyhaven.com/a/round_spectacles), [seadogs_compass](https://polyhaven.com/a/seadogs_compass), [modified_thermos](https://polyhaven.com/a/modified_thermos) | бюрото на капитана |
+| [vintage_binocular](https://polyhaven.com/a/vintage_binocular), [bronze_whale_statue](https://polyhaven.com/a/bronze_whale_statue), [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) | каютата |
+| [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01), [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), [wooden_spoon](https://polyhaven.com/a/wooden_spoon), [wooden_cutting_board](https://polyhaven.com/a/wooden_cutting_board), [lemon](https://polyhaven.com/a/lemon), [metal_jug](https://polyhaven.com/a/metal_jug), [chess_set](https://polyhaven.com/a/chess_set) | столовата |
+| [carrot_cake](https://polyhaven.com/a/carrot_cake) | само на снимката за рождения ден |
+
+## Снимки в рамките: Poly Haven, CC0
+| Ресурс | Къде е |
+|---|---|
+| [white_cliff_top](https://polyhaven.com/a/white_cliff_top) | снимка на морски бряг |
+| [gray_pier](https://polyhaven.com/a/gray_pier) | снимка на езеро |
 
 ## Звуци: архив на USC (Craig Smith), Internet Archive, CC0
 Лиценз: https://creativecommons.org/publicdomain/zero/1.0/
@@ -41,6 +56,9 @@
 | METLMvmt-GIRDERS Steel girders wrench and tear | [SSE Library METAL](https://archive.org/details/SSE_Library_METAL) | скърцане на корпуса |
 | R16-30 Large Metal Squeak, R16-31 Metal Clank and Ring | [Red Library Metal](https://archive.org/details/Red_Library_Metal) | скърцане, лост |
 | R10-56 Footsteps on Metal Staircase | [Red Library Footsteps 2](https://archive.org/details/Red_Library_Footsteps_2) | стъпки |
+| R10-43 Footsteps on Hard Hollow Floor | същата | стъпки по линолеум |
+| G53-16 Water Drip | [GOLD TAPE 53-54](https://archive.org/details/GOLD_TAPE_53_54_Water) | капеща чешма в столовата |
+| CLOCKTick_Bomb timing device; mechanical timer | [SSE Library CLOCKS](https://archive.org/details/SSE_Library_CLOCKS) | будилник в каютата |
 
 ## Звуци: OpenGameArt, CC0
 | Ресурс | Звук в играта |
@@ -53,10 +71,13 @@
 | Ресурс | Източник | Лиценз |
 |---|---|---|
 | Шрифт Roboto (интерфейс и табели) | Unreal Engine 5.9 | Apache 2.0 |
-| Куб за искрите, дима и простите форми на загадка 2 | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
+| Шрифт [Bad Script](https://github.com/google/fonts/tree/main/ofl/badscript) (ръкописният текст) | Google Fonts | SIL Open Font License 1.1 |
+| Куб за искрите, дима (и частите, които C++ сменя с модели) | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
 
 ## Собствена работа
 | Ресурс | Как се прави |
 |---|---|
 | Корпус, врата, табло, бушони, лампи, тръби, кабели, шкафове, маса, сандък, часовник, ръка | `Nerey/Tools/models/make_models.py` (Blender) |
+| Стени, мебели, посуда, книги, сейф, ключ, карта и дневник от загадка 2 | `Nerey/Tools/models/cabin.py` |
+| Снимки, бележка, график, морска карта и табели от загадка 2 | `Nerey/Tools/models/cabin_signs.py`, `cake_photo.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |

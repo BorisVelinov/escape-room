@@ -1,6 +1,6 @@
 # Инструменти и настройка
 
-Проверено на 24.12.2026, след края на етап 1.
+Проверено на 25.12.2026, след загадка 2.
 
 ## Компютър
 | | Има | Препоръка на Epic за 5.9 |
@@ -61,13 +61,15 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Звук | записан от играта: всичко се чува, без претоварване. Не е слушан от човек |
 | Не е проверено | игра от човек, друг компютър, цели 60 минути, бутоните „Продължи“ и „Изход“ |
 
-Загадка 2, етап А (прости форми):
+Загадка 2:
 | Какво | Проверка |
 |---|---|
 | Бързи тестове | 7 от 7 минават |
-| Цялата игра | автоматичният играч минава двете загадки от събуждането до края, в редактора |
-| Скорост | 103 FPS средно, 88 за най-бавния 1%, на 1920x1080 без ограничение |
-| Не е проверено | игра от човек; Windows билдът още е само със загадка 1 |
+| Цялата игра | автоматичният играч минава двете загадки от събуждането до края, в редактора и в билд Development |
+| Скорост | 97 FPS средно, 76 за най-бавния 1%, на 1920x1080 без ограничение |
+| Билд Shipping | тръгва на цял екран, проверен е само до началото на играта |
+| Звук | записан от двете загадки, без претоварване. Не е слушан от човек |
+| Не е проверено | игра от човек, друг компютър |
 
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
@@ -77,7 +79,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта: двоен клик на `Builds\Shipping\Windows\Nerey.exe`. Не иска Unreal. За друг компютър се копира цялата папка `Windows` (около 770 MB).
+Пускане на играта: двоен клик на `Builds\Shipping\Windows\Nerey.exe`. Не иска Unreal. За друг компютър се копира цялата папка `Windows` (около 840 MB).
 
 Пускане на последния код без билд: `Play.bat` в корена, след компилиране. Затваряне: Esc > Изход.
 
@@ -135,13 +137,19 @@ uv run --with soundfile --with numpy --with scipy python Nerey\Tools\make_sounds
 uv run --with pillow --with numpy python Nerey\Tools\models\signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\cake_photo.py
+```
+```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "simple,items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -174,7 +182,10 @@ uv run --with pillow --with numpy python Nerey\Tools\models\signs.py "C:\Program
 - **Грешка C4459 само при билд:** Unreal обединява файловете и общо име като `Gravity` се сблъсква с негово. Давай на константите по-точни имена, например `SparkGravity`.
 - **Размазан образ при мащаб на Windows над 100%:** оправено с `bAllowHighDPIInGameMode` в `DefaultEngine.ini`. С флаг `-unattended` трябва и `bAllowHighDpiWhenUnattended`, иначе тестовете мерят в по-ниска резолюция.
 - **Материалът излиза сив или модел е ръбест в играта:** липсва разрешение (usage) за Nanite или Instanced Static Meshes. Задава се в `build_prototype.py`. В лога пише „missing usage flag“.
-- **Прост куб излиза целият в ръжда:** няма цвят по върховете. Ползвай материалите `MI_Simple_*`.
+- **Прост куб излиза целият в ръжда:** няма цвят по върховете. Прави формите с `shapes.py`.
+- **Релеф на тухли по табелите:** `DefaultNormal` на Unreal не е плоска. Ползвай `BaseFlattenNormalMap`.
+- **Текст върху хоризонтална плоскост е огледален:** при лице нагоре осите трябва да са a = Y, b = X (виж `cabin.py`).
+- **Звукозаписът от теста е празен:** прозорецът на играта не е на фокус. Пусни с `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0`.
 - **Димът с материал Volume върху куб** се рисуваше гъст, каквото и число да се зададе. Вместо него има равномерна мъгла и облачета (`SmokeComponent`).
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.
