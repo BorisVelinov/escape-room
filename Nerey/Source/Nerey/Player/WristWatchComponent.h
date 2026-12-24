@@ -4,7 +4,8 @@
 #include "Components/SceneComponent.h"
 #include "WristWatchComponent.generated.h"
 
-class UStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
 class UTextBlock;
 class UWidgetComponent;
 
@@ -59,16 +60,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	FVector LoweredLocation = FVector(24.0, -14.0, -38.0);
 
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> Forearm;
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<UStaticMesh> ForearmMesh;
 
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> Casing;
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<UMaterialInterface> ForearmMaterial;
 
-	UPROPERTY()
-	TObjectPtr<UWidgetComponent> Screen;
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<UStaticMesh> CasingMesh;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<UMaterialInterface> CasingMaterial;
 
 private:
+	void AddMesh(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Placement);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetComponent> Screen;
+
 	void SetPartsVisible(bool bShow);
 
 	FText Message;

@@ -74,12 +74,12 @@ ANereyCharacter::ANereyCharacter()
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(Camera);
-	Flashlight->SetRelativeLocation(FVector(10.0, 14.0, -14.0));
+	Flashlight->SetRelativeLocation(FVector(5.0, 9.0, -9.0));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Flashlight->SetIntensity(45.f);
+	Flashlight->SetIntensity(11.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
-	Flashlight->SetInnerConeAngle(9.f);
-	Flashlight->SetOuterConeAngle(27.f);
+	Flashlight->SetInnerConeAngle(6.f);
+	Flashlight->SetOuterConeAngle(31.f);
 	Flashlight->SetAttenuationRadius(1500.f);
 	Flashlight->SetVisibility(false);
 
@@ -196,7 +196,8 @@ void ANereyCharacter::CreateInput()
 
 	const auto MakeAction = [this](FName Name, EInputActionValueType Type)
 	{
-		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		// Собственик е InputMapping: в героя вече има части със същите имена.
+		UInputAction* Action = NewObject<UInputAction>(InputMapping, Name);
 		Action->ValueType = Type;
 		InputActions.Add(Name, Action);
 		return Action;
@@ -263,7 +264,6 @@ void ANereyCharacter::Look(const FInputActionValue& Value)
 	APlayerController* PlayerController = GetController<APlayerController>();
 	if (bAwake && PlayerController)
 	{
-		// Директно въртене: чувствителността не зависи от старите настройки за оси.
 		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity;
 		FRotator Rotation = PlayerController->GetControlRotation();
 		Rotation.Yaw += Delta.X;

@@ -47,8 +47,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** Множител. Самият Unreal вече дава 0.07 градуса на стъпка на мишката (AxisConfig). */
 	UPROPERTY(EditDefaultsOnly, Category = "Look")
-	float MouseSensitivity = 0.07f;
+	float MouseSensitivity = 1.f;
 
 	/** Колко секунди трае събуждането. */
 	UPROPERTY(EditDefaultsOnly, Category = "Wake Up")

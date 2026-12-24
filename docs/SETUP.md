@@ -48,7 +48,7 @@ Visual Studio Community 2022 (17.12.4) е било на компютъра от�
 | GIMP, uv | отговарят на команда |
 | Audacity | отваря се |
 
-Още не е проверено: отваряне на самия Unreal Editor, компилиране на Unreal C++ проект и връзката с Unreal MCP.
+Unreal Editor се отваря, C++ проектът се компилира и Unreal MCP отговаря.
 
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
@@ -57,21 +57,41 @@ Visual Studio Community 2022 (17.12.4) е било на компютъра от�
 - За работа: отвори Blender, добавката сама пуска сървъра на порт 9876. После Claude Code вижда сървър `blender`.
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
-## Unreal MCP: включва се, когато има Unreal проект
-1. Отвори проекта в Unreal Editor.
-2. **Edit > Plugins**: провери, че **Unreal MCP** и **All Toolsets** са включени. Рестартирай редактора, ако поиска.
-3. **Edit > Editor Preferences > Agentic Workflows > Model Context Protocol**: провери, че **Auto Start Server** е включено. Адресът е `http://127.0.0.1:8000/mcp`.
-4. На същото място, в **MCP Client**, избери **Claude Code** и натисни **Generate Client Config**. Създава се `.mcp.json` в папката на Unreal проекта.
-5. Ако Claude Code се пуска от корена на репото, а проектът е в подпапка, премести записа `unreal-mcp` в `.mcp.json` в корена, до `blender`.
-6. Пусни Claude Code, след като редакторът е отворен, и пробвай с въпрос: „Какви актьори съм избрал?“.
+## Unreal проект
+Пускане на играта: двоен клик на `Play.bat` в корена. Затваряне: Esc > Изход.
+
+Компилиране (при затворен редактор):
+```powershell
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" NereyEditor Win64 Development -Project="$PWD\Nerey\Nerey.uproject" -WaitMutex
+```
+
+Бързи тестове (комбинации, табло, инвентар, таймер, загуба):
+```powershell
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+```
+
+Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
+```powershell
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\Nerey\Nerey.uproject" -game -windowed -ResX=1920 -ResY=1080 -unattended -ExecCmds="Automation RunTests Nerey.Playthrough" -TestExit="Automation Test Queue Empty" -log
+```
+
+Компилаторът е закован на MSVC 14.50 в `Nerey/Source/*.Target.cs`. В редактора Esc спира Play, затова паузата се пробва с `Play.bat`.
+
+## Unreal MCP
+Настроен е: плъгините са включени в `Nerey.uproject`, сървърът тръгва сам с редактора, а записът `unreal-mcp` е в `.mcp.json` в корена.
+1. Отвори `Nerey/Nerey.uproject` и изчакай да зареди.
+2. Рестартирай Claude Code и одобри сървъра `unreal-mcp`, ако попита.
+
+Адресът е `http://127.0.0.1:8000/mcp`. Проверено с пряка връзка: създаден, намерен и изтрит куб в редактора.
 
 Сървърът няма парола и приема връзки само от същия компютър. Не го отваряй към мрежата.
 
 Документация: https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor
 
 ## Оставащи стъпки
-- [ ] При първия Unreal C++ проект: провери, че се компилира с MSVC 14.50, а не с 14.52.
-- [ ] Unreal MCP: стъпките по-горе, когато има проект.
+- [x] Unreal C++ проектът се компилира с MSVC 14.50.
+- [x] Unreal MCP отговаря и работи в редактора.
+- [ ] Claude Code да зареди `unreal-mcp` след рестарт.
 
 ## Известни проблеми
 - **Бутоните Install Engine и + в Epic Launcher не реагират:** познат проблем. Помогна пълно затваряне и ново пускане на Launcher-а.

@@ -5,3 +5,6 @@
 
 | Ресурс | Източник | Лиценз |
 |---|---|---|
+| Прости форми (куб, цилиндър, сфера) | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
+| Шрифт Roboto | Unreal Engine 5.9, `/Engine/EngineFonts` | Apache 2.0 |
+| Временни звуци `S_*.wav` | собствена работа, `Nerey/Tools/make_placeholder_sounds.py` | наши, без чужди записи |

@@ -15,6 +15,7 @@ class NEREY_API UScreenWidget : public UUserWidget
 public:
 	void Setup(const FText& Title, const FText& Body, bool bInCanResume);
 
+	UButton* GetRestartButton() const { return RestartButton; }
 	FText GetTitle() const;
 	FText GetBody() const;
 

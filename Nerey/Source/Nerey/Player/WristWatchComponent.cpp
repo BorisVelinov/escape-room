@@ -11,8 +11,8 @@
 
 namespace
 {
-	const FVector2D ScreenPixels(512.0, 340.0);
-	constexpr float ScreenWidthCm = 11.f;
+	const FVector2D ScreenPixels(600.0, 330.0);
+	constexpr float ScreenWidthCm = 12.5f;
 	constexpr float RaiseSpeed = 2.6f;
 }
 
@@ -25,46 +25,48 @@ void UWatchWidget::SetContent(const FText& Time, const FText& Message)
 UWristWatchComponent::UWristWatchComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	// На пауза ръката не мърда, но екранът показва последното време (00:00 при загуба).
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
-	const auto SetupMesh = [this](UStaticMeshComponent* Mesh, UStaticMesh* Shape)
-	{
-		Mesh->SetupAttachment(this);
-		Mesh->SetStaticMesh(Shape);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetCastShadow(false);
-	};
+	ForearmMesh = CylinderFinder.Object;
+	CasingMesh = CubeFinder.Object;
+}
 
-	// Предмишницата минава хоризонтално зад часовника.
-	Forearm = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Forearm"));
-	SetupMesh(Forearm, CylinderFinder.Object);
-	Forearm->SetRelativeLocation(FVector(5.0, -9.0, -1.0));
-	Forearm->SetRelativeRotation(FRotator(0.0, 0.0, 90.0));
-	Forearm->SetRelativeScale3D(FVector(0.075, 0.075, 0.42));
-
-	Casing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Casing"));
-	SetupMesh(Casing, CubeFinder.Object);
-	Casing->SetRelativeLocation(FVector(0.9, 0.0, 0.0));
-	Casing->SetRelativeScale3D(FVector(0.015, 0.124, 0.086));
-
-	// Лицето на Widget Component е по +X, а трябва да гледа към камерата.
-	Screen = CreateDefaultSubobject<UWidgetComponent>(TEXT("Screen"));
-	Screen->SetupAttachment(this);
-	Screen->SetRelativeRotation(FRotator(0.0, 180.0, 0.0));
-	Screen->SetRelativeScale3D(FVector(ScreenWidthCm / ScreenPixels.X));
-	Screen->SetDrawSize(ScreenPixels);
-	Screen->SetBlendMode(EWidgetBlendMode::Opaque);
-	Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Screen->SetCastShadow(false);
+void UWristWatchComponent::AddMesh(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& Placement)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
+	Part->SetupAttachment(this);
+	Part->SetStaticMesh(Mesh);
+	Part->SetMaterial(0, Material);
+	Part->SetRelativeTransform(Placement);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Part->SetCastShadow(false);
+	Part->RegisterComponent();
 }
 
 void UWristWatchComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Предмишницата минава хоризонтално зад часовника.
+	AddMesh(ForearmMesh, ForearmMaterial, FTransform(FRotator(0.0, 0.0, 90.0), FVector(5.0, -9.0, -1.0), FVector(0.075, 0.075, 0.42)));
+	AddMesh(CasingMesh, CasingMaterial, FTransform(FRotator::ZeroRotator, FVector(0.9, 0.0, 0.0), FVector(0.015, 0.138, 0.082)));
+
+	// Лицето на Widget Component е по +X, а трябва да гледа към камерата.
+	Screen = NewObject<UWidgetComponent>(GetOwner());
+	Screen->SetupAttachment(this);
+	Screen->SetRelativeTransform(FTransform(FRotator(0.0, 180.0, 0.0), FVector::ZeroVector, FVector(ScreenWidthCm / ScreenPixels.X)));
+	Screen->SetDrawSize(ScreenPixels);
+	Screen->SetBlendMode(EWidgetBlendMode::Opaque);
+	Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Screen->SetCastShadow(false);
 	Screen->SetWidgetClass(ScreenClass);
-	Screen->InitWidget();
+	Screen->PrimaryComponentTick.bTickEvenWhenPaused = true;
+	Screen->RegisterComponent();
+
 	SetRelativeLocation(LoweredLocation);
 	SetPartsVisible(false);
 }
@@ -91,6 +93,10 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	if (GetWorld()->IsPaused())
+	{
+		DeltaTime = 0.f;
+	}
 	if (bRaised && AutoLowerTime > 0.f)
 	{
 		AutoLowerTime -= DeltaTime;

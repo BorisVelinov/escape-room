@@ -20,7 +20,7 @@ namespace
 	constexpr float LeverUpAngle = 55.f;
 	constexpr float LeverDownAngle = -55.f;
 	constexpr float SparkDuration = 0.7f;
-	constexpr float SparkIntensity = 60.f;
+	constexpr float SparkIntensity = 5.f;
 }
 
 EPuzzleResult FFuseRule::Evaluate(TConstArrayView<int32> Fuses, int32 SlotCount, int32 RequiredLoad)
