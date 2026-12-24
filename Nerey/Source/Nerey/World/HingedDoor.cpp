@@ -1,0 +1,70 @@
+#include "World/HingedDoor.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+
+#define LOCTEXT_NAMESPACE "Nerey"
+
+AHingedDoor::AHingedDoor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+
+	Hinge = CreateDefaultSubobject<USceneComponent>(TEXT("Hinge"));
+	Hinge->SetupAttachment(RootComponent);
+
+	Leaf = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Leaf"));
+	Leaf->SetupAttachment(Hinge);
+	Leaf->SetMobility(EComponentMobility::Movable);
+
+	LockedText = LOCTEXT("DoorLocked", "Заключена. Няма ток.");
+}
+
+FText AHingedDoor::GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const
+{
+	if (bLocked)
+	{
+		return LockedText;
+	}
+	return bOpen ? LOCTEXT("CloseDoor", "Затвори") : LOCTEXT("OpenDoor", "Отвори");
+}
+
+void AHingedDoor::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
+{
+	if (!bLocked)
+	{
+		SetOpen(!bOpen);
+	}
+}
+
+void AHingedDoor::OnPuzzleResult(EPuzzleResult Result)
+{
+	if (Result == EPuzzleResult::Solved && bLocked)
+	{
+		GetWorldTimerManager().SetTimer(UnlockTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+		{
+			bLocked = false;
+			SetOpen(true);
+		}), FMath::Max(UnlockDelay, 0.01f), false);
+	}
+}
+
+void AHingedDoor::SetOpen(bool bNewOpen)
+{
+	bOpen = bNewOpen;
+	UGameplayStatics::PlaySoundAtLocation(this, OpenSound, Leaf->GetComponentLocation());
+}
+
+void AHingedDoor::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	const float Target = bOpen ? 1.f : 0.f;
+	if (OpenAlpha != Target)
+	{
+		OpenAlpha = FMath::FInterpConstantTo(OpenAlpha, Target, DeltaTime, 1.f / FMath::Max(OpenDuration, 0.01f));
+		Hinge->SetRelativeRotation(FRotator(0.0, FMath::InterpEaseInOut(0.f, OpenAngle, OpenAlpha, 2.f), 0.0));
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

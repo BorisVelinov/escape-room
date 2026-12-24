@@ -1,0 +1,51 @@
+#pragma once
+
+#include "GameFramework/PlayerController.h"
+#include "NereyPlayerController.generated.h"
+
+class UHUDWidget;
+class UInputAction;
+class UInputMappingContext;
+class UScreenWidget;
+enum class EGamePhase : uint8;
+
+/** Интерфейсът на играча: HUD, пауза и крайните екрани. */
+UCLASS()
+class NEREY_API ANereyPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	void PauseGame();
+	void ResumeGame();
+	void RestartGame();
+	void QuitToWindows();
+
+	UScreenWidget* GetScreen() const { return Screen; }
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void SetupInputComponent() override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UHUDWidget> HUDClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UScreenWidget> ScreenClass;
+
+private:
+	void HandlePhaseChanged(EGamePhase Phase);
+	void ShowScreen(const FText& Title, const FText& Body, bool bCanResume);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHUDWidget> HUDWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UScreenWidget> Screen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> PauseAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> PauseMapping;
+};

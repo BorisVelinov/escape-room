@@ -1,0 +1,103 @@
+#pragma once
+
+#include "GameFramework/Character.h"
+#include "NereyCharacter.generated.h"
+
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+class UInteractionComponent;
+class UInventoryComponent;
+class UItemDefinition;
+class USoundBase;
+class USpotLightComponent;
+class UWristWatchComponent;
+struct FInputActionValue;
+
+/** Виктор: ходене, гледане, фенер, часовник и събуждане в началото. */
+UCLASS()
+class NEREY_API ANereyCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ANereyCharacter();
+
+	virtual void Tick(float DeltaTime) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/** Предмет от стаята: фенерът отива в ръката, останалото в инвентара. */
+	void ReceiveItem(UItemDefinition* Item);
+
+	UCameraComponent* GetCamera() const { return Camera; }
+	UInventoryComponent* GetInventory() const { return Inventory; }
+	UInteractionComponent* GetInteraction() const { return Interaction; }
+	UWristWatchComponent* GetWatch() const { return Watch; }
+
+	bool HasFlashlight() const { return bHasFlashlight; }
+	bool IsFlashlightOn() const;
+	bool IsAwake() const { return bAwake; }
+
+	/** 0: затворени очи, 1: отворени. */
+	float GetEyeOpenness() const { return EyeOpenness; }
+
+	/** Къса подсказка на екрана, например за фенера. */
+	const FText& GetHint() const { return Hint; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float MouseSensitivity = 0.07f;
+
+	/** Колко секунди трае събуждането. */
+	UPROPERTY(EditDefaultsOnly, Category = "Wake Up")
+	float WakeUpDuration = 9.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Items")
+	FName FlashlightKind = TEXT("Flashlight");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> FlashlightSound;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UCameraComponent> Camera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<USpotLightComponent> Flashlight;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UWristWatchComponent> Watch;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UInteractionComponent> Interaction;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UInventoryComponent> Inventory;
+
+private:
+	void CreateInput();
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+	void ScrollInventory(const FInputActionValue& Value);
+	void Interact();
+	void ToggleFlashlight();
+	void ToggleWatch();
+
+	void UpdateWakeUp(float DeltaTime);
+	void FinishWakeUp();
+	void ShowHint(const FText& Text, float Seconds);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> InputMapping;
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UInputAction>> InputActions;
+
+	FText Hint;
+	FTimerHandle HintTimer;
+	float WakeUpTime = 0.f;
+	float EyeOpenness = 0.f;
+	bool bAwake = false;
+	bool bHasFlashlight = false;
+};

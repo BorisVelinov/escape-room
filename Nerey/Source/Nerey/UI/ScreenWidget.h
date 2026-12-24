@@ -1,0 +1,51 @@
+#pragma once
+
+#include "Blueprint/UserWidget.h"
+#include "ScreenWidget.generated.h"
+
+class UButton;
+class UTextBlock;
+
+/** Един екран за пауза, край и загуба. Подредбата е в WBP_Screen. */
+UCLASS(Abstract)
+class NEREY_API UScreenWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	void Setup(const FText& Title, const FText& Body, bool bInCanResume);
+
+	FText GetTitle() const;
+	FText GetBody() const;
+
+protected:
+	virtual void NativeOnInitialized() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& KeyEvent) override;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> TitleText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> BodyText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> ResumeButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> RestartButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> QuitButton;
+
+private:
+	UFUNCTION()
+	void HandleResume();
+
+	UFUNCTION()
+	void HandleRestart();
+
+	UFUNCTION()
+	void HandleQuit();
+
+	bool bCanResume = false;
+};

@@ -1,0 +1,306 @@
+#include "Player/NereyCharacter.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Core/NereyGameMode.h"
+#include "EngineUtils.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "Interaction/InteractionComponent.h"
+#include "Inventory/InventoryComponent.h"
+#include "Inventory/ItemDefinition.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/WristWatchComponent.h"
+#include "TimerManager.h"
+#include "World/AlarmSpeaker.h"
+
+#define LOCTEXT_NAMESPACE "Nerey"
+
+namespace
+{
+	// Очите са на 165 см от пода: капсулата е висока 176 см.
+	constexpr float CapsuleHalfHeight = 88.f;
+	const FVector StandingEyes(0.0, 0.0, 77.0);
+
+	/** Ключов кадър от събуждането: къде е главата и колко са отворени очите. */
+	struct FWakeKey
+	{
+		float Time;
+		FVector Head;
+		FRotator Tilt;
+		float Eyes;
+	};
+
+	// Времената са части от WakeUpDuration.
+	const FWakeKey WakeKeys[] =
+	{
+		{ 0.00f, FVector(0.0, 0.0, -70.0), FRotator(12.0, 0.0, 78.0), 0.0f },
+		{ 0.22f, FVector(0.0, 0.0, -70.0), FRotator(12.0, 0.0, 78.0), 0.0f },
+		{ 0.28f, FVector(0.0, 0.0, -70.0), FRotator(12.0, 0.0, 78.0), 0.35f },
+		{ 0.33f, FVector(0.0, 0.0, -70.0), FRotator(10.0, 2.0, 76.0), 0.0f },
+		{ 0.42f, FVector(0.0, 0.0, -69.0), FRotator(8.0, 4.0, 74.0), 0.65f },
+		{ 0.46f, FVector(0.0, 0.0, -69.0), FRotator(8.0, 4.0, 74.0), 0.1f },
+		{ 0.54f, FVector(0.0, 0.0, -66.0), FRotator(4.0, 0.0, 62.0), 1.0f },
+		{ 0.70f, FVector(5.0, 0.0, -30.0), FRotator(-28.0, -8.0, 22.0), 1.0f },
+		{ 0.80f, FVector(8.0, 0.0, -18.0), FRotator(-22.0, 6.0, 8.0), 1.0f },
+		{ 0.94f, FVector(2.0, 0.0, 70.0), FRotator(-6.0, 0.0, -3.0), 1.0f },
+		{ 1.00f, StandingEyes, FRotator::ZeroRotator, 1.0f },
+	};
+}
+
+ANereyCharacter::ANereyCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	GetCapsuleComponent()->InitCapsuleSize(28.f, CapsuleHalfHeight);
+	bUseControllerRotationYaw = true;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->MaxWalkSpeed = 210.f;
+	Movement->MaxAcceleration = 900.f;
+	Movement->BrakingDecelerationWalking = 1100.f;
+	Movement->MaxStepHeight = 25.f;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(GetCapsuleComponent());
+	Camera->SetRelativeLocation(StandingEyes);
+	Camera->bUsePawnControlRotation = true;
+	Camera->SetFieldOfView(80.f);
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(Camera);
+	Flashlight->SetRelativeLocation(FVector(10.0, 14.0, -14.0));
+	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
+	Flashlight->SetIntensity(45.f);
+	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
+	Flashlight->SetInnerConeAngle(9.f);
+	Flashlight->SetOuterConeAngle(27.f);
+	Flashlight->SetAttenuationRadius(1500.f);
+	Flashlight->SetVisibility(false);
+
+	Watch = CreateDefaultSubobject<UWristWatchComponent>(TEXT("Watch"));
+	Watch->SetupAttachment(Camera);
+
+	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
+	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
+}
+
+void ANereyCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	Camera->bUsePawnControlRotation = false;
+	UpdateWakeUp(0.f);
+}
+
+void ANereyCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (!bAwake)
+	{
+		UpdateWakeUp(DeltaTime);
+	}
+}
+
+void ANereyCharacter::UpdateWakeUp(float DeltaTime)
+{
+	WakeUpTime += DeltaTime;
+	const float Alpha = FMath::Clamp(WakeUpTime / WakeUpDuration, 0.f, 1.f);
+
+	int32 Next = 1;
+	while (Next < UE_ARRAY_COUNT(WakeKeys) - 1 && WakeKeys[Next].Time < Alpha)
+	{
+		++Next;
+	}
+	const FWakeKey& From = WakeKeys[Next - 1];
+	const FWakeKey& To = WakeKeys[Next];
+	const float Step = FMath::SmoothStep(From.Time, To.Time, Alpha);
+
+	Camera->SetRelativeLocation(FMath::Lerp(From.Head, To.Head, Step));
+	Camera->SetRelativeRotation(FMath::Lerp(From.Tilt, To.Tilt, Step));
+	EyeOpenness = FMath::Lerp(From.Eyes, To.Eyes, Step);
+
+	for (AAlarmSpeaker* Alarm : TActorRange<AAlarmSpeaker>(GetWorld()))
+	{
+		Alarm->SetClarity(Alpha);
+	}
+	if (Alpha >= 1.f)
+	{
+		FinishWakeUp();
+	}
+}
+
+void ANereyCharacter::FinishWakeUp()
+{
+	bAwake = true;
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(0.0, GetActorRotation().Yaw, 0.0));
+	}
+	Camera->bUsePawnControlRotation = true;
+	Interaction->SetInteractionEnabled(true);
+
+	for (AAlarmSpeaker* Alarm : TActorRange<AAlarmSpeaker>(GetWorld()))
+	{
+		Alarm->SettleDown();
+	}
+	if (ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>())
+	{
+		GameMode->BeginGame();
+		Watch->ShowMessage(ANereyGameMode::GetCerberusMessage());
+	}
+	ShowHint(LOCTEXT("HintWatch", "Tab: часовник"), 8.f);
+}
+
+void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
+{
+	if (!Item)
+	{
+		return;
+	}
+	if (Item->Kind == FlashlightKind)
+	{
+		bHasFlashlight = true;
+		ShowHint(LOCTEXT("HintFlashlight", "F: фенер"), 6.f);
+		return;
+	}
+	Inventory->Add(Item);
+	if (Inventory->GetItems().Num() == 2)
+	{
+		ShowHint(LOCTEXT("HintWheel", "Колелце на мишката: избор на предмет"), 6.f);
+	}
+}
+
+bool ANereyCharacter::IsFlashlightOn() const
+{
+	return Flashlight->IsVisible();
+}
+
+void ANereyCharacter::ShowHint(const FText& Text, float Seconds)
+{
+	Hint = Text;
+	GetWorldTimerManager().SetTimer(HintTimer, FTimerDelegate::CreateWeakLambda(this, [this] { Hint = FText::GetEmpty(); }), Seconds, false);
+}
+
+void ANereyCharacter::CreateInput()
+{
+	if (InputMapping)
+	{
+		return;
+	}
+	InputMapping = NewObject<UInputMappingContext>(this);
+
+	const auto MakeAction = [this](FName Name, EInputActionValueType Type)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		Action->ValueType = Type;
+		InputActions.Add(Name, Action);
+		return Action;
+	};
+
+	// X е надясно, Y е напред.
+	UInputAction* MoveAction = MakeAction(TEXT("Move"), EInputActionValueType::Axis2D);
+	const auto MapMove = [this, MoveAction](const FKey& Key, bool bForwardAxis, bool bNegative)
+	{
+		FEnhancedActionKeyMapping& Mapping = InputMapping->MapKey(MoveAction, Key);
+		if (bForwardAxis)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(InputMapping));
+		}
+		if (bNegative)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(InputMapping));
+		}
+	};
+	MapMove(EKeys::W, true, false);
+	MapMove(EKeys::S, true, true);
+	MapMove(EKeys::D, false, false);
+	MapMove(EKeys::A, false, true);
+
+	InputMapping->MapKey(MakeAction(TEXT("Look"), EInputActionValueType::Axis2D), EKeys::Mouse2D);
+	InputMapping->MapKey(MakeAction(TEXT("Scroll"), EInputActionValueType::Axis1D), EKeys::MouseWheelAxis);
+	InputMapping->MapKey(MakeAction(TEXT("Use"), EInputActionValueType::Boolean), EKeys::E);
+	InputMapping->MapKey(MakeAction(TEXT("Flashlight"), EInputActionValueType::Boolean), EKeys::F);
+	InputMapping->MapKey(MakeAction(TEXT("Watch"), EInputActionValueType::Boolean), EKeys::Tab);
+}
+
+void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	CreateInput();
+
+	const APlayerController* PlayerController = GetController<APlayerController>();
+	if (auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController ? PlayerController->GetLocalPlayer() : nullptr))
+	{
+		Subsystem->AddMappingContext(InputMapping, 0);
+	}
+
+	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
+	Input->BindAction(InputActions[TEXT("Move")], ETriggerEvent::Triggered, this, &ANereyCharacter::Move);
+	Input->BindAction(InputActions[TEXT("Look")], ETriggerEvent::Triggered, this, &ANereyCharacter::Look);
+	Input->BindAction(InputActions[TEXT("Scroll")], ETriggerEvent::Triggered, this, &ANereyCharacter::ScrollInventory);
+	Input->BindAction(InputActions[TEXT("Use")], ETriggerEvent::Started, this, &ANereyCharacter::Interact);
+	Input->BindAction(InputActions[TEXT("Flashlight")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleFlashlight);
+	Input->BindAction(InputActions[TEXT("Watch")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleWatch);
+}
+
+void ANereyCharacter::Move(const FInputActionValue& Value)
+{
+	if (bAwake)
+	{
+		const FVector2D Direction = Value.Get<FVector2D>();
+		AddMovementInput(GetActorForwardVector(), Direction.Y);
+		AddMovementInput(GetActorRightVector(), Direction.X);
+	}
+}
+
+void ANereyCharacter::Look(const FInputActionValue& Value)
+{
+	APlayerController* PlayerController = GetController<APlayerController>();
+	if (bAwake && PlayerController)
+	{
+		// Директно въртене: чувствителността не зависи от старите настройки за оси.
+		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity;
+		FRotator Rotation = PlayerController->GetControlRotation();
+		Rotation.Yaw += Delta.X;
+		Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch + Delta.Y), -80.0, 80.0);
+		PlayerController->SetControlRotation(Rotation);
+	}
+}
+
+void ANereyCharacter::ScrollInventory(const FInputActionValue& Value)
+{
+	const float Direction = Value.Get<float>();
+	if (bAwake && Direction != 0.f)
+	{
+		Inventory->CycleSelection(Direction > 0.f ? -1 : 1);
+	}
+}
+
+void ANereyCharacter::Interact()
+{
+	Interaction->TryInteract();
+}
+
+void ANereyCharacter::ToggleFlashlight()
+{
+	if (bAwake && bHasFlashlight)
+	{
+		Flashlight->ToggleVisibility();
+		UGameplayStatics::PlaySound2D(this, FlashlightSound);
+	}
+}
+
+void ANereyCharacter::ToggleWatch()
+{
+	if (bAwake)
+	{
+		Watch->Toggle();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
