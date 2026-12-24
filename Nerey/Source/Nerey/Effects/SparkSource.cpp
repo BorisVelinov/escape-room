@@ -44,7 +44,7 @@ void ASparkSource::Spark()
 	if (!Sounds.IsEmpty())
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sounds[FMath::RandHelper(Sounds.Num())], GetActorLocation(),
-			FMath::FRandRange(0.5f, 0.9f), FMath::FRandRange(0.9f, 1.15f));
+			FMath::FRandRange(0.8f, 1.f), FMath::FRandRange(0.9f, 1.15f));
 	}
 }
 

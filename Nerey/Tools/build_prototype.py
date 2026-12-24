@@ -626,14 +626,14 @@ def build_blueprints():
 
     bp, cdo = blueprint("BP_Beacon", unreal.NereyLamp)
     cdo.set_editor_properties({
-        "emergency": True, "color": color(1.0, 0.03, 0.016), "intensity": 7.0, "glass_glow": 60.0, "beam_intensity": 280.0, "spin_speed": 0.42})
+        "emergency": True, "color": color(1.0, 0.03, 0.016), "intensity": 7.0, "glass_glow": 60.0, "beam_intensity": 220.0, "spin_speed": 0.42})
     shape_up(cdo.get_editor_property("glass"), "SM_Beacon_Rotor")
     shape_up(cdo.get_editor_property("housing"), "SM_Beacon")
     shape_up(cdo.get_editor_property("cover"), "SM_Beacon_Dome")
     cdo.get_editor_property("light").set_editor_property("relative_location", unreal.Vector(0, 0, -26))
     cdo.get_editor_property("beam").set_editor_properties({
         "relative_location": unreal.Vector(2, 0, -11), "relative_rotation": unreal.Rotator(roll=0, pitch=-16, yaw=0),
-        "volumetric_scattering_intensity": 2.0})
+        "volumetric_scattering_intensity": 0.55})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_Pilot", unreal.NereyLamp)

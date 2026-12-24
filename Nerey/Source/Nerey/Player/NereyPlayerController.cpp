@@ -2,16 +2,21 @@
 
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
+#include "Core/NereySettings.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Nerey.h"
 #include "UI/HUDWidget.h"
 #include "UI/ScreenWidget.h"
+#include "UnrealClient.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
@@ -20,6 +25,12 @@ void ANereyPlayerController::BeginPlay()
 	Super::BeginPlay();
 	SetInputMode(FInputModeGameOnly());
 	SetShowMouseCursor(false);
+
+	FViewport::ViewportResizedEvent.AddUObject(this, &ANereyPlayerController::LimitRenderSize);
+	if (UGameViewportClient* Client = GetWorld()->GetGameViewport())
+	{
+		LimitRenderSize(Client->Viewport, 0);
+	}
 
 	if (HUDClass)
 	{
@@ -30,6 +41,25 @@ void ANereyPlayerController::BeginPlay()
 	{
 		GameMode->OnPhaseChanged.AddUObject(this, &ANereyPlayerController::HandlePhaseChanged);
 	}
+}
+
+void ANereyPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	FViewport::ViewportResizedEvent.RemoveAll(this);
+	Super::EndPlay(Reason);
+}
+
+void ANereyPlayerController::LimitRenderSize(FViewport* Viewport, uint32 Unused)
+{
+	const UGameViewportClient* Client = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	IConsoleVariable* Percentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport"));
+	if (!Client || !Viewport || Viewport != Client->Viewport || !Percentage || Viewport->GetSizeXY().Y <= 0)
+	{
+		return;
+	}
+	const float Limit = 100.f * GetDefault<UNereySettings>()->MaxRenderHeight / Viewport->GetSizeXY().Y;
+	Percentage->Set(FMath::Min(Limit, 100.f), ECVF_SetByCode);
+	UE_LOG(LogNerey, Display, TEXT("Viewport %s, render height %.0f"), *Viewport->GetSizeXY().ToString(), Viewport->GetSizeXY().Y * FMath::Min(Limit, 100.f) / 100.f);
 }
 
 void ANereyPlayerController::SetupInputComponent()

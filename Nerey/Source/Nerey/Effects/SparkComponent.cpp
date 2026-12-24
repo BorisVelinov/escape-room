@@ -5,11 +5,11 @@
 
 namespace
 {
-	constexpr float Gravity = -980.f;
-	constexpr float AirDrag = 1.1f;
-	constexpr float Bounce = 0.35f;
+	constexpr float SparkGravity = -980.f;
+	constexpr float SparkDrag = 1.1f;
+	constexpr float SparkBounce = 0.35f;
 	/** Следата е колкото пътя за толкова секунди, както я вижда окото. */
-	constexpr float TrailTime = 0.018f;
+	constexpr float SparkTrailTime = 0.018f;
 }
 
 USparkComponent::USparkComponent()
@@ -51,13 +51,13 @@ void USparkComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	for (FSpark& Spark : Sparks)
 	{
 		Spark.Age += DeltaTime;
-		Spark.Velocity.Z += Gravity * DeltaTime;
-		Spark.Velocity *= FMath::Exp(-AirDrag * DeltaTime);
+		Spark.Velocity.Z += SparkGravity * DeltaTime;
+		Spark.Velocity *= FMath::Exp(-SparkDrag * DeltaTime);
 		Spark.Location += Spark.Velocity * DeltaTime;
 		if (Spark.Location.Z < FloorHeight && Spark.Velocity.Z < 0.0)
 		{
 			Spark.Location.Z = FloorHeight;
-			Spark.Velocity.Z *= -Bounce;
+			Spark.Velocity.Z *= -SparkBounce;
 			Spark.Velocity.X *= 0.6;
 			Spark.Velocity.Y *= 0.6;
 		}
@@ -73,7 +73,7 @@ void USparkComponent::Refresh()
 	Transforms.Reserve(Sparks.Num());
 	for (const FSpark& Spark : Sparks)
 	{
-		const double Length = FMath::Max(Spark.Velocity.Size() * TrailTime, 0.3);
+		const double Length = FMath::Max(Spark.Velocity.Size() * SparkTrailTime, 0.3);
 		const FVector Scale = FVector(Length, Spark.Thickness, Spark.Thickness) / 100.0;
 		Transforms.Emplace(Spark.Velocity.ToOrientationQuat(), Spark.Location, Scale);
 	}

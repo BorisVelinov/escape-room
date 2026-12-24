@@ -41,7 +41,7 @@ protected:
 	float ClearingTime = 9.f;
 
 	UPROPERTY(EditAnywhere, Category = "Sound")
-	float RumbleVolume = 0.5f;
+	float RumbleVolume = 0.38f;
 
 	UPROPERTY(EditAnywhere, Category = "Sound")
 	float HumVolume = 0.45f;

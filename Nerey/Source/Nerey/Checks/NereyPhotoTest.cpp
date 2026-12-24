@@ -20,14 +20,14 @@
  */
 namespace
 {
-	struct FView
+	struct FPhotoView
 	{
 		const TCHAR* Name;
 		FVector Place;
 		FVector Target;
 	};
 
-	const FView Views[] =
+	const FPhotoView PhotoViews[] =
 	{
 		{ TEXT("1_door"), FVector(90.0, -10.0, 90.0), FVector(700.0, 20.0, 115.0) },
 		{ TEXT("2_back"), FVector(590.0, 40.0, 90.0), FVector(0.0, -30.0, 110.0) },
@@ -76,14 +76,14 @@ public:
 		}
 		else if (bPlaced)
 		{
-			const FString Name = FString::Printf(TEXT("%s_%s.png"), bPower ? TEXT("on") : TEXT("off"), Views[Index].Name);
+			const FString Name = FString::Printf(TEXT("%s_%s.png"), bPower ? TEXT("on") : TEXT("off"), PhotoViews[Index].Name);
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots/Photo") / Name, false, false);
 			bPlaced = false;
 			++Index;
 			NextTime = Now + 0.15;
 			return false;
 		}
-		if (Index >= UE_ARRAY_COUNT(Views))
+		if (Index >= UE_ARRAY_COUNT(PhotoViews))
 		{
 			if (bPower)
 			{
@@ -96,7 +96,7 @@ public:
 			NextTime = Now + 11.0;
 			return false;
 		}
-		const FView& View = Views[Index];
+		const FPhotoView& View = PhotoViews[Index];
 		Hero->SetActorLocation(View.Place, false, nullptr, ETeleportType::TeleportPhysics);
 		Player->SetControlRotation((View.Target - View.Place - FVector(0.0, 0.0, 77.0)).Rotation());
 		bPlaced = true;

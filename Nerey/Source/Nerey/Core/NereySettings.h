@@ -24,6 +24,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Надписи")
 	TSoftObjectPtr<class UMaterialInterface> LabelMaterial;
 
+	/** Най-много толкова реда се рисуват. На по-голям екран (например 4K) образът се уголемява, за да остане скоростта. */
+	UPROPERTY(config, EditAnywhere, Category = "Образ", meta = (ClampMin = "720"))
+	int32 MaxRenderHeight = 1200;
+
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
 	static double GetGameDurationSeconds() { return GetDefault<UNereySettings>()->GameDurationMinutes * 60.0; }

@@ -25,6 +25,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void SetupInputComponent() override;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -34,6 +35,8 @@ protected:
 	TSubclassOf<UScreenWidget> ScreenClass;
 
 private:
+	/** Слага таван на рисуваната резолюция (виж MaxRenderHeight). */
+	void LimitRenderSize(FViewport* Viewport, uint32 Unused);
 	void HandlePhaseChanged(EGamePhase Phase);
 	void ShowScreen(const FText& Title, const FText& Body, bool bCanResume);
 

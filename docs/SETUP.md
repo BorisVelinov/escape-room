@@ -75,6 +75,41 @@ Unreal Editor се отваря, C++ проектът се компилира и
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\Nerey\Nerey.uproject" -game -windowed -ResX=1920 -ResY=1080 -unattended -ExecCmds="Automation RunTests Nerey.Playthrough" -TestExit="Automation Test Queue Empty" -log
 ```
 
+Снимки на отсека от избрани места, без ток и с ток, в `Nerey/Saved/Screenshots/Photo`: същата команда с `Nerey.Photo` вместо `Nerey.Playthrough`.
+
+### Скорост (RTX 4060 Laptop, без ограничение на кадрите)
+| Екран | Средно | Най-бавният 1% |
+|---|---|---|
+| 1920x1080 | 108 FPS | 90 FPS |
+| 3840x2160, таван 1200 реда | 78 FPS | 78 FPS |
+
+Мерено с автоматичното минаване. В играта има ограничение от 60 FPS.
+
+### Windows билд
+Играта излиза в `Builds/Shipping/Windows`. Папката `Builds` не влиза в Git.
+```powershell
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="$PWD\Nerey\Nerey.uproject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -prereqs -archive -archivedirectory="$PWD\Builds\Shipping"
+```
+С `-clientconfig=Development` излиза билд, в който работят и автоматичните тестове.
+
+### Модели, текстури и звуци
+Пускат се от корена, при затворен редактор и само ако нещо в тях се променя.
+```powershell
+python Nerey\Tools\fetch_assets.py
+```
+```powershell
+uv run --with soundfile --with numpy --with scipy python Nerey\Tools\make_sounds.py
+```
+```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
+```
+```powershell
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
+```
+
 Компилаторът е закован на MSVC 14.50 в `Nerey/Source/*.Target.cs`. В редактора Esc спира Play, затова паузата се пробва с `Play.bat`.
 
 ## Unreal MCP

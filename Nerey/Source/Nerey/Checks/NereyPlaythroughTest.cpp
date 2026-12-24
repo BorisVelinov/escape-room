@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AudioMixerBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Button.h"
 #include "Core/CountdownSubsystem.h"
@@ -286,6 +287,7 @@ private:
 	void BuildSteps()
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 90.f); });
 		Wait(1.0);
 		TakeShot(TEXT("01_black"));
 		Add(TEXT("първо отваряне на очите"), [](double) { return GetHero()->GetEyeOpenness() > 0.6f; });
@@ -420,6 +422,11 @@ private:
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
+		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
+		Do(TEXT("край на звукозаписа"), []
+		{
+			UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, TEXT("Playthrough"), FString());
+		});
 		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
 		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(900.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);

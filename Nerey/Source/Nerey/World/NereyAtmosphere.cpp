@@ -62,7 +62,7 @@ void ANereyAtmosphere::Tick(float DeltaTime)
 		const FVector Center = Player ? Player->GetActorLocation() : GetActorLocation();
 		const FVector Where = Center + FVector(FMath::FRandRange(-1.0, 1.0), FMath::FRandRange(-1.0, 1.0), 0.4).GetSafeNormal() * 400.0;
 		UGameplayStatics::PlaySoundAtLocation(this, CreakSounds[FMath::RandHelper(CreakSounds.Num())], Where,
-			FMath::FRandRange(0.35f, 0.8f), FMath::FRandRange(0.85f, 1.1f));
+			FMath::FRandRange(0.6f, 1.f), FMath::FRandRange(0.85f, 1.1f));
 		NextCreak = FMath::FRandRange(CreakPause.X, CreakPause.Y);
 	}
 }

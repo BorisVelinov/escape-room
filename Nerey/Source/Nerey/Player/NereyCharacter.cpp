@@ -128,7 +128,7 @@ void ANereyCharacter::UpdateSteps(float DeltaTime)
 		++StepCount;
 		// Без два еднакви звука един след друг.
 		LastStep = (LastStep + FMath::RandRange(1, FMath::Max(1, StepSounds.Num() - 1)) + StepSounds.Num()) % StepSounds.Num();
-		UGameplayStatics::PlaySound2D(this, StepSounds[LastStep], FMath::FRandRange(0.3f, 0.45f), FMath::FRandRange(0.88f, 1.02f));
+		UGameplayStatics::PlaySound2D(this, StepSounds[LastStep], FMath::FRandRange(0.7f, 0.95f), FMath::FRandRange(0.88f, 1.02f));
 	}
 }
 
