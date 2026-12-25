@@ -462,7 +462,8 @@ public:
 				}
 			}
 			++Stage;
-			NextTime = Now + 2.0;
+			// Вратата към радиорубката е тежка и се отваря за 2.8 секунди.
+			NextTime = Now + 3.4;
 			return false;
 		}
 		if (Stage == 2)
