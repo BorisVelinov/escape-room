@@ -175,7 +175,8 @@ public:
 	{
 		if (!Steps.IsValidIndex(Current))
 		{
-			ReportFrameTime();
+			ReportFrameTime(TEXT("Playthrough"), FrameTimes);
+			ReportFrameTime(TEXT("Steam corridor"), SteamTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -187,6 +188,10 @@ public:
 		if (bMeasure)
 		{
 			FrameTimes.Add(FApp::GetDeltaTime());
+			if (bSteamPart)
+			{
+				SteamTimes.Add(FApp::GetDeltaTime());
+			}
 		}
 		FStep& Step = Steps[Current];
 		if (Step.Run(Now - StepStart))
@@ -516,7 +521,7 @@ private:
 	{
 		WalkTo(TEXT("коридора с пара"), [] { return FVector(1100.0, 0.0, 100.0); }, 15.f);
 		Check(TEXT("След картата играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning() && !GetPlayer()->GetScreen(); });
-		Do(TEXT("време в началото на коридора"), [this] { SavedTime = GetCountdown()->GetRemainingSeconds(); SavedClock = FPlatformTime::Seconds(); });
+		Do(TEXT("време в началото на коридора"), [this] { bSteamPart = true; SavedTime = GetCountdown()->GetRemainingSeconds(); SavedClock = FPlatformTime::Seconds(); });
 		Do(TEXT("поглед напред"), [] { AimAt(FVector(1600.0, 0.0, 130.0)); });
 		Wait(1.0);
 		TakeShot(TEXT("30_steam_hall"));
@@ -566,6 +571,7 @@ private:
 		TakeShot(TEXT("35_steam_clearing"));
 		Check(TEXT("След решението е тихо"), [] { return !GetLeak()->IsHissing(); });
 
+		Do(TEXT("край на парата"), [this] { bSteamPart = false; });
 		const auto RadioDoor = [] { return FVector(2082.0, 0.0, 130.0); };
 		WalkTo(TEXT("радиорубката"), RadioDoor, 95.f);
 		TakeShot(TEXT("36_radio_door"));
@@ -803,26 +809,27 @@ private:
 		Check(TEXT("Екранът за загуба"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Загуби"); });
 	}
 
-	void ReportFrameTime() const
+	static void ReportFrameTime(const TCHAR* Name, const TArray<double>& Times)
 	{
-		if (FrameTimes.IsEmpty())
+		if (Times.IsEmpty())
 		{
 			return;
 		}
-		TArray<double> Sorted = FrameTimes;
+		TArray<double> Sorted = Times;
 		Sorted.Sort();
 		double Sum = 0.0;
 		for (const double Time : Sorted)
 		{
 			Sum += Time;
 		}
-		UE_LOG(LogNerey, Display, TEXT("Playthrough FPS: average %.1f, slowest 1%% %.1f, frames %d"),
+		UE_LOG(LogNerey, Display, TEXT("%s FPS: average %.1f, slowest 1%% %.1f, frames %d"), Name,
 			Sorted.Num() / Sum, 1.0 / Sorted[Sorted.Num() * 99 / 100], Sorted.Num());
 	}
 
 	FAutomationTestBase* Test;
 	TArray<FStep> Steps;
 	TArray<double> FrameTimes;
+	TArray<double> SteamTimes;
 	int32 Current = 0;
 	double StepStart = -1.0;
 	double StuckSince = -1.0;
@@ -832,6 +839,7 @@ private:
 	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
 	bool bMeasure = false;
+	bool bSteamPart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)

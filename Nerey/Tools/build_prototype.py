@@ -576,7 +576,7 @@ def build_sounds():
     steam = create("Audio/SA_Steam", unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
     settings = steam.get_editor_property("attenuation")
     settings.set_editor_properties({
-        "attenuate": True, "spatialize": True, "falloff_distance": 1500.0, "attenuation_shape_extents": unreal.Vector(160, 0, 0),
+        "attenuate": True, "spatialize": True, "falloff_distance": 2800.0, "attenuation_shape_extents": unreal.Vector(220, 0, 0),
         "distance_algorithm": unreal.AttenuationDistanceModel.NATURAL_SOUND, "enable_reverb_send": True,
         "enable_occlusion": True, "occlusion_low_pass_filter_frequency": 900.0, "occlusion_volume_attenuation": 0.55, "occlusion_interpolation_time": 0.5})
     steam.set_editor_property("attenuation", settings)
@@ -1148,6 +1148,8 @@ def build_steam_hall():
     for one, reach in zip(lamps + [beacon], (480, 480, 480, 330, 560)):
         one.get_editor_property("light").set_editor_property("attenuation_radius", reach)
     beacon.get_editor_property("beam").set_editor_property("attenuation_radius", 650.0)
+    # Сенките идват от въртящия се лъч.
+    beacon.get_editor_property("light").set_editor_property("cast_shadows", False)
     return lamps
 
 
