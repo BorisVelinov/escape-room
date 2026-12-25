@@ -56,6 +56,10 @@ CABINETS += [
     Cabinet("Wardrobe_Low_L", "Cabin", "-y", 152, 950.4, 48, 35, 82, "Wood", "L"), Cabinet("Wardrobe_Low_R", "Cabin", "-y", 152, 987.6, 48, 35, 82, "Wood", "R", angle=84),
     Cabinet("Wardrobe_Top_L", "Cabin", "-y", 152, 950.4, 150, 35, 114, "Wood", "L"), Cabinet("Wardrobe_Top_R", "Cabin", "-y", 152, 987.6, 150, 35, 114, "Wood", "R", angle=84),
 ]
+# Бюрото в радиорубката: същите чекмеджета като на капитана. Лентата е в средното.
+RADIO_DESK = {"x": (2186, 2400), "y": (62, 119), "top": 74, "pedestal": 2206}
+for k, (z, height) in enumerate(((60, 17), (41, 17), (18, 25))):
+    CABINETS.append(Cabinet(f"Radio_Drawer_{k + 1}", "Radio", "+y", 64, RADIO_DESK["pedestal"], z, 28, height, "Wood", "drawer", 50, 32))
 BY_NAME = {c.name: c for c in CABINETS}
 
 # Горният сандък в електроотсека: център, завъртане и височина на ръба, където е капакът.

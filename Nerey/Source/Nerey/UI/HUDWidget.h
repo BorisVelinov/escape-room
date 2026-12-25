@@ -68,6 +68,10 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> HintText;
 
+	/** Субтитри. */
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> SubtitleText;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UHorizontalBox> ItemsBox;
 

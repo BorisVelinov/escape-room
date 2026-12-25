@@ -245,6 +245,12 @@ void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
 	}
 }
 
+void ANereyCharacter::RememberCode(const FString& Code)
+{
+	Watch->RememberCode(Code);
+	ShowHint(FText::Format(LOCTEXT("HintCode", "Tab: часовникът запомни кода {0}"), FText::FromString(Code)), 10.f);
+}
+
 bool ANereyCharacter::IsFlashlightOn() const
 {
 	return Flashlight->IsVisible();

@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Checks/MorseListener.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereySettings.h"
@@ -8,9 +9,13 @@
 #include "Inventory/ItemDefinition.h"
 #include "Misc/AutomationTest.h"
 #include "Player/NereyCharacter.h"
+#include "Player/WristWatchComponent.h"
+#include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/MorseCode.h"
 #include "Puzzles/SteamValves.h"
+#include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
 #include "World/HingedDoor.h"
 #include "World/NereyLamp.h"
@@ -348,6 +353,207 @@ bool FSteamValvesTest::RunTest(const FString&)
 		TestFalse(Turns + TEXT(": решените вентили не се въртят"), Valves->TurnValve(0));
 		Wrapper.ForwardErrorMessages(this);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMorseTest, "Nerey.Puzzle4.Morse", UnitFlags)
+bool FMorseTest::RunTest(const FString&)
+{
+	const TCHAR* const Table[] = { TEXT("− − − − −"), TEXT("· − − − −"), TEXT("· · − − −"), TEXT("· · · − −"), TEXT("· · · · −"),
+		TEXT("· · · · ·"), TEXT("− · · · ·"), TEXT("− − · · ·"), TEXT("− − − · ·"), TEXT("− − − − ·") };
+	for (int32 Digit = 0; Digit <= 9; ++Digit)
+	{
+		TestEqual(FString::Printf(TEXT("Цифра %d"), Digit), FMorseMessage::Describe(Digit), FString(Table[Digit]));
+	}
+
+	// Дължините са записани на ръка: точка 0.25, тире 0.75, 0.25 между знаците.
+	const struct { const TCHAR* Digit; TArray<double> Lengths; } Rhythms[] =
+	{
+		{ TEXT("7"), { 0.75, 0.75, 0.25, 0.25, 0.25 } }, { TEXT("2"), { 0.25, 0.25, 0.75, 0.75, 0.75 } }, { TEXT("5"), { 0.25, 0.25, 0.25, 0.25, 0.25 } },
+	};
+	for (const auto& Rhythm : Rhythms)
+	{
+		const FMorseMessage One(Rhythm.Digit);
+		double Time = 0.0;
+		TestEqual(FString(Rhythm.Digit) + TEXT(": пет знака"), One.GetMarks().Num(), 5);
+		for (int32 Index = 0; Index < One.GetMarks().Num(); ++Index)
+		{
+			TestEqual(FString::Printf(TEXT("%s, знак %d: начало"), Rhythm.Digit, Index + 1), One.GetMarks()[Index].Start, Time, 1e-6);
+			TestEqual(FString::Printf(TEXT("%s, знак %d: край"), Rhythm.Digit, Index + 1), One.GetMarks()[Index].End, Time + Rhythm.Lengths[Index], 1e-6);
+			Time += Rhythm.Lengths[Index] + 0.25;
+		}
+	}
+
+	const FMorseMessage Code(TEXT("725"));
+	TestEqual(TEXT("725: 15 знака"), Code.GetMarks().Num(), 15);
+	TestEqual(TEXT("Между 7 и 2 има 2 секунди"), Code.GetMarks()[5].Start - Code.GetMarks()[4].End, 2.0, 1e-6);
+	TestEqual(TEXT("Между 2 и 5 има 2 секунди"), Code.GetMarks()[10].Start - Code.GetMarks()[9].End, 2.0, 1e-6);
+	TestEqual(TEXT("Преди повторение има 4 секунди"), Code.GetPeriod() - Code.GetMarks().Last().End, 4.0, 1e-6);
+	TestEqual(TEXT("Цялото съобщение е 17.25 секунди"), Code.GetPeriod(), 17.25, 1e-6);
+	TestEqual(TEXT("Преди началото е тихо"), Code.FindMark(-0.1), static_cast<int32>(INDEX_NONE));
+	TestEqual(TEXT("Повтаря се"), Code.FindMark(17.25 * 3 + 0.1), 0);
+	TestEqual(TEXT("В паузата преди повторение е тихо"), Code.FindMark(17.25 - 0.1), static_cast<int32>(INDEX_NONE));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTapeFilterTest, "Nerey.Puzzle4.Filter", UnitFlags)
+bool FTapeFilterTest::RunTest(const FString&)
+{
+	const FMorseMessage Code(TEXT("725"));
+	for (int32 Position = 1; Position <= FTapeFilter::Positions; ++Position)
+	{
+		int32 Same = 0;
+		int32 Count = 0;
+		for (double Time = 0.0; Time < Code.GetPeriod() * 4.0; Time += 0.01, ++Count)
+		{
+			const bool bTone = Code.FindMark(Time) != INDEX_NONE;
+			Same += FTapeFilter::IsLampOn(bTone, Time, Position) == bTone ? 1 : 0;
+		}
+		const double Share = static_cast<double>(Same) / Count;
+		const float Clarity = FTapeFilter::GetClarity(Position);
+		const FString Name = FString::Printf(TEXT("Позиция %d (яснота %.2f, лампичката е вярна %.0f%%)"), Position, Clarity, Share * 100.0);
+		AddInfo(Name);
+		if (Position == 4)
+		{
+			TestTrue(Name + TEXT(": напълно ясна"), Clarity == 1.f && Same == Count);
+		}
+		else if (Position == 3 || Position == 5)
+		{
+			TestTrue(Name + TEXT(": частично ясна"), Clarity > 0.3f && Clarity < 0.8f && Share > 0.6 && Share < 0.9);
+		}
+		else
+		{
+			TestTrue(Name + TEXT(": само шум"), Clarity < 0.2f && Share > 0.35 && Share < 0.65);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTapeRecorderTest, "Nerey.Puzzle4.Recorder", UnitFlags)
+bool FTapeRecorderTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UItemDefinition* Tape = NewObject<UItemDefinition>();
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	ATapeRecorder* Recorder = World->SpawnActorDeferred<ATapeRecorder>(ATapeRecorder::StaticClass(), FTransform(FVector(300.0, 0.0, 0.0)));
+	FindFProperty<FObjectProperty>(ATapeRecorder::StaticClass(), TEXT("TapeItem"))->SetObjectPropertyValue_InContainer(Recorder, Tape);
+	Recorder->FinishSpawning(FTransform(FVector(300.0, 0.0, 0.0)));
+
+	Recorder->Interact(*Hero, Recorder->GetPlayPart());
+	Recorder->Interact(*Hero, Recorder->GetBodyPart());
+	TestFalse(TEXT("Без лента не тръгва"), Recorder->HasTape() || Recorder->IsPlaying());
+	Hero->GetInventory()->Add(Tape);
+	Recorder->Interact(*Hero, Recorder->GetBodyPart());
+	TestTrue(TEXT("Лентата е сложена и вече не е в инвентара"), Recorder->HasTape() && !Hero->GetInventory()->Contains(Tape));
+	TestFalse(TEXT("Сама не тръгва"), Recorder->IsPlaying());
+
+	const auto SetFilter = [&](int32 Position)
+	{
+		for (int32 Turn = 0; Turn < FTapeFilter::Positions && Recorder->GetFilter() != Position; ++Turn)
+		{
+			Recorder->Interact(*Hero, Recorder->GetKnobPart());
+		}
+		TestEqual(TEXT("Филтърът е на позиция"), Recorder->GetFilter(), Position);
+	};
+	const FString Expected = TEXT("− − · · ·/· · − − −/· · · · ·");
+	for (const int32 Position : { 4, 1, 3 })
+	{
+		SetFilter(Position);
+		Recorder->Interact(*Hero, Recorder->GetPlayPart());
+		TestTrue(TEXT("Записът тръгва"), Recorder->IsPlaying());
+		TArray<FString> Spoken;
+		// Две повторения подред.
+		FMorseListener Heard[2];
+		constexpr float Step = 0.01f;
+		while (Recorder->GetMorseTime() < 17.25 * 2 - 0.5)
+		{
+			Wrapper.TickTestWorld(Step);
+			if (!Recorder->GetSpokenLine().IsEmpty())
+			{
+				Spoken.AddUnique(Recorder->GetSpokenLine().ToString());
+				TestFalse(TEXT("Докато говори, лампичката не мига"), Recorder->IsLampOn());
+			}
+			const double Time = Recorder->GetMorseTime();
+			Heard[Time < 17.0 ? 0 : 1].Add(Time, Recorder->IsLampOn());
+		}
+		TestEqual(TEXT("Капитанът казва и двете изречения"), FString::Join(Spoken, TEXT(" ")), FString(TEXT("ЦЕРБЕР слуша гласовете ни. Затова ще го кажа на стария език.")));
+		for (const FMorseListener& One : Heard)
+		{
+			TestEqual(FString::Printf(TEXT("Филтър %d: по лампичката се чете 725"), Position), One.GetSigns() == Expected, Position == 4);
+		}
+		if (Position == 4)
+		{
+			TestEqual(TEXT("Повторението е след 17.25 секунди"), Heard[1].Marks[0].Key - Heard[0].Marks[0].Key, 17.25, 0.03);
+		}
+		Recorder->Interact(*Hero, Recorder->GetPlayPart());
+		TickFor(Wrapper, 0.1f);
+		TestFalse(TEXT("Спряната лента мълчи и не свети"), Recorder->IsPlaying() || Recorder->IsLampOn());
+	}
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerminalTest, "Nerey.Puzzle4.Terminal", UnitFlags)
+bool FTerminalTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	ACerberusTerminal* Terminal = World->SpawnActor<ACerberusTerminal>(FVector(300.0, 0.0, 0.0), FRotator::ZeroRotator);
+	AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), FTransform(FVector(600.0, 0.0, 0.0)));
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+	Door->FinishSpawning(FTransform(FVector(600.0, 0.0, 0.0)));
+	Terminal->AddReceiver(Door);
+	const auto Enter = [&](const FString& Code)
+	{
+		for (const TCHAR Digit : Code)
+		{
+			Terminal->Interact(*Hero, Terminal->GetButtonPart(Digit - TEXT('0')));
+		}
+		TestEqual(TEXT("Въведеното се вижда"), Terminal->GetEntered(), Code);
+	};
+
+	for (const TCHAR* Wrong : { TEXT("527"), TEXT("752"), TEXT("000"), TEXT("724") })
+	{
+		Enter(Wrong);
+		TickFor(Wrapper, 0.6f);
+		TestTrue(FString(Wrong) + TEXT(": отказан"), Terminal->IsShowingError() && Terminal->GetShownText().ToString().Contains(TEXT("ГРЕШЕН КОД")));
+		TickFor(Wrapper, 4.6f);
+		TestTrue(FString(Wrong) + TEXT(": близо 5 секунди е блокиран"), Terminal->IsShowingError() && !Terminal->PressButton(7));
+		TickFor(Wrapper, 0.4f);
+		TestTrue(FString(Wrong) + TEXT(": после пак приема"), !Terminal->IsShowingError() && Terminal->GetEntered().IsEmpty());
+		TestTrue(FString(Wrong) + TEXT(": вратата е заключена"), Door->IsLocked() && !Terminal->IsSolved() && Hero->GetWatch()->GetRememberedCode().IsEmpty());
+	}
+
+	Enter(TEXT("725"));
+	TickFor(Wrapper, 0.6f);
+	TestTrue(TEXT("725 е приет"), Terminal->IsSolved());
+	TestEqual(TEXT("Съобщението"), Terminal->GetShownText().ToString().Replace(TEXT("\n"), TEXT(" ")),
+		FString(TEXT("КОД ПРИЕТ. ЦЕРБЕР СЕ ИЗКЛЮЧВА САМО ОТ РАКЕТНИЯ ОТСЕК, С ДВА КЛЮЧА")));
+	TestEqual(TEXT("Часовникът помни кода"), Hero->GetWatch()->GetRememberedCode(), FString(TEXT("725")));
+	TestTrue(TEXT("Кодът се чете на часовника"), Hero->GetWatch()->GetShownMessage().ToString().Contains(TEXT("725")));
+	TickFor(Wrapper, 3.f);
+	TestTrue(TEXT("Вратата към реактора е отворена"), Door->IsFullyOpen());
+	TestFalse(TEXT("След това терминалът не приема цифри"), Terminal->PressButton(1));
+
+	const UItemDefinition* Telegram = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Telegram.DA_Telegram"));
+	if (TestNotNull(TEXT("Телеграмата"), Telegram))
+	{
+		TestEqual(TEXT("Текстът на телеграмата"), Telegram->Document.ToString().Replace(TEXT("\n"), TEXT(" ")),
+			FString(TEXT("ДЕФЕКТЪТ Е ИЗВЕСТЕН. ИЗКЛЮЧВАНЕТО СЕ ЗАБРАНЯВА. ЦЕРБЕР ОСТАВА АКТИВЕН.")));
+	}
+	Wrapper.ForwardErrorMessages(this);
 	return true;
 }
 

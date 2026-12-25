@@ -188,6 +188,18 @@ def main():
     knock = level(band(pack("metal_hit_05"), 80, 4000))
     save("S_Valve_Jam", fade(room(mix((0, knock), (0.1, 0.5 * level(band(pitch(tape("G27-02", 13.1, 13.6), 0.55), 400, 6000))), (0.34, 0.6 * knock)), 0.5, 0.3), 0.001, 0.1), 0.7)
 
+    # Радиорубка. Точката и тирето са точно колкото в MorseCode.h: 0.25 и 0.75 секунди.
+    for name, seconds in (("S_Morse_Dot", 0.25), ("S_Morse_Dash", 0.75)):
+        t = np.arange(int(seconds * RATE)) / RATE
+        save(name, fade(np.sin(2 * np.pi * 720 * t) + 0.12 * np.sin(2 * np.pi * 1440 * t), 0.006, 0.008), 0.55)
+    static = tape("COMStatic", 0, 11.8)
+    crackle = band(static, 2300, 6000)
+    save("S_Tape_Noise", loop(level(band(tape("WATRStm_Steam", 4, 15.8), 350, 4500), 0.8) + level(crackle, 0.6), 1.5), 0.8)
+    save("S_Radio_Static", fade(band(static[:3 * RATE], 200, 6000), 0.02, 0.3), 0.55)
+    # Вместо гласа на капитана засега има кратък шум. Истинският запис е със същите имена на файлове (виж docs/SETUP.md).
+    for i, (start, end) in enumerate(((4.35, 5.0), (6.05, 6.7)), 1):
+        save(f"S_Captain_{i}", fade(band(tape("COMStatic", start, end), 300, 3000), 0.05, 0.2), 0.4)
+
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)

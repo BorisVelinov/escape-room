@@ -1,4 +1,4 @@
-"""Загадка 3: коридорът с пара и първите метри от радиорубката, направо в координатите на нивото.
+"""Загадка 3: коридорът с пара, направо в координатите на нивото.
 
 Манометърът и вентилите са с местна нула на стената и гледат по +X, както ги очаква SteamValves.cpp.
 Материалите с Wet_ са същите бои и метали, но мокри: с капки и потеци.
@@ -271,26 +271,7 @@ def gauge_glass():
     return m
 
 
-# ------------------------------------------------------------------ Радиорубката: само входът
-
-def radio():
-    x0, x1 = X1 + 14, 2400
-    parts = [hull_side("SM_Radio_Left", -1, x0, x1, 150, 60), hull_side("SM_Radio_Right", 1, x0, x1, 150, 60), ceiling("SM_Radio_Ceiling", x0, x1, 90), rib("SM_Radio_Ribs", (2170, 2320), 150, 60)]
-    m = Model("SM_Radio_Floor")
-    m.box(((X1 + x1) / 2, 0, -9), (x1 - X1, 320, 12), "DarkSteel", bevel=0.1)
-    for i in range(3):
-        for j in range(3):
-            m.box((x0 + 50 + i * 100, -100 + j * 100, -1.5), (99.3, 99.3, 3), "RubberMat", bevel=0.35)
-    m.box((X1 + 7, 0, -1.6), (16, 104, 3), "DarkSteel", bevel=0.3)
-    # Челна стена
-    m.box((x1 + 4, 0, 120), (8, 320, 260), "PaintUpper", bevel=0.1, wear=0)
-    m.box((x1 - 0.2, 0, 52), (0.6, 300, 104), "PaintLower", bevel=0.1, wear=0)
-    m.box((x1 - 0.3, 0, 105.5), (0.6, 300, 3), "PaintStripe", bevel=0.1, wear=0.3)
-    parts.append(m)
-    return parts
-
-
 def build_steam():
     return [wet(hull_side("SM_Steam_Left", -1, X0, X1, HALF, CURVE)), wet(hull_side("SM_Steam_Right", 1, X0, X1, HALF, CURVE)),
             wet(ceiling("SM_Steam_Ceiling", X0, X1, HALF - CURVE)), wet(rib("SM_Steam_Ribs", RIBS, HALF, CURVE)), floor(), bilge(),
-            pipes_left(), pipes_right(), signs(), station(), needle(), wheel(), gauge_glass(), *radio()]
+            pipes_left(), pipes_right(), signs(), station(), needle(), wheel(), gauge_glass()]

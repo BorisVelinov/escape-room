@@ -76,6 +76,7 @@ void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	const FText& Prompt = Current->GetInteraction()->GetPrompt();
 	PromptText->SetText(Prompt.IsEmpty() ? Prompt : FText::Format(LOCTEXT("Prompt", "[E]  {0}"), Prompt));
 	HintText->SetText(Current->GetHint());
+	SubtitleText->SetText(Current->GetSubtitle());
 	Crosshair->SetVisibility(Current->IsAwake() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	Crosshair->SetRenderScale(FVector2D(Prompt.IsEmpty() ? 1.0 : 2.0));
 

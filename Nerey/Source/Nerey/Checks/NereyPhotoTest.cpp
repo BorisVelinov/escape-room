@@ -65,7 +65,10 @@ namespace
 		{ TEXT("k_steam_leak"), FVector(1470.0, 15.0, 90.0), FVector(1585.0, -60.0, 135.0) },
 		{ TEXT("l_steam_back"), FVector(2030.0, 0.0, 90.0), FVector(1600.0, 0.0, 100.0) },
 		{ TEXT("m_steam_floor"), FVector(1200.0, 0.0, 90.0), FVector(1290.0, 10.0, 0.0) },
-		{ TEXT("n_radio"), FVector(2130.0, 60.0, 90.0), FVector(2400.0, -30.0, 110.0) },
+		{ TEXT("n_radio"), FVector(2150.0, 0.0, 90.0), FVector(2400.0, 60.0, 105.0) },
+		{ TEXT("o_radio_desk"), FVector(2300.0, -30.0, 90.0), FVector(2300.0, 118.0, 105.0) },
+		{ TEXT("p_radio_terminal"), FVector(2280.0, 20.0, 90.0), FVector(2350.0, -110.0, 135.0) },
+		{ TEXT("q_reactor"), FVector(2470.0, 0.0, 90.0), FVector(2740.0, 0.0, 115.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 

@@ -49,6 +49,13 @@ public:
 	/** Къса подсказка на екрана, например за фенера. */
 	const FText& GetHint() const { return Hint; }
 
+	/** Какво се говори в момента. Празно: няма субтитри. */
+	void SetSubtitle(const FText& Text) { Subtitle = Text; }
+	const FText& GetSubtitle() const { return Subtitle; }
+
+	/** Часовникът записва кода, защото трябва и по-късно. */
+	void RememberCode(const FString& Code);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -132,6 +139,7 @@ private:
 	TMap<FName, TObjectPtr<UInputAction>> InputActions;
 
 	FText Hint;
+	FText Subtitle;
 	FTimerHandle HintTimer;
 	float WakeUpTime = 0.f;
 	float ShakeTime = 0.f;

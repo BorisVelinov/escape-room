@@ -15,6 +15,7 @@ sys.dont_write_bytecode = True
 
 from cabin import build_cabin  # noqa: E402
 from props import build_props  # noqa: E402
+from radio import build_radio  # noqa: E402
 from room import build_room  # noqa: E402
 from steam import build_steam  # noqa: E402
 
@@ -33,7 +34,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()]
+    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio()]
     for obj in objects:
         if not re.search(only, obj.name):
             continue

@@ -3,6 +3,7 @@
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Button.h"
+#include "Checks/MorseListener.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Effects/SparkSource.h"
@@ -23,9 +24,11 @@
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
+#include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
 #include "Puzzles/SteamValves.h"
+#include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
 #include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
@@ -35,6 +38,7 @@
 #include "World/HingedDoor.h"
 #include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
+#include "World/RadioStation.h"
 #include "World/ReadableSign.h"
 #include "World/SteamLeak.h"
 
@@ -118,8 +122,53 @@ namespace
 
 	AHingedDoor* GetRadioDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetActorLocation().X > 2000.0; });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2093.0, 20.0); });
 	}
+
+	AHingedDoor* GetReactorDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2433.0, 20.0); });
+	}
+
+	/** Средното чекмедже на бюрото в радиорубката. */
+	AHingedDoor* GetTapeDrawer()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetActorLocation().X > 2150.0 && FMath::IsNearlyEqual(D.GetActorLocation().Z, 41.0, 5.0); });
+	}
+
+	ATapeRecorder* GetRecorder()
+	{
+		return FindActor<ATapeRecorder>([](ATapeRecorder&) { return true; });
+	}
+
+	ACerberusTerminal* GetTerminal()
+	{
+		return FindActor<ACerberusTerminal>([](ACerberusTerminal&) { return true; });
+	}
+
+	ARadioStation* GetRadio()
+	{
+		return FindActor<ARadioStation>([](ARadioStation&) { return true; });
+	}
+
+	/** Чете кода от знаците, както играчът: по таблицата на стената. */
+	FString ReadMorse(const FString& Signs)
+	{
+		const AReadableSign* Table = FindActor<AReadableSign>([](AReadableSign& S) { return S.GetText().ToString().Contains(TEXT("· · · · ·")); });
+		TArray<FString> Lines, Groups;
+		(Table ? Table->GetText().ToString() : FString()).ParseIntoArrayLines(Lines);
+		Signs.ParseIntoArray(Groups, TEXT("/"));
+		FString Code;
+		for (const FString& Group : Groups)
+		{
+			const FString* Line = Lines.FindByPredicate([&](const FString& L) { return L.Mid(1).TrimStartAndEnd() == Group; });
+			Code += Line ? Line->Left(1) : TEXT("?");
+		}
+		return Code;
+	}
+
+	/** Коя част от играта минава тестът. */
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -158,16 +207,13 @@ namespace
 class FPlaythroughCommand : public IAutomationLatentCommand
 {
 public:
-	/** bSteamOnly: прескача загадки 1 и 2 и решава третата по другия верен начин. */
-	FPlaythroughCommand(FAutomationTestBase* InTest, bool bSteamOnly) : Test(InTest)
+	FPlaythroughCommand(FAutomationTestBase* InTest, ERoute Route) : Test(InTest)
 	{
-		if (bSteamOnly)
+		switch (Route)
 		{
-			BuildSteamSteps();
-		}
-		else
-		{
-			BuildSteps();
+		case ERoute::SteamOnly: BuildSteamSteps(); break;
+		case ERoute::RadioOnly: BuildRadioSteps(); break;
+		default: BuildSteps(); break;
 		}
 	}
 
@@ -177,6 +223,7 @@ public:
 		{
 			ReportFrameTime(TEXT("Playthrough"), FrameTimes);
 			ReportFrameTime(TEXT("Steam corridor"), SteamTimes);
+			ReportFrameTime(TEXT("Radio room"), RadioTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -191,6 +238,10 @@ public:
 			if (bSteamPart)
 			{
 				SteamTimes.Add(FApp::GetDeltaTime());
+			}
+			if (bRadioPart)
+			{
+				RadioTimes.Add(FApp::GetDeltaTime());
 			}
 		}
 		FStep& Step = Steps[Current];
@@ -324,13 +375,13 @@ private:
 		UseSlot(Slot);
 	}
 
-	void EnterCode(const FString& Code)
+	void EnterCode(const FString& Code, TFunction<ACodePad*()> GetPad = [] { return GetSafe(); })
 	{
 		for (const TCHAR Digit : Code)
 		{
 			const int32 Button = Digit - TEXT('0');
-			Use(FString::Printf(TEXT("бутон %d"), Button), [Button] { return GetSafe()->GetButtonPart(Button)->GetComponentLocation(); },
-				[Button](UPrimitiveComponent* Part) { return Part == GetSafe()->GetButtonPart(Button); });
+			Use(FString::Printf(TEXT("бутон %d"), Button), [Button, GetPad] { return GetPad()->GetButtonPart(Button)->GetComponentLocation(); },
+				[Button, GetPad](UPrimitiveComponent* Part) { return Part == GetPad()->GetButtonPart(Button); });
 		}
 	}
 
@@ -590,22 +641,160 @@ private:
 		});
 	}
 
+	void UseRecorder(const FString& Name, TFunction<UPrimitiveComponent*()> GetPart)
+	{
+		Use(Name, [GetPart] { return GetPart()->Bounds.Origin; }, [GetPart](UPrimitiveComponent* Part) { return Part == GetPart(); });
+	}
+
+	/** Следи лампичката от първия знак почти до повторението. */
+	void Listen(double Seconds)
+	{
+		Add(TEXT("чака кода"), [](double) { return GetRecorder()->GetMorseTime() > -0.4; }, 12.0);
+		Do(TEXT("започва да слуша"), [this] { Heard = FMorseListener(); });
+		Add(TEXT("слуша кода"), [this, Seconds](double)
+		{
+			Heard.Add(GetRecorder()->GetMorseTime(), GetRecorder()->IsLampOn());
+			return GetRecorder()->GetMorseTime() > Seconds;
+		}, Seconds + 5.0);
+	}
+
+	void PlayPuzzle4()
+	{
+		const auto Play = [] { return GetRecorder()->GetPlayPart(); };
+		const auto Knob = [] { return GetRecorder()->GetKnobPart(); };
+		const auto Tape = [] { return GetRecorder()->GetBodyPart(); };
+		const auto Pad = [] { return GetTerminal(); };
+		const auto AtRecorder = [] { return FVector(2352.0, 12.0, 100.0); };
+		Do(TEXT("време в началото на радиорубката"), [this] { bRadioPart = true; SavedTime = GetCountdown()->GetRemainingSeconds(); SavedClock = FPlatformTime::Seconds(); });
+		WalkTo(TEXT("радиорубката"), [] { return FVector(2246.0, 5.0, 100.0); }, 12.f);
+		Check(TEXT("В радиорубката играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning() && !GetPlayer()->GetScreen(); });
+		Do(TEXT("поглед към бюрото"), [] { AimAt(FVector(2330.0, 118.0, 105.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("50_radio_room"));
+
+		Check(TEXT("На радиостанцията пише НЯМА ВРЪЗКА"), [] { return GetRadio()->GetShownText().ToString() == TEXT("НЯМА ВРЪЗКА"); });
+		Use(TEXT("радиостанцията"), [] { return GetRadio()->GetActorLocation() + FVector(0.0, -24.0, 15.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetRadio(); });
+		Check(TEXT("Опитът да вика помощ тръгва"), [] { return GetRadio()->IsCalling(); });
+		Wait(3.3);
+		Check(TEXT("Никой не отговаря"), [] { return !GetRadio()->IsCalling() && GetRadio()->GetShownText().ToString() == TEXT("НЯМА ВРЪЗКА"); });
+
+		PickUp(TEXT("DA_Telegram"), TEXT("51_telegram"));
+		Wait(0.4);
+		Check(TEXT("Телеграмата е на екрана"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("ИЗКЛЮЧВАНЕТО СЕ ЗАБРАНЯВА")); });
+		TakeShot(TEXT("52_telegram_text"));
+		Tap(EKeys::E);
+		LookAtSign(TEXT("− − · · ·"), TEXT("53_morse_table"));
+
+		const auto ReactorDoor = [] { return FVector(2426.0, 0.0, 130.0); };
+		const auto IsReactorDoor = [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetReactorDoor(); };
+		WalkTo(TEXT("вратата към реактора"), ReactorDoor, 85.f);
+		Use(TEXT("заключената врата"), ReactorDoor, IsReactorDoor);
+		Wait(0.4);
+		Check(TEXT("Вратата към реактора е заключена"), [] { return GetReactorDoor()->IsLocked() && !GetReactorDoor()->IsOpen(); });
+		TakeShot(TEXT("54_reactor_door"));
+
+		WalkTo(TEXT("магнетофона"), AtRecorder, 10.f);
+		UseRecorder(TEXT("магнетофона без лента"), Tape);
+		Check(TEXT("Магнетофонът е празен"), [] { return !GetRecorder()->HasTape() && !GetRecorder()->IsPlaying(); });
+		WalkTo(TEXT("чекмеджетата"), [] { return FVector(2212.0, 0.0, 100.0); }, 12.f);
+		Use(TEXT("средното чекмедже"), [] { return GetTapeDrawer()->GetLeaf()->GetComponentLocation(); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetTapeDrawer(); });
+		Wait(1.0);
+		PickUp(TEXT("DA_Tape"), TEXT("55_tape"));
+		Check(TEXT("Лентата е в инвентара"), [] { return HasItem(TEXT("DA_Tape")); });
+
+		WalkTo(TEXT("магнетофона"), AtRecorder, 10.f);
+		UseRecorder(TEXT("магнетофона с лента"), Tape);
+		Check(TEXT("Лентата е сложена"), [] { return GetRecorder()->HasTape() && !HasItem(TEXT("DA_Tape")); });
+		UseRecorder(TEXT("пуск"), Play);
+		Add(TEXT("първото изречение"), [](double) { return GetHero()->GetSubtitle().ToString().Contains(TEXT("ЦЕРБЕР слуша гласовете ни.")); }, 4.0);
+		Wait(0.3);
+		TakeShot(TEXT("56_subtitle"));
+		Add(TEXT("второто изречение"), [](double) { return GetHero()->GetSubtitle().ToString().Contains(TEXT("Затова ще го кажа на стария език.")); }, 6.0);
+		Listen(5.0);
+		Check(TEXT("Субтитрите изчезват след гласа"), [] { return GetHero()->GetSubtitle().IsEmpty(); });
+		Check(TEXT("С грешен филтър лампичката лъже"), [this] { return !ReadMorse(Heard.GetSigns()).StartsWith(TEXT("7")); });
+		// Копчето работи и докато лентата върви. На 3 кодът се чува само частично.
+		for (int32 Position = 2; Position <= 3; ++Position)
+		{
+			UseRecorder(TEXT("филтъра"), Knob);
+			Check(FString::Printf(TEXT("Филтърът е на %d"), Position), [Position] { return GetRecorder()->GetFilter() == Position; });
+		}
+		Add(TEXT("слуша на 3"), [](double) { return GetRecorder()->GetMorseTime() > 13.5; }, 12.0);
+		UseRecorder(TEXT("стоп"), Play);
+		Check(TEXT("Записът спира"), [] { return !GetRecorder()->IsPlaying() && !GetRecorder()->IsLampOn(); });
+		UseRecorder(TEXT("филтъра"), Knob);
+		Check(TEXT("Филтърът е на 4"), [] { return GetRecorder()->GetFilter() == 4; });
+		UseRecorder(TEXT("пуск на ясната позиция"), Play);
+		Listen(16.0);
+		Check(TEXT("По лампичката и таблицата на стената излиза 725"), [this]
+		{
+			const FString Code = ReadMorse(Heard.GetSigns());
+			UE_LOG(LogNerey, Display, TEXT("Morse heard: %s = %s"), *Heard.GetSigns(), *Code);
+			return Code == TEXT("725");
+		});
+		Add(TEXT("повторението"), [](double) { return GetRecorder()->GetMorseTime() > 17.25 && GetRecorder()->IsLampOn(); }, 4.0);
+		TakeShot(TEXT("57_lamp"));
+
+		WalkTo(TEXT("терминала"), [] { return FVector(2340.0, -15.0, 100.0); }, 10.f);
+		Do(TEXT("поглед към терминала"), [] { AimAt(FVector(2340.0, -105.0, 142.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("58_terminal"));
+		EnterCode(TEXT("527"), Pad);
+		Wait(0.45);
+		Check(TEXT("Грешният код блокира терминала"), [] { return GetTerminal()->IsShowingError() && !GetTerminal()->PressButton(7); });
+		TakeShot(TEXT("59_terminal_wrong"));
+		Add(TEXT("терминалът се отблокира"), [this](double Time)
+		{
+			if (GetTerminal()->IsShowingError())
+			{
+				Farthest = Time;
+				return false;
+			}
+			return true;
+		}, 7.0);
+		Check(TEXT("Блокирането е било около 5 секунди"), [this] { return Farthest > 3.8 && Farthest < 5.1 && GetReactorDoor()->IsLocked(); });
+		EnterCode(TEXT("725"), Pad);
+		Wait(0.7);
+		Check(TEXT("725 е приет"), [] { return GetTerminal()->IsSolved() && GetTerminal()->GetShownText().ToString().Contains(TEXT("С ДВА КЛЮЧА")); });
+		Do(TEXT("поглед към терминала"), [] { AimAt(FVector(2340.0, -105.0, 142.0)); });
+		Wait(0.3);
+		TakeShot(TEXT("60_terminal_accepted"));
+		Tap(EKeys::Tab);
+		Wait(1.2);
+		Check(TEXT("Часовникът помни 725"), [] { return GetHero()->GetWatch()->IsRaised() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("725")); });
+		TakeShot(TEXT("61_watch_code"));
+		Tap(EKeys::Tab);
+		Wait(2.5);
+		Check(TEXT("Вратата към реактора се отваря сама"), [] { return GetReactorDoor()->IsFullyOpen(); });
+		WalkTo(TEXT("средата на радиорубката"), [] { return FVector(2340.0, 0.0, 100.0); }, 10.f);
+		Do(TEXT("поглед към реактора"), [] { AimAt(FVector(2500.0, 0.0, 140.0)); });
+		Wait(0.4);
+		TakeShot(TEXT("62_reactor_open"));
+		Check(TEXT("Таймерът не е спирал в радиорубката"), [this]
+		{
+			const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds();
+			return GetPhase() == EGamePhase::Playing && FMath::Abs(Spent - (FPlatformTime::Seconds() - SavedClock)) < 0.2;
+		});
+		Do(TEXT("край на радиорубката"), [this] { bRadioPart = false; });
+	}
+
 	void WalkToTheEnd()
 	{
-		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(2300.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(2700.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
 		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
-		Check(TEXT("Краят е след вратата на радиорубката"), [] { return GetHero()->GetActorLocation().X > 2100.0; });
+		Check(TEXT("Краят е след вратата към реактора"), [] { return GetHero()->GetActorLocation().X > 2440.0; });
 	}
 
-	void BuildSteamSteps()
+	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. */
+	void SkipTo(const FVector& Place)
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
 		WaitUntilAwake();
 		Tap(EKeys::Tab);
-		Do(TEXT("направо в коридора с пара, с ток"), []
+		Do(TEXT("направо на мястото, с ток"), [Place]
 		{
 			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
 			{
@@ -614,13 +803,35 @@ private:
 					Lamp->OnPuzzleResult(EPuzzleResult::Solved);
 				}
 			}
-			GetHero()->SetActorLocation(FVector(1070.0, 0.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics);
+			GetHero()->SetActorLocation(Place, false, nullptr, ETeleportType::TeleportPhysics);
 		});
 		Wait(1.5);
 		Do(TEXT("начало на измерването"), [this] { bMeasure = true; });
+	}
+
+	void BuildSteamSteps()
+	{
+		SkipTo(FVector(1070.0, 0.0, 92.0));
+		// Другият верен ред. Цялата игра я решава с А-Б-А-Б.
 		PlayPuzzle3(TEXT("АББА"));
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
+	}
+
+	void BuildRadioSteps()
+	{
+		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 110.f); });
+		SkipTo(FVector(2170.0, 0.0, 92.0));
+		PlayPuzzle4();
+		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
+		StopRecording(TEXT("Radio"));
 		WalkToTheEnd();
+	}
+
+	void StopRecording(const TCHAR* Name)
+	{
+		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
+		Do(TEXT("край на звукозаписа"), [Name] { UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, Name, FString()); });
 	}
 
 	void PullLever()
@@ -786,11 +997,8 @@ private:
 		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
 		PlayPuzzle2();
 		PlayPuzzle3(TEXT("АБАБ"));
-		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
-		Do(TEXT("край на звукозаписа"), []
-		{
-			UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, TEXT("Playthrough"), FString());
-		});
+		PlayPuzzle4();
+		StopRecording(TEXT("Playthrough"));
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		WalkToTheEnd();
 
@@ -830,6 +1038,8 @@ private:
 	TArray<FStep> Steps;
 	TArray<double> FrameTimes;
 	TArray<double> SteamTimes;
+	TArray<double> RadioTimes;
+	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
 	double StuckSince = -1.0;
@@ -840,13 +1050,14 @@ private:
 	FRotator SavedLook = FRotator::ZeroRotator;
 	bool bMeasure = false;
 	bool bSteamPart = false;
+	bool bRadioPart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FPlaythroughTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
-	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, false));
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::Whole));
 	return true;
 }
 
@@ -855,7 +1066,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSteamPlayTest, "Nerey.Steam", EAutomationTestF
 bool FSteamPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
-	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, true));
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::SteamOnly));
+	return true;
+}
+
+/** Само загадка 4, до края на прототипа. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRadioPlayTest, "Nerey.Radio", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FRadioPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::RadioOnly));
 	return true;
 }
 

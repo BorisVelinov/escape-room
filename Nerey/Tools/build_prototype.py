@@ -1,4 +1,4 @@
-"""Сглобява загадки 1, 2 и 3: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
+"""Сглобява загадки от 1 до 4: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
 
 ВНИМАНИЕ: пренаписва L_Electrical и WBP_*. Ръчните промени в тях се губят.
 Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
@@ -26,7 +26,7 @@ DOWNLOADS = os.path.join(SOURCE, "Downloads")
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
-from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS  # noqa: E402
+from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, RADIO_DESK  # noqa: E402
 
 
 def asset(path):
@@ -545,7 +545,7 @@ def build_models():
 
 # ---------------------------------------------------------------- Звуци
 
-LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6}
+LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0}
 NEAR = ("S_Clock", "S_Drip")
 FLAT = ("S_Step", "S_Soft", "S_Switch")
 
@@ -594,6 +594,8 @@ def build_sounds():
                 wave.set_editor_property("attenuation_settings", near)
             elif name == "S_Steam":
                 wave.set_editor_property("attenuation_settings", steam)
+            elif name == "S_Tape_Noise":
+                wave.set_editor_property("attenuation_settings", room)
         elif not name.startswith(FLAT):
             wave.set_editor_property("attenuation_settings", room)
         save(wave)
@@ -611,6 +613,9 @@ LOGBOOK = """Ден 58
 Ако нещо се случи с нас, оставих запис в радиорубката. Не вярвайте на машината."""
 
 
+TELEGRAM = "ДЕФЕКТЪТ Е ИЗВЕСТЕН.\nИЗКЛЮЧВАНЕТО СЕ ЗАБРАНЯВА.\nЦЕРБЕР ОСТАВА АКТИВЕН."
+# Пет знака за всяка цифра. Същото правило е в MorseCode.cpp, а тестът ги сравнява.
+MORSE = [" ".join("−" if d == 0 or (k >= d if d <= 5 else k < d - 5) else "·" for k in range(5)) for d in range(10)]
 CLUE = "Кодът е денят, в който „Нерей“ за пръв път докосна водата."
 # Легналите предмети се изправят за картинката: (pitch, yaw, roll).
 FACE_UP = (-68, 0, 0)
@@ -618,7 +623,8 @@ ICON_TURN = {
     "DA_Flashlight": (20, 55, 0), "DA_Key_1": FACE_UP, "DA_Old_Key": FACE_UP, "DA_Logbook": (-55, 18, 0), "DA_AccessCard": (0, 18, 0), "DA_Old_Card": (0, -18, 0),
     "DA_Safe_Note": (0, 10, 0), "DA_Cook_Note": (0, 12, 0), "DA_Chess_Note": (0, -12, 0), "DA_Screwdriver": (10, 240, 35), "DA_Wrench": (0, -78, 35),
     "DA_Cigarette_Case": (-55, 25, 0), "DA_Medical_Box": (-52, 14, 0), "DA_Oil_Can": (-12, 115, 0), "DA_Medical_Tape": (-30, 20, 0),
-    "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20)}
+    "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20),
+    "DA_Tape": (0, 22, 0), "DA_Telegram": (0, 10, 0)}
 
 
 def build_items():
@@ -638,6 +644,8 @@ def build_items():
     item("DA_AccessCard", "Карта за достъп", "Card", 0, "", "SM_Access_Card", "Служебна карта. На вратата към коридора с пара има четец.")
     item("DA_Logbook", "Дневник на капитана", "Document", 0, "", "SM_Logbook", "Последните записи са от този патрул.", LOGBOOK)
     item("DA_Safe_Note", "Бележка до сейфа", "Document", 0, "", "SM_Safe_Note", "Написана на ръка. Беше забодена до сейфа.", CLUE)
+    item("DA_Telegram", "Телеграма от щаба", "Document", 0, "", "SM_Telegram", "Беше на бюрото в радиорубката.", TELEGRAM)
+    item("DA_Tape", "Лента „Ден 70. Капитанът“", "Tape", 0, "", "SM_Tape", "Магнитна лента. Надписът е на ръка.")
     item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch", "")
     for name, title, about, mesh, _, _, _, document in DECOYS:
         item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
@@ -805,6 +813,7 @@ def build_ui():
     for name, x, y, size in (("PromptText", 0.5, 0.57, 22), ("HintText", 0.5, 0.08, 20)):
         hud.text(name, canvas, "", size, (0.95, 0.95, 0.9),
                  slot=anchored(x, y, x, y, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
+    hud.text("SubtitleText", canvas, "", 27, (0.97, 0.96, 0.9), slot=anchored(0.5, 0.8, 0.5, 0.8, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
     hud.add("ItemsBox", unreal.HorizontalBox, canvas, None, anchored(0.5, 1, 0.5, 1, 0, -30, 0, 0, (0.5, 1.0), True))
     hud.text("SelectedText", canvas, "", 17, (0.92, 0.9, 0.84),
              slot=anchored(0.5, 1, 0.5, 1, 0, -130, 0, 0, (0.5, 1.0), True)).set_editor_properties(shadow)
@@ -883,6 +892,40 @@ def shape_up(component, mesh, location=None):
         component.set_editor_property("relative_location", unreal.Vector(*location))
 
 
+def build_radio_blueprints():
+    """Загадка 4 с прости форми: само материали и звуци върху частите от C++."""
+    def paint(cdo, **parts):
+        for part, name in parts.items():
+            found = cdo.get_editor_property(part)
+            for component in (found if isinstance(found, unreal.Array) else [found]):
+                component.set_material(0, asset(f"Materials/{name}"))
+
+    bp, cdo = blueprint("BP_CerberusTerminal", unreal.CerberusTerminal)
+    cdo.set_editor_properties({"button_sound": asset("Audio/S_Switch"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_PowerUp")})
+    paint(cdo, body="MI_CableGrey", lamp="M_Glow")
+    for button in cdo.get_editor_property("buttons"):
+        shape_up(button, "SM_Safe_Button")
+    for caption in cdo.get_editor_property("button_labels"):
+        caption.set_editor_properties({"text_color": color(0.75, 0.74, 0.68), "back_color": color(0.018, 0.018, 0.018)})
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_TapeRecorder", unreal.TapeRecorder)
+    lines = list(cdo.get_editor_property("lines"))
+    for i, line in enumerate(lines, 1):
+        line.set_editor_property("sound", asset(f"Audio/S_Captain_{i}"))
+    cdo.set_editor_properties({
+        "lines": lines, "tape_item": asset("Items/DA_Tape"), "dot_sound": asset("Audio/S_Morse_Dot"), "dash_sound": asset("Audio/S_Morse_Dash"),
+        "button_sound": asset("Audio/S_Lever"), "knob_sound": asset("Audio/S_Switch"), "tape_sound": asset("Audio/S_Fuse")})
+    cdo.get_editor_property("noise").set_editor_property("sound", asset("Audio/S_Tape_Noise"))
+    paint(cdo, body="MI_Laminate", reels="MI_Tea", spindles="MI_Stainless", play_button="MI_Bakelite", knob="MI_Bakelite", knob_pointer="MI_Enamel", lamp="M_Glow")
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_RadioStation", unreal.RadioStation)
+    cdo.set_editor_property("static_sound", asset("Audio/S_Radio_Static"))
+    paint(cdo, body="MI_CableGrey")
+    finish_blueprint(bp)
+
+
 def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
@@ -933,6 +976,8 @@ def build_blueprints():
     shape_up(cdo.get_editor_property("lamp"), "SM_Safe_Lamp", (4.3, -46, 17))
     cdo.get_editor_property("display").set_editor_property("relative_location", unreal.Vector(4.85, -22, 17))
     finish_blueprint(bp)
+
+    build_radio_blueprints()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1070,9 +1115,11 @@ PROPS = (
 )
 
 
-def sign(label, location, yaw, mesh, text, title="", document=""):
+def sign(label, location, yaw, mesh, text, title="", document="", size=(30, 20), font=30.0):
+    """Без mesh: проста плочка с този размер и шрифт."""
     actor = place(unreal.ReadableSign, label, location, (0, yaw, 0), "Signs")
-    actor.set_editor_properties({"model": asset(f"Models/{mesh}"), "text": text, "title": title, "document": document})
+    actor.set_editor_properties({"model": asset(f"Models/{mesh}") if mesh else None, "text": text, "title": title, "document": document,
+                                 "size": unreal.Vector2D(*size), "font_size": font})
     return actor
 
 
@@ -1114,15 +1161,17 @@ def blocker(label, low, high):
 
 
 # Загадка 3: коридорът с пара е по X от 1034 до 2086 и е широк 160 см. Формите са от Tools/models/steam.py и вече са на мястото си.
-# Радиорубката започва след вратата с отместване RADIO_DOOR.
+# Радиорубката е по X от 2100 до 2426 (Tools/models/radio.py), а вратите ѝ са с отместване RADIO_DOOR и REACTOR_DOOR.
 RADIO_DOOR = 1380
+REACTOR_DOOR = 1720
 STEAM_X = 1580
-STEAM_SOLID = ("Steam_Left", "Steam_Right", "Steam_Ceiling", "Radio_Left", "Radio_Right", "Radio_Ceiling", "Radio_Ribs", "Radio_Floor")
+STEAM_SOLID = ("Steam_Left", "Steam_Right", "Steam_Ceiling")
+RADIO = tuple(f"{room}_{part}" for room in ("Radio", "Reactor") for part in ("Left", "Right", "Ceiling", "Ribs", "Floor")) + ("Reactor_End",)
 STEAM_THIN = ("Steam_Ribs", "Steam_Floor", "Steam_Bilge", "Steam_Pipes_Left", "Steam_Pipes_Right", "Steam_Signs")
 
 
 def build_steam_hall():
-    """Коридорът с пара и входът на радиорубката. Връща лампите, които чакат тока."""
+    """Коридорът с пара. Връща лампите, които чакат тока."""
     for name in STEAM_SOLID + STEAM_THIN:
         model(f"SM_{name}", folder="Steam", solid=name in STEAM_SOLID)
     end = 706 + RADIO_DOOR
@@ -1137,15 +1186,12 @@ def build_steam_hall():
     ambient("Steam_Drip_Sound", "S_Drip", (1240, 30, 5))
     ambient("Steam_Drip_Sound_2", "S_Drip", (1880, -30, 5))
 
-    # Радиорубката е само вход: играта свършва тук.
     model("SM_Wall_Door", (RADIO_DOOR, 0, 0), folder="Steam", label="Radio_Wall_Door")
     door("Radio_Door", (713 + RADIO_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8)
-    zone = place(unreal.EndZone, "End_Zone", (850 + RADIO_DOOR, 0, 100))
-    zone.set_actor_scale3d(unreal.Vector(0.8, 3.6, 2.4))
     lamps = [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (
-        ("Lamp_Steam", 1220, 5.5), ("Lamp_Steam_Valves", 1420, 7.0), ("Lamp_Steam_End", 1960, 6.5), ("Lamp_Radio", 2250, 6.0))]
+        ("Lamp_Steam", 1220, 5.5), ("Lamp_Steam_Valves", 1420, 7.0), ("Lamp_Steam_End", 1960, 6.5))]
     # Сенките са най-скъпото тук: лампите да не се застъпват по целия коридор.
-    for one, reach in zip(lamps + [beacon], (480, 480, 480, 330, 560)):
+    for one, reach in zip(lamps + [beacon], (480, 480, 480, 560)):
         one.get_editor_property("light").set_editor_property("attenuation_radius", reach)
     beacon.get_editor_property("beam").set_editor_property("attenuation_radius", 650.0)
     # Сенките идват от въртящия се лъч.
@@ -1153,8 +1199,50 @@ def build_steam_hall():
     return lamps
 
 
+def box(label, low, high, material, folder="Radio"):
+    """Проста кутия за етап А. Само материали без износване: кубът няма цвят по върховете и иначе ръждясва целият."""
+    actor = place(unreal.StaticMeshActor, label, [(a + b) / 2 for a, b in zip(low, high)], folder=folder)
+    actor.static_mesh_component.set_static_mesh(CUBE)
+    actor.static_mesh_component.set_material(0, asset(f"Materials/MI_{material}"))
+    actor.set_actor_scale3d(vec([(b - a) / 100 for a, b in zip(low, high)]))
+    return actor
+
+
+def build_radio_room():
+    """Загадка 4: радиорубката с прости форми и входът на реактора. Връща лампите, които чакат тока."""
+    for name in RADIO:
+        model(f"SM_{name}", folder="Radio")
+
+    # Бюрото е до дясната стена. Чекмеджетата му са в cabinets.py.
+    (x0, x1), (y0, y1), top, middle = RADIO_DESK["x"], RADIO_DESK["y"], RADIO_DESK["top"], RADIO_DESK["pedestal"]
+    box("Radio_Desk_Top", (x0, y0, top - 3), (x1, y1, top), "Laminate")
+    for i, x in enumerate((middle - 16, middle + 14.6, x1 - 4)):
+        box(f"Radio_Desk_Side_{i}", (x, y0 + 3, 0), (x + 1.4, y1 - 1, top - 3), "WoodDark")
+    box("Radio_Desk_Back", (middle - 14, y1 - 2.4, 0), (middle + 14, y1 - 1, top - 3), "WoodDark")
+    place(bp_class("BP_RadioStation"), "Radio_Station", (2246, y1 - 1, top), (0, -90, 0), "Radio")
+    place(bp_class("BP_TapeRecorder"), "Tape_Recorder", (2352, y1 - 1, top), (0, -90, 0), "Radio")
+    lay("DA_Telegram", (2300, 82, top), (90, -82, 0))
+    table = "\n".join(f"{digit}    {MORSE[digit]}" for digit in range(10))
+    sign("Morse_Table", (2300, 116.3, 152), -90, None, table, "Морзов код", table, (36, 46), 39.0)
+
+    reactor = door("Reactor_Door", (713 + REACTOR_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
+                   locked_text="Заключена. Управлява се от терминала.")
+    model("SM_Wall_Door", (REACTOR_DOOR, 0, 0), folder="Radio", label="Reactor_Wall_Door")
+    sign("Reactor_Sign", (705.6 + REACTOR_DOOR, 0, 227), 180, None, "РЕАКТОР", size=(44, 10), font=62.0)
+    terminal = place(bp_class("BP_CerberusTerminal"), "Cerberus_Terminal", (2340, -116.5, 135), (0, 90, 0), "Radio")
+    terminal.set_editor_property("receivers", [reactor])
+
+    # Реакторът е само вход: играта свършва тук.
+    zone = place(unreal.EndZone, "End_Zone", (850 + REACTOR_DOOR, 0, 100))
+    zone.set_actor_scale3d(unreal.Vector(0.8, 3.6, 2.4))
+    lamps = [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=6.0) for label, x in (("Lamp_Radio", 2275), ("Lamp_Reactor", 2590))]
+    for one in lamps:
+        one.get_editor_property("light").set_editor_property("attenuation_radius", 330)
+    return lamps
+
+
 def build_next_rooms():
-    """Коридорът, столовата, каютата и коридорът с пара. Връща лампите, които чакат тока."""
+    """Коридорът, столовата, каютата, коридорът с пара и радиорубката. Връща лампите, които чакат тока."""
     for folder, names in CABIN.items():
         for name in names:
             actor = model(f"SM_{name}", folder=folder, solid=name != "Hall_Signs")
@@ -1168,7 +1256,7 @@ def build_next_rooms():
     model("SM_Wall_Door", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Wall_Door")
     door("Steam_Door", (713 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
-    steam_lamps = build_steam_hall()
+    far_lamps = build_steam_hall() + build_radio_room()
     cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
@@ -1192,7 +1280,7 @@ def build_next_rooms():
     desk_lamp = lamp("BP_Pilot", "Desk_Lamp", (981, 221.7, 121.5), (-90, 0, 0), color=color(1.0, 0.68, 0.36), intensity=2.2, glass_glow=12.0)
     desk_lamp.get_editor_property("light").set_editor_properties({"attenuation_radius": 260.0, "source_radius": 3.0, "cast_shadows": True})
     return [reader, desk_lamp, lamp("BP_Lamp", "Lamp_Canteen", (866, -270, 239.5), (0, 90, 0), intensity=13.0, color=color(1.0, 0.95, 0.84)),
-            lamp("BP_CabinLamp", "Lamp_Cabin", (866, 222, 239.5)), *steam_lamps]
+            lamp("BP_CabinLamp", "Lamp_Cabin", (866, 222, 239.5)), *far_lamps]
 
 
 def build_cabinets():
@@ -1205,7 +1293,9 @@ def build_cabinets():
                               start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
         leaves[c.name].set_folder_path(c.folder)
     floors = {"Metal": 9.7, "Vent": 6.4}
-    for name, _, _, _, cabinet, (right, inside), (pitch, yaw, roll), _ in DECOYS:
+
+    def put(name, cabinet, right, inside, turn):
+        pitch, yaw, roll = turn
         c = BY_NAME[cabinet]
         # Височината на дъното: в чекмеджето е малко над долния му ръб, в шкафа зависи от корпуса.
         floor = c.z - c.height / 2 + 2.4 if c.is_drawer else floors.get(c.style, 91.9 if "Top" in cabinet else 8.3)
@@ -1214,6 +1304,10 @@ def build_cabinets():
         if c.is_drawer:
             keep = unreal.AttachmentRule.KEEP_WORLD
             actor.attach_to_component(leaves[cabinet].get_editor_property("leaf"), "", keep, keep, keep, False)
+
+    for name, _, _, _, cabinet, (right, inside), turn, _ in DECOYS:
+        put(name, cabinet, right, inside, turn)
+    put("DA_Tape", "Radio_Drawer_2", 0, 14, (90, 15, 0))
     x, y, z = CRATE["center"]
     lid = door("Crate_Lid", (x + 25.4, y + 1.8, z + 22.7), "SM_Case_Lid", yaw=CRATE["yaw"] + 90, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
     lid.set_folder_path("Room")

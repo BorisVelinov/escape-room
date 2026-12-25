@@ -49,6 +49,8 @@ ARCHIVE = {
     "SSE_Library_WATER": ["STEAM/WATRStm_Steam or air hissing_CS_USC", "STEAM/WATRStm_Large burst of steam_CS_USC"],
     "GOLD_TAPE_27_Creaks": ["G27-02-Metal Squeak"],
     "Red_Library_Explosions": ["R29-03-Long Rumble for Earthquake or Explosion"],
+    # Загадка 4: пращене в ефира
+    "SSE_Library_COMMUNICATIONS": ["STATIC/COMStatic_Shortwave radio with electrical noises &_CS_USC"],
     "SSE_Library_CLOCKS": ["TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC"],
 }
 OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
@@ -65,6 +67,12 @@ def read(url, tries=4):
         # archive.org понякога връща 500 и след малко пак работи.
         if error.code < 500 or tries <= 1:
             raise RuntimeError(f"{error.code}: {url}") from error
+        time.sleep(3)
+        return read(url, tries - 1)
+    except (urllib.error.URLError, ConnectionError) as error:
+        # Сървърът понякога къса връзката, когато има много заявки наведнъж.
+        if tries <= 1:
+            raise RuntimeError(f"{error}: {url}") from error
         time.sleep(3)
         return read(url, tries - 1)
 

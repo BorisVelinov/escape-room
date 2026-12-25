@@ -8,6 +8,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 
+#define LOCTEXT_NAMESPACE "Nerey"
+
 namespace
 {
 	const FVector2D ScreenPixels(600.0, 344.0);
@@ -84,6 +86,17 @@ void UWristWatchComponent::ShowMessage(const FText& NewMessage)
 	AutoLowerTime = MessageDuration;
 }
 
+void UWristWatchComponent::RememberCode(const FString& Code)
+{
+	RememberedCode = Code;
+}
+
+FText UWristWatchComponent::GetShownMessage() const
+{
+	// Ново съобщение се вижда, докато ръката е вдигната заради него. После пак се чете кодът.
+	return RememberedCode.IsEmpty() || AutoLowerTime > 0.f ? Message : FText::Format(LOCTEXT("WatchCode", "КОД ЗА ЦЕРБЕР: {0}"), FText::FromString(RememberedCode));
+}
+
 void UWristWatchComponent::SetPartsVisible(bool bShow)
 {
 	SetVisibility(bShow, true);
@@ -123,6 +136,8 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	UWatchWidget* Widget = Cast<UWatchWidget>(Screen->GetUserWidgetObject());
 	if (RaiseAlpha > 0.f && Countdown && Widget)
 	{
-		Widget->SetContent(Countdown->GetRemainingText(), Message);
+		Widget->SetContent(Countdown->GetRemainingText(), GetShownMessage());
 	}
 }
+
+#undef LOCTEXT_NAMESPACE

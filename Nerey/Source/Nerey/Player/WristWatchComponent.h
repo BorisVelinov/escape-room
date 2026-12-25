@@ -41,6 +41,13 @@ public:
 	/** Вдига ръката със съобщение и сама я сваля след малко. */
 	void ShowMessage(const FText& NewMessage);
 
+	/** Пише кода на екрана на мястото на старото съобщение. */
+	void RememberCode(const FString& Code);
+	const FString& GetRememberedCode() const { return RememberedCode; }
+
+	/** Текстът под времето. */
+	FText GetShownMessage() const;
+
 	bool IsRaised() const { return bRaised; }
 
 	/** 0: ръката е свалена, 1: часовникът е пред очите. */
@@ -80,6 +87,7 @@ private:
 	void SetPartsVisible(bool bShow);
 
 	FText Message;
+	FString RememberedCode;
 	float RaiseAlpha = 0.f;
 	float AutoLowerTime = 0.f;
 	float SwayTime = 0.f;
