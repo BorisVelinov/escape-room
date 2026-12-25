@@ -58,3 +58,6 @@ Nerey/SourceAssets/Downloads/
 # Windows builds
 /Builds/
 Nerey/Build/Windows/FileOpenOrder/
+
+# Python
+__pycache__/
