@@ -75,6 +75,14 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Игра от човек | авторът е играл и даде бележки. Не е ясно дали е минал всичко докрай и за колко време |
 | Не е проверено | друг компютър, цели 60 минути |
 
+Загадка 3, етап А (прости форми, без билд):
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 9 от 9 минават |
+| Цялата игра | автоматичният играч я минава от събуждането до радиорубката с А-Б-А-Б, а само загадка 3 и с А-Б-Б-А |
+| Врати и предмети | `check_layout.py`: 0 проблема |
+| Не е проверено | игра от човек, Windows билд със загадка 3, звукът (временен, без съскане) |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -114,9 +122,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" NereyEditor Win64 Development -Project="$PWD\Nerey\Nerey.uproject" -WaitMutex
 ```
 
-Бързи тестове (комбинации, табло, сейф, врата с карта, инвентар, таймер, загуба):
+Бързи тестове (комбинации, табло, сейф, врата с карта, налягане и вентили, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -128,6 +136,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Тест | Какво прави | Снимки в `Nerey/Saved/Screenshots` |
 |---|---|---|
 | `Nerey.Cabinets` | отваря всички шкафове и проверява, че всеки предмет се стига | `Cabinets` |
+| `Nerey.Steam` | само загадка 3, решена с А-Б-Б-А (цялата игра я решава с А-Б-А-Б) | `Playthrough` |
 | `Nerey.Watch` | ръката с часовника на различна светлина | `Watch` |
 | `Nerey.Turn` | поредни кадри при въртене на камерата | `Turn` |
 | `Nerey.Icons` | предметите за инвентара | `Icons` |
@@ -140,6 +149,8 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Екран | Средно | Най-бавният 1% |
 |---|---|---|
 | 1920x1080, двете загадки | 91 FPS | 74 FPS |
+| 1920x1080, трите загадки, загадка 3 с прости форми (през Unreal, без билд) | 84 FPS | 65 FPS |
+| 1920x1080, само загадка 3 с прости форми (през Unreal, без билд) | 79 FPS | 67 FPS |
 | 1920x1080, само загадка 1 (стар билд) | 108 FPS | 90 FPS |
 | 3840x2160, таван 1200 реда (стар билд) | 78 FPS | 78 FPS |
 
@@ -199,7 +210,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\P
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `simple` прави материалите за прости форми. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етап `sounds` пресъздава всички звуци: върни с Git онези, които не си променял.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -226,7 +237,8 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - [x] Новият билд е на мястото на стария, скоростта е измерена.
 - [ ] Авторът да пробва билда: куфара, шкафовете, часовника, силата на звуците, трудността.
 - [ ] Билдът да се пробва на друг компютър.
-- [ ] Загадка 3: само след изрична задача.
+- [x] Загадка 3, етап А (прости форми). Не е в билда, пуска се с `Play.bat`.
+- [ ] Загадка 3, етап Б: само след „да“ от автора.
 
 ## Известни проблеми
 - **Бутоните Install Engine и + в Epic Launcher не реагират:** познат проблем. Помогна пълно затваряне и ново пускане на Launcher-а.
@@ -234,6 +246,8 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - **MSVC 14.51 не се поддържа от Unreal 5.9** според Epic. Затова 14.50 трябва да остане инсталиран. Папката му е 14.50.35717, а самият компилатор е 19.50.35741.
 - **Обновяването на Git спира с грешка, ако е отворен Git Bash** или друга програма, която го ползва. Затвори я и пробвай пак.
 - **Билдът чака безкрайно накрая:** играта е отворена и `Nerey-Win64-Shipping.exe` държи файловете. Затвори я или прави билда в друга папка.
+- **„Error saving“ при `build_prototype.py`:** в същото време върви тест или игра през Unreal и държи файла. Пусни сглобяването само.
+- **Автоматичният тест спира на паузата или гледа накриво:** истинската мишка и клавиатура стигат до прозореца на теста. Не пипай, докато върви.
 - **Капак или вратичка влиза в друг предмет:** пусни `check_layout.py`. При завъртян модел внимавай коя страна е дългата: при завъртане 86 градуса дължината на сандъка е по Y.
 - **Предмет стърчи или потъва:** слагай го с `lay()` в `build_prototype.py`. Тя сама го полага върху повърхността.
 - **Тънък предмет не се хваща с мерника:** `ItemPickup` има невидима зона `Grip`.
