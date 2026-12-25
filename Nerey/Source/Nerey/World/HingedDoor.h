@@ -55,6 +55,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Door")
 	bool bLid = false;
 
+	/** Тези се затварят, преди тази да мръдне, защото са на пътя ѝ. */
+	UPROPERTY(EditInstanceOnly, Category = "Door")
+	TArray<TObjectPtr<AHingedDoor>> CloseFirst;
+
 	/** Отворена още в началото. */
 	UPROPERTY(EditAnywhere, Category = "Door")
 	bool bStartOpen = false;
@@ -85,6 +89,9 @@ private:
 	bool CanUnlock(const ANereyCharacter& Player) const;
 	void SetOpen(bool bNewOpen);
 	void ApplyOpen();
+
+	/** Колко още чака другите да се затворят. */
+	float Wait = 0.f;
 
 	bool bOpen = false;
 	float OpenAlpha = 0.f;

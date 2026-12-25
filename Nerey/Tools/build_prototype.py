@@ -4,6 +4,7 @@
 Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
 например items,ui,blueprints,level. Без нея минават всички.
 """
+import json
 import os
 import re
 import sys
@@ -937,9 +938,10 @@ def lamp(blueprint_name, label, location, rotation=(0, 0, 0), **props):
     return actor
 
 
-def door(label, hinge, leaf_model, yaw=0, **props):
+def door(label, hinge, leaf_model, yaw=0, leaf=(0, 0, 0), **props):
+    """leaf: крилото спрямо пантата. Дебелите врати имат панта пред касата, за да излизат изцяло от нея."""
     actor = place(bp_class("BP_HingedDoor"), label, hinge, (0, yaw, 0))
-    shape_up(actor.get_editor_property("leaf"), leaf_model, (0, 0, 0))
+    shape_up(actor.get_editor_property("leaf"), leaf_model, leaf)
     actor.set_editor_properties(props)
     return actor
 
@@ -984,7 +986,7 @@ CABIN_PROPS = (
     ("Canteen", (
         ("chess_set", (792, -262, 75.8), (0, 90, 0)), ("pot_enamel_01", (986, -356, 96.4), (0, 0, 0)), ("vintage_electric_kettle", (986, -328, 96.4), (0, 200, 0)),
         ("metal_jug", (986, -414, 90), (0, 40, 0)), ("wooden_cutting_board", (984, -386, 90), (0, 6, 0)), ("lemon", (992, -384, 92.6), (0, 0, 80)),
-        ("wooden_spoon", (977, -388, 92.4), (0, 70, 0)), ("metal_stool_02", (925, -352, 16), (0, 25, 90)))),
+        ("wooden_spoon", (977, -388, 92.4), (0, 70, 0)), ("metal_stool_02", (778, -150, 18), (0, 25, 90)))),
     ("Cabin", (
         ("bronze_whale_statue", (904, 318, 167.2), (0, 200, 0)),
         ("vintage_binocular", (820, 318, 167.2), (0, 170, 0)), ("desk_lamp_arm_01", (992, 218, 75), (0, -114, 0)), ("alarm_clock_01", (992, 258, 75), (0, 75, 0)),
@@ -1006,23 +1008,25 @@ def build_next_rooms():
 
     # Началото на коридора с пара: играта свършва тук.
     model("SM_Wall_Door", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Wall_Door")
-    door("Steam_Door", (706 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", locked=True, open_angle=-95.0, open_duration=2.8,
+    door("Steam_Door", (713 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
     zone = place(unreal.EndZone, "End_Zone", (850 + NEXT_DOOR, 0, 100))
     zone.set_actor_scale3d(unreal.Vector(0.8, 2.2, 2.4))
-    door("Cabin_Door", (909, 106, 0), "SM_Cabin_Door", yaw=180, open_angle=-95.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
+    cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
     sign("Launch_Plate", (866, -429.9, 150), 90, "SM_Launch_Plate", "НЕРЕЙ\nСпусната на вода 14.09.2019\nЕкипаж 84")
     sign("Patrol_Schedule", (1007.9, -170, 150), 180, "SM_Schedule", "ГРАФИК\nНачало на патрула: 15.10")
     sign("Captain_Photo", (1007.9, 230, 157), 180, "SM_Captain_Photo", "Рожден ден на капитана, 22.03")
     pickup("DA_Safe_Note", (962, 329.9, 135), (0, -90, 0))
-    build_cabinets()
+    leaves = build_cabinets()
+    # Докато се движи, вратата минава през мястото на първото чекмедже под леглото.
+    cabin_door.set_editor_property("close_first", [leaves["Bunk_Drawer_1"]])
 
     # Сейфът и трите неща в него
     place(bp_class("BP_CodeSafe"), "Safe", (866, 329.8, 115), (0, -90, 0))
-    pickup("DA_Logbook", (853, 311, 94.7), (0, -84, 0))
-    pickup("DA_Key_1", (880, 304, 95.1), (0, -70, 0))
+    lay("DA_Logbook", (856, 311, 94.6), (0, -84, 0))
+    lay("DA_Key_1", (879, 304, 94.6), (0, -70, 0))
     pickup("DA_AccessCard", (881, 321, 97.4), (14, -90, 0))
 
     ambient("Clock_Sound", "S_Clock", (992, 258, 82))
@@ -1043,25 +1047,69 @@ def build_cabinets():
         leaves[c.name] = door(c.name, c.hinge, c.model, yaw=c.yaw, open_angle=c.open_angle, slide_offset=unreal.Vector(c.slide, 0, 0), open_duration=0.7,
                               start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
         leaves[c.name].set_folder_path(c.folder)
-    for name, _, _, _, cabinet, (right, above, inside), (pitch, yaw, roll), _ in DECOYS:
+    floors = {"Metal": 9.7, "Vent": 6.4}
+    for name, _, _, _, cabinet, (right, inside), (pitch, yaw, roll), _ in DECOYS:
         c = BY_NAME[cabinet]
-        # Дъното на чекмеджето е малко над долния му ръб, а дъното на шкафа почти съвпада с него.
-        floor = -c.height / 2 + (2.0 if c.is_drawer else 0.4)
-        actor = pickup(name, c.point(right, floor + above, inside), (pitch, c.yaw + yaw, roll))
+        # Височината на дъното: в чекмеджето е малко над долния му ръб, в шкафа зависи от корпуса.
+        floor = c.z - c.height / 2 + 2.4 if c.is_drawer else floors.get(c.style, 91.9 if "Top" in cabinet else 8.3)
+        x, y, _ = c.point(right, 0, inside)
+        actor = lay(name, (x, y, floor), (pitch, c.yaw + yaw, roll))
         if c.is_drawer:
             keep = unreal.AttachmentRule.KEEP_WORLD
             actor.attach_to_component(leaves[cabinet].get_editor_property("leaf"), "", keep, keep, keep, False)
     x, y, z = CRATE["center"]
-    lid = door("Crate_Lid", (x, y - 25.4, z + 22.4), "SM_Case_Lid", yaw=CRATE["yaw"] + 4, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
+    lid = door("Crate_Lid", (x + 25.4, y + 1.8, z + 22.7), "SM_Case_Lid", yaw=CRATE["yaw"] + 90, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
     lid.set_folder_path("Room")
-    for name, _, _, _, (dx, dy, above), (pitch, yaw, roll) in CRATE_DECOYS:
-        pickup(name, (x + dy, y + dx * 0.9, z + above), (pitch, yaw, roll))
+    for name, _, _, _, (along, across), turn in CRATE_DECOYS:
+        lay(name, (x + across, y + along, z + 2.2), turn)
+    return leaves
+
+
+def lay(item, spot, rotation):
+    """Слага предмет да легне точно върху повърхност. spot е средата му и височината на повърхността."""
+    pitch, yaw, roll = rotation
+    turn = unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)
+    box = asset(f"Items/{item}").get_editor_property("mesh").get_bounding_box()
+    corners = [unreal.MathLibrary.greater_greater_vector_rotator(unreal.Vector(a, b, c), turn)
+               for a in (box.min.x, box.max.x) for b in (box.min.y, box.max.y) for c in (box.min.z, box.max.z)]
+    middle = [(min(p) + max(p)) / 2 for p in ([c.x for c in corners], [c.y for c in corners])]
+    return pickup(item, (spot[0] - middle[0], spot[1] - middle[1], spot[2] + 0.12 - min(c.z for c in corners)), rotation)
 
 
 def pickup(item, location, rotation):
     actor = place(bp_class("BP_ItemPickup"), item.replace("DA_", "Item_"), location, rotation, "Items")
     actor.set_editor_property("item", asset(f"Items/{item}"))
     return actor
+
+
+def save_layout():
+    """Къде е всичко в нивото. Чете го Tools/check_layout.py, за да намери какво в какво влиза."""
+    def where(actor, component):
+        spot, turn = component.get_world_location(), component.get_world_rotation()
+        return {"label": actor.get_actor_label(), "location": [spot.x, spot.y, spot.z], "rotation": [turn.pitch, turn.yaw, turn.roll]}
+
+    data = {"static": [], "doors": [], "items": []}
+    for actor in ACTORS.get_all_level_actors():
+        if isinstance(actor, unreal.StaticMeshActor):
+            component = actor.static_mesh_component
+            data["static"].append({**where(actor, component), "mesh": component.static_mesh.get_name(), "scale": actor.get_actor_scale3d().x})
+        elif isinstance(actor, unreal.HingedDoor):
+            slide = actor.get_editor_property("slide_offset")
+            data["doors"].append({
+                **where(actor, actor.root_component), "leaf": [getattr(actor.get_editor_property("leaf").get_editor_property("relative_location"), a) for a in "xyz"],
+                "close_first": [d.get_actor_label() for d in actor.get_editor_property("close_first")], "mesh": actor.get_editor_property("leaf").static_mesh.get_name(), "slide": [slide.x, slide.y, slide.z],
+                "angle": 0.0 if slide.length() else actor.get_editor_property("open_angle"), "lid": actor.get_editor_property("lid")})
+        elif isinstance(actor, unreal.ItemPickup):
+            parent = actor.get_attach_parent_actor()
+            data["items"].append({**where(actor, actor.root_component), "mesh": actor.get_editor_property("item").get_editor_property("mesh").get_name(),
+                                  "parent": parent.get_actor_label() if parent else ""})
+        elif isinstance(actor, unreal.CodeSafe):
+            data["static"].append({**where(actor, actor.root_component), "mesh": "SM_Safe_Body", "scale": 1.0})
+            hinge = where(actor, actor.get_editor_property("hinge"))
+            data["doors"].append({**hinge, "label": "Safe_Door", "mesh": "SM_Safe_Door", "leaf": [0, 0, 0], "close_first": [], "slide": [0, 0, 0], "angle": 115.0, "lid": False})
+    path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "layout.json")
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(data, file, ensure_ascii=False, indent=1)
 
 
 def build_level():
@@ -1096,7 +1144,7 @@ def build_level():
     receivers.append(place(bp_class("BP_SparkSource"), "Sparks_Broken_Box", (622, 172, 134)))
 
     # Врата, табло, предмети
-    exit_door = door("Exit_Door", (706, -50, 0), "SM_Door_Leaf", locked=True, open_angle=-95.0, open_duration=2.8)
+    exit_door = door("Exit_Door", (713, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8)
     receivers.append(exit_door)
     receivers += build_next_rooms()
     panel = place(bp_class("BP_FusePanel"), "Fuse_Panel", (430, 199, 138), (0, -90, 0))
@@ -1106,7 +1154,7 @@ def build_level():
     pickup("DA_Flashlight", (245, 38, 5.0), (90, 35, 0))
     pickup("DA_Fuse_10", (212, -178, 86.8), (90, 70, 0))
     pickup("DA_Fuse_20", (318, -153, 2.15), (90, 110, 0))
-    pickup("DA_Fuse_35", (132, 172, 115.05), (90, -80, 0))
+    lay("DA_Fuse_35", (134, 172, 113.0), (90, -80, 0))
     pickup("DA_Fuse_45", (668, -158, 2.15), (90, 20, 0))
     pickup("DA_Fuse_60", (16, -132, 133.15), (90, 15, 0))
 
@@ -1127,6 +1175,7 @@ def build_level():
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     world.get_world_settings().set_editor_property("default_game_mode", bp_class("BP_NereyGameMode"))
     levels.save_current_level()
+    save_layout()
 
 
 BUILDERS = {"textures": build_textures, "materials": build_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,

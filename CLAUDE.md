@@ -48,6 +48,7 @@
 - Загадка 2: `Puzzles/CodeSafe` (сейф с код), `World/ReadableSign` (табели и бележки), `UI/DocumentWidget` (четене на екрана, R отваря избрания дневник). `HingedDoor` с `RequiredItem` се отключва с предмет. Четенето не спира таймера. Под с етикет `SoftFloor` дава меки стъпки.
 - Инвентар: лента долу и цял екран с I (`UI/InventoryWidget`). Бележка е предмет с попълнен `Document`. Картинките се правят наново след нов предмет (ред в docs/SETUP.md).
 - Шкафовете, чекмеджетата и предметите за объркване са описани само на едно място: `Tools/models/cabinets.py`. Ползват го и Blender, и Unreal. `HingedDoor` може да е врата, капак (`bLid`) или чекмедже (`SlideOffset`).
+- След всяко местене на мебел, врата или предмет: `build_prototype.py` със стъпка `level`, после `Tools/check_layout.py`. Трябва да пише „0 проблема“. Проверява с истинските триъгълници дали нещо отворено влиза в друго.
 - Ръката и часовникът са от `Tools/models/make_arm.py`. Погледът към часовника е в `NereyCharacter::UpdateGaze`.
 - Времето за играта се сменя само от `GameDurationMinutes` в `Nerey/Config/DefaultGame.ini`.
 - Надписите в света са `ULabelComponent`, защото Text Render няма кирилица.

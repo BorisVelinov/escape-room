@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -335,6 +336,18 @@ public:
 			AddLight(FVector(70.0, 60.0, 70.0), 9.f, FLinearColor(1.f, 0.94f, 0.85f));
 			AddLight(FVector(60.0, -80.0, 10.0), 3.5f, FLinearColor(0.7f, 0.82f, 1.f));
 			AddLight(FVector(-60.0, 10.0, 60.0), 6.f, FLinearColor::White);
+			// Постоянна яркост: иначе светъл предмет прегаря, след като е сниман тъмен.
+			FPostProcessSettings& Look = Hero->GetCamera()->PostProcessSettings;
+			Look.bOverride_AutoExposureMinBrightness = Look.bOverride_AutoExposureMaxBrightness = true;
+			Look.AutoExposureMinBrightness = Look.AutoExposureMaxBrightness = 1.6f;
+			Look.bOverride_BloomIntensity = true;
+			Look.BloomIntensity = 0.f;
+			// Голяма светеща плоскост зад камерата, за тъмния метал.
+			AStaticMeshActor* Wall = World->SpawnActor<AStaticMeshActor>(Studio + FVector(260.0, 0.0, 40.0), FRotator::ZeroRotator);
+			Wall->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+			Wall->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Wall->GetStaticMeshComponent()->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Nerey/Materials/MI_WarmGlow.MI_WarmGlow")));
+			Wall->SetActorScale3D(FVector(0.05, 3.0, 2.4));
 			// Светещи плоскости зад камерата: металът има какво да отразява.
 			for (const double Side : { -1.0, 1.0 })
 			{
@@ -475,6 +488,11 @@ public:
 			{ TEXT("7_bunk"), FVector(880.0, 180.0, 90.0), FVector(790.0, 262.0, 60.0) },
 			{ TEXT("8_lockers"), FVector(885.0, 200.0, 90.0), FVector(755.0, 235.0, 190.0) },
 			{ TEXT("9_rail"), FVector(885.0, 230.0, 90.0), FVector(799.0, 225.0, 165.0) },
+			{ TEXT("b_crate_front"), FVector(520.0, -120.0, 90.0), FVector(612.0, -150.0, 45.0) },
+			{ TEXT("c_bunk_corner"), FVector(885.0, 205.0, 90.0), FVector(835.0, 290.0, 40.0) },
+			{ TEXT("d_exit"), FVector(560.0, 30.0, 90.0), FVector(760.0, -20.0, 100.0) },
+			{ TEXT("e_wardrobe"), FVector(905.0, 240.0, 90.0), FVector(965.0, 140.0, 95.0) },
+			{ TEXT("f_canteen_in"), FVector(865.0, -125.0, 90.0), FVector(880.0, -300.0, 70.0) },
 			{ TEXT("a_books"), FVector(866.0, 240.0, 90.0), FVector(860.0, 320.0, 178.0) },
 		};
 		if (bPlaced)

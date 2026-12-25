@@ -65,7 +65,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Какво | Проверка |
 |---|---|
 | Бързи тестове | 7 от 7 минават |
-| Шкафове | всички се отварят, а всеки предмет в тях се стига с ръка |
+| Шкафове | всички се отварят, всеки предмет се стига с ръка, нищо не влиза в друго (`check_layout.py`) |
 | Цялата игра | автоматичният играч минава двете загадки от събуждането до края, в редактора и в билд Development |
 | Скорост | 91 FPS средно, 73 за най-бавния 1%, на 1920x1080 без ограничение |
 | Билд Shipping | тръгва на цял екран, проверен е само до началото на играта |
@@ -153,6 +153,11 @@ uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\P
 Ръката с часовника е отделно (около 45 секунди):
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py
+```
+
+Проверка дали врати, капаци, чекмеджета и предмети влизат едни в други (чете нивото от последната стъпка `level`):
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\check_layout.py
 ```
 
 Нов предмет в инвентара има нужда от картинка: `build_prototype.py` със стъпка `items`, после играта с теста `Nerey.Icons`, после командата долу и пак `build_prototype.py` със стъпки `icons,items`.

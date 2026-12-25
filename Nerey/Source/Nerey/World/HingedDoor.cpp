@@ -82,12 +82,28 @@ void AHingedDoor::ApplyOpen()
 void AHingedDoor::SetOpen(bool bNewOpen)
 {
 	bOpen = bNewOpen;
+	for (AHingedDoor* Other : CloseFirst)
+	{
+		if (Other && Other->OpenAlpha > 0.f)
+		{
+			if (Other->bOpen)
+			{
+				Other->SetOpen(false);
+			}
+			Wait = Other->OpenDuration * Other->OpenAlpha;
+		}
+	}
 	UGameplayStatics::PlaySoundAtLocation(this, bOpen || !CloseSound ? OpenSound : CloseSound, Leaf->GetComponentLocation());
 }
 
 void AHingedDoor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (Wait > 0.f)
+	{
+		Wait -= DeltaTime;
+		return;
+	}
 	const float Target = bOpen ? 1.f : 0.f;
 	if (OpenAlpha != Target)
 	{

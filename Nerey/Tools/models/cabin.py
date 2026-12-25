@@ -153,9 +153,9 @@ def cabin_shell():
     floor.box((866.5, 221, -5), (300, 230, 10), "LinoCabin", bevel=0.1, wear=0)
 
     def rug(u, v):
-        x, y = 842 + 62 * u, 150 + 128 * v
+        x, y = 842 + 58 * u, 208 + 78 * v
         return x + noise.noise(V((y * 0.05, 1, 2))) * 1.5, y, 1.0 + noise.noise(V((x * 0.07, y * 0.06, 5))) * 0.7
-    surface(floor, "Rug", 24, 48, rug, lambda p: (0, 0, 1), (62, 128))
+    surface(floor, "Rug", 24, 32, rug, lambda p: (0, 0, 1), (58, 78))
     top = Model("SM_Cabin_Ceiling")
     top.box((866.5, 221, 246), (300, 242, 12), "CabinCeiling", bevel=0.1, wear=0)
     for x in (795, 938):
@@ -335,13 +335,13 @@ def galley():
         mug(m, Frame((994 + RNG.uniform(-3, 3), y, 178.8 if k > 2 else 148.8)).at(spin=RNG.uniform(0, 360)), ("Enamel", "EnamelBlue")[k % 2])
     for y, r, h, mat in ((-410, 6, 17, "Galvanized"), (-394, 5, 13, "PipeBrown"), (-380, 5, 13, "PaintLower"), (-366, 6, 17, "Galvanized")):
         m.lathe([(0, 0), (r, 0), (r, h), (r + 0.4, h), (r + 0.4, h + 2), (0, h + 2.2)], mat, Frame((995, y, 178.8)), 28, 0.5)
-    # Кърпа на дръжката.
+    # Кърпа, преметната през летвата на долния рафт. Далеч е от вратичките.
     def towel(u, v):
-        y = -300 + 24 * u
-        s = v * 58
-        x, z = (959.5 - 1.2 * math.sin(u * 11), 90 - s) if s > 1 else (961 - s, 90.6)
-        return x - 0.6 * noise.noise(V((y * 0.2, z * 0.06, 1))) - 1, y, z
-    surface(m, "Towel", 26, 20, towel, lambda p: (-1, 0, 0.2), (24, 58), both=True)
+        y, s = -262.5 + 18 * u, (v - 0.42) * 62
+        wave = 0.8 * math.sin(u * 9 + 1) * min(1, abs(s) / 8) + 0.5 * noise.noise(V((y * 0.2, s * 0.08, 1)))
+        a = max(-1.0, min(1.0, s / 1.4)) * math.pi / 2
+        return 981 - 0.95 * math.sin(a) - max(0, s - 1.4) * 0.02 - wave * (1 if s > 0 else 0.4), y, 153.3 + 0.7 * math.cos(a) - max(0, abs(s) - 1.4)
+    surface(m, "Towel", 26, 44, towel, lambda p: (p.x - 981, 0, 0.3), (18, 62), both=True)
     return m
 
 
@@ -575,7 +575,7 @@ def picture(m, frame, width, height, name, mat="WoodDark"):
 def cabin_photos():
     m = Model("SM_Cabin_Photos")
     wall = wall_frame("+x", (X1 - 0.1, 0, 0))
-    picture(m, wall.at(178, 156, 0, spin=0.6), 39, 26, "coast")
+    picture(m, wall_frame("-x", (X0 + 0.1, 232, 132)).at(spin=0.6), 39, 26, "coast")
     picture(m, wall.at(285, 161, 0, spin=-1.2), 30, 21, "lake", "Brass")
     return m
 
