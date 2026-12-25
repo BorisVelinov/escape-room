@@ -13,7 +13,7 @@ import unreal
 
 # Само ресурсите, чието име съдържа това (регулярен израз). За textures, models и sounds.
 ONLY = os.environ.get("NEREY_ONLY", "")
-STEPS = os.environ.get("NEREY_STEPS", "textures,materials,simple,models,sounds,icons,items,ui,blueprints,level").split(",")
+STEPS = os.environ.get("NEREY_STEPS", "textures,materials,models,sounds,icons,items,ui,blueprints,level").split(",")
 
 ROOT = "/Game/Nerey"
 EAL = unreal.EditorAssetLibrary
@@ -21,7 +21,6 @@ MEL = unreal.MaterialEditingLibrary
 WBE = unreal.WidgetBlueprintEditorSubsystem
 TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 CUBE = unreal.load_asset("/Engine/BasicShapes/Cube")
-CYLINDER = unreal.load_asset("/Engine/BasicShapes/Cylinder")
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "SourceAssets")
 DOWNLOADS = os.path.join(SOURCE, "Downloads")
 sys.dont_write_bytecode = True
@@ -98,7 +97,8 @@ def build_textures():
     for model, kinds in library_textures().items():
         for kind, path in kinds.items():
             files[f"T_{model}_{kind}"] = path
-    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm"):
+    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -172,8 +172,12 @@ SURFACES = {
     "Felt": ("poly_wool_herringbone", (0.07, 0.012, 0.012), 1.0, 0.0, 0.0, {"Tiling": 3.0, "Normal": 0.3}),
     "Thread": ("scuffed_cement", (0.16, 0.13, 0.075), 0.9, 0.0, 0.0, {"Normal": 0.2}),
     "Gunmetal": ("scuffed_cement", (0.1, 0.1, 0.105), 0.5, 1.0, 0.0, {"Normal": 0.12, "Dirt": 0.3, "Tiling": 6.0}),
+    # Водата в трюма на коридора с пара
+    "Bilge": ("scuffed_cement", (0.006, 0.0075, 0.0065), 0.1, 0.0, 0.0, {"Normal": 0.05, "Dirt": 0.2, "Tiling": 0.6}),
     "Sleeve": ("denim_fabric_05", (0.028, 0.045, 0.075), 1.0, 0.0, 0.0, {"Normal": 1.3, "Tiling": 6.0}),
 }
+# Същите бои и метали, но мокри: коридорът с пара. Името в моделите е с Wet_ отпред.
+WET = ("PaintUpper", "PaintLower", "PaintStripe", "PaintGrey", "DarkSteel", "Floor", "Galvanized", "Steel", "PipeGreen", "PipeBrown", "PipeBlue", "Copper", "Brass", "Red")
 PROP = unreal.MaterialProperty
 SAMPLER = unreal.MaterialSamplerType
 
@@ -238,9 +242,12 @@ class Graph:
         return self.material
 
 
-def surface_material():
-    """Боя или метал, които се износват: по ръбовете и на петна излиза ръжда, а по ниското има прах и мокри петна."""
-    g = Graph("M_Surface")
+def surface_material(damp=False):
+    """Боя или метал, които се износват: по ръбовете и на петна излиза ръжда, а по ниското има прах и мокри петна.
+
+    damp: отгоре има тънък слой вода с капки конденз и ръждиви потеци.
+    """
+    g = Graph("M_SurfaceWet" if damp else "M_Surface")
     coordinates = g.node("TextureCoordinate")
     uv = g.mul(coordinates, g.scalar("Tiling", 1.0))
     base = "Textures/T_green_metal_rust"
@@ -269,17 +276,36 @@ def surface_material():
     final = g.lerp(paint, g.mul((rust_color[0], "RGB"), 0.8), mask)
 
     wet = g.mul(g.clamp(g.mul(g.add(broad, -0.62), 8.0)), g.scalar("Wet", 0.0))
-    g.output(g.mul(final, g.lerp(1.0, 0.55, wet)), "BASE_COLOR")
+    final = g.mul(final, g.lerp(1.0, 0.55, wet))
+    if damp:
+        drops_uv = g.mul(coordinates, g.scalar("DropTiling", 2.6))
+        drops = g.texture("Drops", "Textures/T_Drops_arm", drops_uv, SAMPLER.SAMPLERTYPE_MASKS)
+        drops_normal = g.texture("DropsNormal", "Textures/T_Drops_nor_dx", drops_uv, SAMPLER.SAMPLERTYPE_NORMAL)
+        # Влагата е на петна: някъде блести цялата стена, другаде има само капки.
+        film = g.clamp(g.add(g.mul(broad, 0.55), g.scalar("Film", 0.35)))
+        streak = g.mul((drops[0], "G"), g.scalar("Streaks", 0.75))
+        final = g.lerp(final, g.mul(final, g.node("Constant3Vector", constant=color(0.5, 0.3, 0.18))), streak)
+        final = g.mul(final, g.lerp(1.0, 0.68, film))
+        bead = g.mul((drops[0], "R"), g.scalar("DropAmount", 1.0))
+    g.output(final, "BASE_COLOR")
     rough = g.clamp(g.mul((arm[0], "G"), g.scalar("Roughness", 1.0)))
     rough = g.lerp(rough, (rust_arm[0], "G"), mask)
     rough = g.clamp(g.add(rough, g.mul(dirt, 0.14)))
-    g.output(g.lerp(rough, 0.06, wet), "ROUGHNESS")
+    rough = g.lerp(rough, 0.06, wet)
+    if damp:
+        rough = g.lerp(rough, g.add(g.mul(rough, 0.35), 0.06), film)
+        rough = g.lerp(rough, 0.04, g.clamp(g.add(bead, g.mul(streak, 0.6))))
+    g.output(rough, "ROUGHNESS")
     g.output(g.mul(g.scalar("Metallic", 0.0), g.invert(mask)), "METALLIC")
     g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
     flat = g.node("Constant3Vector", constant=color(0, 0, 1))
     detail = g.lerp(flat, (normal[0], "RGB"), g.scalar("Normal", 1.0))
     detail = g.lerp(detail, (rust_normal[0], "RGB"), mask)
-    g.output(g.lerp(detail, flat, g.mul(wet, 0.85)), "NORMAL")
+    detail = g.lerp(detail, flat, g.mul(wet, 0.85))
+    if damp:
+        relief = g.add((drops_normal[0], "RGB"), g.node("Constant3Vector", constant=color(0, 0, -1)))
+        detail = g.add(detail, g.mul(relief, g.scalar("DropRelief", 0.65)))
+    g.output(detail, "NORMAL")
     return g.finish(nanite=True)
 
 
@@ -376,6 +402,41 @@ def smoke_material():
     return g.finish()
 
 
+def steam_material():
+    """Гъста пара: накъсани валма, осветени от лампите. Близо до окото избледняват, за да не се режат от екрана."""
+    g = Graph("M_Steam")
+    g.material.set_editor_properties({
+        "material_domain": unreal.MaterialDomain.MD_SURFACE, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True,
+        "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL})
+    MEL.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    uv = g.node("TextureCoordinate")
+    seed = g.node("PerInstanceCustomData", data_index=1, const_default_value=0.0)
+    time = g.mul(g.node("Time"), 0.035)
+    large = g.texture("Large", "Textures/T_Puff_arm", g.add(g.mul(uv, 0.4), g.add(seed, time)), SAMPLER.SAMPLERTYPE_MASKS)
+    small = g.texture("Small", "Textures/T_Puff_arm", g.add(g.mul(uv, 0.8), g.add(g.mul(seed, 3.7), g.mul(time, -1.6))), SAMPLER.SAMPLERTYPE_MASKS)
+    noise = g.clamp(g.mul(g.add(g.add(g.mul((large[0], "R"), 0.62), g.mul((small[0], "G"), 0.38)), -0.27), 2.3))
+    distance = g.node("Distance", {"A": uv, "B": g.node("Constant2Vector", r=0.5, g=0.5)})
+    edge = g.clamp(g.invert(g.mul(distance, 2.05)))
+    # Към края валмото се накъсва, вместо да свършва в кръг.
+    body = g.clamp(g.mul(g.add(edge, g.mul(g.add(noise, -1.0), 0.34)), 1.7))
+    alpha = g.mul(g.mul(body, g.lerp(0.12, 1.0, noise)), g.node("PerInstanceCustomData", data_index=0, const_default_value=1.0))
+    near = g.clamp(g.mul(g.add(g.node("PixelDepth"), -12.0), 0.016))
+    # Тънкото е светло, гъстото в средата е по-тъмно: така валмата се различават едно от друго.
+    g.output(g.lerp(0.5, 1.0, g.clamp(g.mul(noise, g.lerp(1.0, 0.75, body)))), "BASE_COLOR")
+    g.output(g.node("DepthFade", {"Opacity": g.mul(g.clamp(g.mul(alpha, 0.5)), near), "FadeDistance": 14.0}), "OPACITY")
+    return g.finish()
+
+
+def drop_material():
+    """Падаща капка: лъскава и огледална, за да хваща светлината."""
+    g = Graph("M_Drop")
+    MEL.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    g.output(g.node("Constant3Vector", constant=color(0.55, 0.58, 0.6)), "BASE_COLOR")
+    g.output(g.node("Constant", r=0.75), "METALLIC")
+    g.output(g.node("Constant", r=0.12), "ROUGHNESS")
+    return g.finish()
+
+
 def instance(name, parent, textures=None, vectors=None, scalars=None):
     inst = create(f"Materials/{name}", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.clear_all_material_instance_parameters(inst)
@@ -395,23 +456,28 @@ DETAIL_GAIN = {"green_metal_rust": 16.0, "scuffed_cement": 6.6, "denim_fabric_05
                "lacquered_cherry_wood": 61.0, "poly_wool_herringbone": 5.4, "cotton_jersey": 2.3, "brown_leather": 24.0, "rust_coarse_01": 15.0}
 
 
-def surface_instance(name, simple=False):
-    """simple: за кубове и цилиндри. Те нямат цвят по върховете и иначе ръждясват целите."""
+def surface_instance(name, damp=False):
     texture, rgb, roughness, metallic, wear, extra = SURFACES[name]
     path = f"Textures/T_{texture}"
-    instance(f"MI_Simple_{name}" if simple else f"MI_{name}", asset("Materials/M_Surface"),
+    if damp:
+        # Влагата вади повече ръжда. По рифела няма потеци.
+        wear += 0.07 if 0 < wear else 0
+        extra = {**extra, "Streaks": 0.0 if name == "Floor" else 0.75}
+    instance(f"MI_Wet_{name}" if damp else f"MI_{name}", asset("Materials/M_SurfaceWet" if damp else "Materials/M_Surface"),
              {"BaseColor": f"{path}_diffuse", "BaseNormal": f"{path}_nor_dx", "BaseARM": f"{path}_arm"}, {"Color": rgb},
-             {"Roughness": roughness, "Metallic": metallic, "Wear": wear * 0.5 if simple else wear,
-              "EdgeWear": 0.42 if wear > 0.1 and not simple else 0.0, "DetailGain": DETAIL_GAIN[texture], **extra})
+             {"Roughness": roughness, "Metallic": metallic, "Wear": wear,
+              "EdgeWear": 0.42 if wear > 0.1 else 0.0, "DetailGain": DETAIL_GAIN[texture], **extra})
 
 
-# Прости форми за етап А на нова загадка.
-SIMPLE = ("PaintUpper", "PaintLower", "PaintGrey", "DarkSteel", "Floor", "Red", "PipeBrown", "Galvanized", "Enamel", "Rubber")
-
-
-def build_simple():
-    for name in SIMPLE:
-        surface_instance(name, simple=True)
+def build_steam_materials():
+    """Само материалите на загадка 3."""
+    surface_material(damp=True)
+    steam_material()
+    drop_material()
+    surface_instance("Bilge")
+    for name in WET:
+        surface_instance(name, damp=True)
+    instance("MI_Steam", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Steam", "ARM": "Textures/T_Steam_arm"})
 
 
 def build_materials():
@@ -422,6 +488,7 @@ def build_materials():
         make()
     for name in SURFACES:
         surface_instance(name)
+    build_steam_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
     instance("MI_WarmGlow", asset("Materials/M_Glow"), None, {"Color": (1.0, 0.68, 0.36)}, {"Glow": 6.0})
@@ -478,7 +545,7 @@ def build_models():
 
 # ---------------------------------------------------------------- Звуци
 
-LOOPS = {"S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6}
+LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6}
 NEAR = ("S_Clock", "S_Drip")
 FLAT = ("S_Step", "S_Soft", "S_Switch")
 
@@ -505,6 +572,16 @@ def build_sounds():
     near.set_editor_property("attenuation", settings)
     save(near)
 
+    # Парата се чува от целия коридор, а зад затворена врата е глуха.
+    steam = create("Audio/SA_Steam", unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
+    settings = steam.get_editor_property("attenuation")
+    settings.set_editor_properties({
+        "attenuate": True, "spatialize": True, "falloff_distance": 1500.0, "attenuation_shape_extents": unreal.Vector(160, 0, 0),
+        "distance_algorithm": unreal.AttenuationDistanceModel.NATURAL_SOUND, "enable_reverb_send": True,
+        "enable_occlusion": True, "occlusion_low_pass_filter_frequency": 900.0, "occlusion_volume_attenuation": 0.55, "occlusion_interpolation_time": 0.5})
+    steam.set_editor_property("attenuation", settings)
+    save(steam)
+
     reverb = create("Audio/RE_Compartment", unreal.ReverbEffect, unreal.ReverbEffectFactory())
     reverb.set_editor_properties({"gain": 0.3, "decay_time": 1.1, "density": 1.0, "diffusion": 0.7, "decay_hf_ratio": 0.6, "reflections_gain": 0.15})
     save(reverb)
@@ -515,6 +592,8 @@ def build_sounds():
             wave.set_editor_properties({"looping": True, "volume": LOOPS[name]})
             if name in NEAR:
                 wave.set_editor_property("attenuation_settings", near)
+            elif name == "S_Steam":
+                wave.set_editor_property("attenuation_settings", steam)
         elif not name.startswith(FLAT):
             wave.set_editor_property("attenuation_settings", room)
         save(wave)
@@ -902,22 +981,21 @@ def build_blueprints():
     cdo.get_editor_property("smoke").set_material(0, asset("Materials/M_Smoke"))
     finish_blueprint(bp)
 
-    # Загадка 3, етап А: прости форми. Звуците са временни, взети от другите отсеци.
     bp, cdo = blueprint("BP_SteamValves", unreal.SteamValves)
-    cdo.set_editor_properties({"turn_sound": asset("Audio/S_Lever"), "jam_sound": asset("Audio/S_Fuse"), "burst_sound": asset("Audio/S_Door")})
-    for part, name in (("pipe", "PipeBrown"), ("rim", "DarkSteel"), ("dial", "Enamel"), ("needle", "Red"), ("plate_board", "DarkSteel")):
-        cdo.get_editor_property(part).set_material(0, asset(f"Materials/MI_Simple_{name}"))
-    for parts, name in (("ticks", "Rubber"), ("wheels", "Red"), ("spokes", "Galvanized")):
-        for part in cdo.get_editor_property(parts):
-            part.set_material(0, asset(f"Materials/MI_Simple_{name}"))
-    for caption in cdo.get_editor_property("numbers"):
-        caption.set_editor_property("back_color", color(0.56, 0.55, 0.5))
+    cdo.set_editor_properties({"turn_sounds": sounds("S_Valve_1") + sounds("S_Valve_2") + sounds("S_Valve_3"), "jam_sound": asset("Audio/S_Valve_Jam"),
+                               "burst_sound": asset("Audio/S_Steam_Burst")})
+    for part, mesh in (("station", "SM_Steam_Station"), ("glass", "SM_Steam_Gauge_Glass"), ("needle", "SM_Steam_Needle")):
+        shape_up(cdo.get_editor_property(part), mesh)
+    for part in cdo.get_editor_property("wheels"):
+        shape_up(part, "SM_Steam_Wheel")
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_SteamLeak", unreal.SteamLeak)
-    cdo.get_editor_property("pipe").set_material(0, asset("Materials/MI_Simple_PipeBrown"))
+    cdo.set_editor_property("stop_sound", asset("Audio/S_Steam_Stop"))
     for steam in ("curtain", "jet", "burst"):
-        cdo.get_editor_property(steam).set_material(0, asset("Materials/M_Smoke"))
+        cdo.get_editor_property(steam).set_material(0, asset("Materials/M_Steam"))
+    cdo.get_editor_property("drips").set_material(0, asset("Materials/M_Drop"))
+    cdo.get_editor_property("hiss").set_editor_property("sound", asset("Audio/S_Steam"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_Atmosphere", unreal.NereyAtmosphere)
@@ -1024,54 +1102,53 @@ CABIN_PROPS = (
 )
 
 
-def box(label, center, size, material, folder="Steam", mesh=CUBE, rotation=(0, 0, 0)):
-    """Проста форма за етап А."""
-    actor = place(unreal.StaticMeshActor, label, center, rotation, folder)
-    actor.static_mesh_component.set_static_mesh(mesh)
-    actor.static_mesh_component.set_material(0, asset(f"Materials/MI_Simple_{material}"))
-    actor.set_actor_scale3d(vec([s / 100 for s in size]))
-    return actor
+def blocker(label, low, high):
+    """Невидима кутия, която спира само играча. Решетката и тръбите са твърде накъсани, за да се ходи по самите тях."""
+    actor = place(unreal.StaticMeshActor, label, [(a + b) / 2 for a, b in zip(low, high)], folder="Steam")
+    component = actor.static_mesh_component
+    component.set_static_mesh(CUBE)
+    component.set_collision_profile_name("InvisibleWall")
+    actor.set_actor_scale3d(vec([(b - a) / 100 for a, b in zip(low, high)]))
+    actor.set_actor_hidden_in_game(True)
+    component.set_editor_property("cast_shadow", False)
 
 
-# Загадка 3: коридорът с пара е по X от 1034 до 2086 и е широк 160 см. Радиорубката започва след вратата с отместване RADIO_DOOR.
+# Загадка 3: коридорът с пара е по X от 1034 до 2086 и е широк 160 см. Формите са от Tools/models/steam.py и вече са на мястото си.
+# Радиорубката започва след вратата с отместване RADIO_DOOR.
 RADIO_DOOR = 1380
 STEAM_X = 1580
+STEAM_SOLID = ("Steam_Left", "Steam_Right", "Steam_Ceiling", "Radio_Left", "Radio_Right", "Radio_Ceiling", "Radio_Ribs", "Radio_Floor")
+STEAM_THIN = ("Steam_Ribs", "Steam_Floor", "Steam_Bilge", "Steam_Pipes_Left", "Steam_Pipes_Right", "Steam_Signs")
 
 
 def build_steam_hall():
-    """Коридорът с пара и първите метри от радиорубката, с прости форми. Връща лампите, които чакат тока."""
-    x0, x1, x2 = 1022, 700 + RADIO_DOOR + 6, 2400
-    middle, length = (x0 + x1) / 2, x1 - x0
-    box("Steam_Floor", (middle, 0, -5), (length, 190, 10), "Floor")
-    box("Steam_Ceiling", (middle, 0, 245), (length, 190, 10), "PaintUpper")
-    for name, side in (("Left", -1), ("Right", 1)):
-        box(f"Steam_{name}_Low", (middle, side * 87.5, 52), (length, 15, 104), "PaintLower")
-        box(f"Steam_{name}_High", (middle, side * 87.5, 172), (length, 15, 136), "PaintUpper")
-    for i, (y, z, size, material) in enumerate(((-66, 222, 16, "Galvanized"), (-70, 202, 8, "PipeBrown"), (68, 214, 14, "Galvanized"))):
-        box(f"Steam_Pipe_{i}", ((1040 + x1) / 2, y, z), (size, size, x1 - 1040), material, mesh=CYLINDER, rotation=(90, 0, 0))
+    """Коридорът с пара и входът на радиорубката. Връща лампите, които чакат тока."""
+    for name in STEAM_SOLID + STEAM_THIN:
+        model(f"SM_{name}", folder="Steam", solid=name in STEAM_SOLID)
+    end = 706 + RADIO_DOOR
+    blocker("Block_Floor", (1016, -80, -20), (end, 80, 0))
+    blocker("Block_Left", (1140, -82, 0), (end, -56, 240))
+    blocker("Block_Right", (1034, 52, 0), (end, 82, 240))
 
     leak = place(bp_class("BP_SteamLeak"), "Steam_Leak", (STEAM_X, 0, 0))
-    beacon = lamp("BP_Beacon", "Lamp_Steam_Beacon", (STEAM_X + 170, 0, 239.5))
+    beacon = lamp("BP_Beacon", "Lamp_Steam_Beacon", (STEAM_X + 105, 0, 239.5), intensity=9.0)
     valves = place(bp_class("BP_SteamValves"), "Steam_Valves", (1420, -80, 122), (0, 90, 0))
     valves.set_editor_property("receivers", [leak, beacon])
+    ambient("Steam_Drip_Sound", "S_Drip", (1240, 30, 5))
+    ambient("Steam_Drip_Sound_2", "S_Drip", (1880, -30, 5))
 
-    # Радиорубката е само празна стая: играта свършва тук.
+    # Радиорубката е само вход: играта свършва тук.
     model("SM_Wall_Door", (RADIO_DOOR, 0, 0), folder="Steam", label="Radio_Wall_Door")
     door("Radio_Door", (713 + RADIO_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8)
-    start = x1 + 14
-    middle, length = (x1 + x2) / 2, x2 - x1
-    box("Radio_Floor", (middle, 0, -5), (length, 340, 10), "Floor")
-    box("Radio_Ceiling", ((start + x2) / 2, 0, 245), (x2 - start, 340, 10), "PaintUpper")
-    for name, side in (("Left", -1), ("Right", 1)):
-        box(f"Radio_{name}", ((start + x2) / 2, side * 165, 120), (x2 - start, 10, 240), "PaintGrey")
-    box("Radio_End", (x2 + 5, 0, 120), (10, 340, 240), "PaintGrey")
-    plate = place(unreal.ReadableSign, "Radio_Sign", (x1 - 0.5, 0, 227), (0, 180, 0), "Signs")
-    plate.get_editor_property("board").set_material(0, asset("Materials/MI_Simple_DarkSteel"))
-    plate.set_editor_properties({"text": "РАДИОРУБКА", "size": unreal.Vector2D(56, 12), "font_size": 60.0})
     zone = place(unreal.EndZone, "End_Zone", (850 + RADIO_DOOR, 0, 100))
     zone.set_actor_scale3d(unreal.Vector(0.8, 3.6, 2.4))
-    return [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (
-        ("Lamp_Steam", 1220, 5.0), ("Lamp_Steam_Valves", 1420, 8.0), ("Lamp_Steam_End", 1960, 6.0), ("Lamp_Radio", 2250, 5.0))]
+    lamps = [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (
+        ("Lamp_Steam", 1220, 5.5), ("Lamp_Steam_Valves", 1420, 7.0), ("Lamp_Steam_End", 1960, 6.5), ("Lamp_Radio", 2250, 6.0))]
+    # Сенките са най-скъпото тук: лампите да не се застъпват по целия коридор.
+    for one, reach in zip(lamps + [beacon], (480, 480, 480, 330, 560)):
+        one.get_editor_property("light").set_editor_property("attenuation_radius", reach)
+    beacon.get_editor_property("beam").set_editor_property("attenuation_radius", 650.0)
+    return lamps
 
 
 def build_next_rooms():
@@ -1257,7 +1334,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "simple": build_simple, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

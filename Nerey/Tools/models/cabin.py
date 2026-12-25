@@ -8,7 +8,7 @@ from mathutils import noise
 
 from cabin_layout import spot
 from cabinets import CABINETS
-from room import ALONG_X, carcass, ceiling, flange, handwheel, hull_profile, hull_strip, rib
+from room import ALONG_X, carcass, flange, hull_profile, hull_strip
 from shapes import RNG, V, WORLD, Frame, Model, rounded
 
 X0, X1 = 725, 1008
@@ -165,37 +165,6 @@ def cabin_shell():
     for x in (770, 960):
         flange(top, ALONG_X.at(124, 229, x), 4.5, "CabinCeiling")
     return [m, floor, top]
-
-
-def steam_start():
-    """Първите метри от коридора с пара."""
-    parts = []
-    for name, side in (("SM_Steam_Left", -1), ("SM_Steam_Right", 1)):
-        m = Model(name)
-        n = (-1, 0)
-        for z0, z1, mat in ((0, 104, "PaintLower"), (104, 107, "PaintStripe")):
-            hull_strip(m, [(HALL, z0, n), (HALL, z1, n)], side, 1034, 1300, mat, 5)
-        hull_strip(m, [(HALL, 107, n)] + hull_profile(HALL, 40)[1:], side, 1034, 1300, "PaintUpper", 5)
-        m.box((1167, side * 110, 120), (266, 18, 270), "DarkSteel", bevel=0.1, wear=0)
-        parts.append(m)
-    parts += [ceiling("SM_Steam_Ceiling", 1034, 1300, 60), rib("SM_Steam_Ribs", (1110, 1230), HALL, 40)]
-    m = Model("SM_Steam_Floor")
-    m.box((1160, 0, -9), (288, 220, 12), "DarkSteel", bevel=0.1)
-    for i in range(3):
-        for j in range(2):
-            m.box((1066 + i * 100, -50 + j * 100, -1.5), (99.3, 99.3, 3), "Floor", bevel=0.35)
-    m.box((1021, 0, -1.6), (16, 104, 3), "DarkSteel", bevel=0.3)
-    parts.append(m)
-    m = Model("SM_Steam_Pipes")
-    m.box((1306, 0, 120), (12, 224, 270), "PaintLower", bevel=0.1, wear=0)
-    for y, z, r, mat in ((-74, 200, 9, "Galvanized"), (-82, 176, 5, "PipeBrown"), (78, 204, 7, "Galvanized"), (88, 60, 6, "PipeBrown")):
-        m.tube([(1034, y, z), (1302, y, z)], r, mat, sides=26)
-        for x in (1080, 1190, 1280):
-            flange(m, ALONG_X.at(y, z, x), r, mat)
-    m.tube([(1150, 88, 60), (1150, 84, 130), (1150, 78, 200)], 3, "PipeBrown", bend=12)
-    handwheel(m, Frame((1150, 78, 120), (1, 0, 0), (0, 0, 1), (0, -1, 0)), 11)
-    parts.append(m)
-    return parts
 
 
 # ------------------------------------------------------------------ Столовата
@@ -743,7 +712,7 @@ def hall_signs():
 
 
 def build_cabin():
-    return [hall_side("SM_Hall_Canteen", -1), hall_side("SM_Hall_Cabin", 1), *canteen_shell(), *cabin_shell(), *steam_start(),
+    return [hall_side("SM_Hall_Canteen", -1), hall_side("SM_Hall_Cabin", 1), *canteen_shell(), *cabin_shell(),
             canteen_table(), canteen_dishes(), galley(), schedule_board(), launch_plate(), bunk(), desk(), safe_cabinet(), books(), cabin_photos(),
             captain_photo(), safe_note(), cabin_door(), *cabin_lamp(), *safe(), key(), access_card(), logbook(), hall_signs(),
             *leaves(), key("SM_Old_Key", "Steel", False), access_card("SM_Old_Card", "old_card"),

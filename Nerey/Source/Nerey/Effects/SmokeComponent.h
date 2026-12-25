@@ -39,6 +39,9 @@ public:
 	void Stop() { bEmitting = false; }
 	void SetEmitting(bool bNewEmitting) { bEmitting = bNewEmitting; }
 
+	/** 0: нищо ново, 1: пълна сила. */
+	void SetRateScale(float Scale) { RateScale = Scale; }
+
 	/** За пара: вика се в конструктора на актьора. */
 	void Setup(const FSteamLook& Look);
 
@@ -87,5 +90,6 @@ private:
 
 	TArray<FPuff> Puffs;
 	float Pending = 0.f;
+	float RateScale = 1.f;
 	bool bEmitting = true;
 };

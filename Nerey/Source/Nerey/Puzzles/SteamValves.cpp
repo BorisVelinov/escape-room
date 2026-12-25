@@ -1,10 +1,8 @@
 #include "Puzzles/SteamValves.h"
 
+#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
-#include "UI/LabelComponent.h"
-#include "UObject/ConstructorHelpers.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
@@ -21,19 +19,11 @@ namespace
 	constexpr float DialPeg = 12.5f;
 	constexpr float DialStartAngle = -135.f;
 	constexpr float DialRange = 270.f;
-	constexpr float DialRadius = 24.f;
 	const FVector DialCenter(10.0, 0.0, 34.0);
 
 	const TCHAR* const ValveNames[] = { TEXT("А"), TEXT("Б") };
 
 	float DialAngle(float Value) { return DialStartAngle + DialRange * Value / DialMaximum; }
-
-	/** Точка по циферблата. Гледащият срещу +X има +Y от лявата си страна. */
-	FVector DialPoint(float Value, float Radius)
-	{
-		const float Angle = FMath::DegreesToRadians(DialAngle(Value));
-		return DialCenter + FVector(0.0, -FMath::Sin(Angle) * Radius, FMath::Cos(Angle) * Radius);
-	}
 
 	/** Завъртане по часовниковата стрелка за гледащия отпред. */
 	FRotator FaceSpin(float Degrees) { return FRotator(0.0, 0.0, -Degrees); }
@@ -53,93 +43,51 @@ EValveTurn FSteamRule::Turn(int32& Pressure, int32 Step) const
 ASteamValves::ASteamValves()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
-	// Гледа по +X, нулата е на стената между двата вентила.
+	// Гледа по +X, нулата е на стената между двата вентила. Моделите се слагат в BP_SteamValves.
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
-	const auto MakePart = [this](FName Name, USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator)
+	const auto MakePart = [this](FName Name, const FVector& Place)
 	{
 		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-		Part->SetupAttachment(Parent);
-		Part->SetStaticMesh(Mesh);
-		Part->SetRelativeLocationAndRotation(Center, Turn);
-		Part->SetRelativeScale3D(Size / 100.0);
+		Part->SetupAttachment(RootComponent);
+		Part->SetRelativeLocation(Place);
 		Part->SetMobility(EComponentMobility::Movable);
-		Part->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-		Part->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		return Part;
 	};
-	UStaticMesh* Cube = CubeFinder.Object;
-	UStaticMesh* Cylinder = CylinderFinder.Object;
-	// Цилиндърът е изправен. Така оста му сочи към играча.
-	const FRotator Facing(-90.0, 0.0, 0.0);
-
-	Pipe = MakePart(TEXT("Pipe"), RootComponent, Cylinder, FVector(6.0, 0.0, -18.0), FVector(8.0, 8.0, 150.0), FRotator(0.0, 0.0, 90.0));
-
-	Rim = MakePart(TEXT("Rim"), RootComponent, Cylinder, DialCenter + FVector(-5.0, 0.0, 0.0), FVector(DialRadius * 2.0 + 6.0, DialRadius * 2.0 + 6.0, 9.0), Facing);
-	Dial = MakePart(TEXT("Dial"), RootComponent, Cylinder, DialCenter + FVector(-0.4, 0.0, 0.0), FVector(DialRadius * 2.0, DialRadius * 2.0, 0.8), Facing);
-	for (int32 Value = 0; Value <= DialMaximum; ++Value)
-	{
-		const bool bNumbered = Value % 2 == 0;
-		Ticks.Add(MakePart(*FString::Printf(TEXT("Tick%d"), Value), RootComponent, Cube, DialPoint(Value, DialRadius - (bNumbered ? 3.0 : 2.2)) + FVector(0.15, 0.0, 0.0),
-			FVector(0.3, bNumbered ? 0.9 : 0.5, bNumbered ? 4.0 : 2.4), FaceSpin(DialAngle(Value))));
-		if (bNumbered)
-		{
-			ULabelComponent* Number = CreateDefaultSubobject<ULabelComponent>(*FString::Printf(TEXT("Number%d"), Value));
-			Number->SetupAttachment(RootComponent);
-			Number->SetRelativeLocation(DialPoint(Value, DialRadius - 8.5) + FVector(0.2, 0.0, 0.0));
-			Number->Setup(FVector2D(6.4, 4.6), 44.f);
-			Number->Text = FText::AsNumber(Value);
-			Numbers.Add(Number);
-		}
-	}
-
-	NeedlePivot = CreateDefaultSubobject<USceneComponent>(TEXT("NeedlePivot"));
-	NeedlePivot->SetupAttachment(RootComponent);
-	NeedlePivot->SetRelativeLocation(DialCenter + FVector(1.2, 0.0, 0.0));
-	Needle = MakePart(TEXT("Needle"), NeedlePivot, Cube, FVector(0.0, 0.0, 4.5), FVector(0.5, 1.3, 16.0));
-
-	PlateBoard = MakePart(TEXT("PlateBoard"), RootComponent, Cube, FVector(9.5, 0.0, -3.0), FVector(1.0, 48.0, 12.0));
-	Plate = CreateDefaultSubobject<ULabelComponent>(TEXT("Plate"));
-	Plate->SetupAttachment(RootComponent);
-	Plate->SetRelativeLocation(FVector(10.15, 0.0, -3.0));
-	Plate->Setup(FVector2D(46.0, 10.0), 44.f);
-	Plate->Text = LOCTEXT("GaugePlate", "РАБОТНО НАЛЯГАНЕ: 6.\nМАКСИМУМ: 10");
+	Station = MakePart(TEXT("Station"), FVector::ZeroVector);
+	Station->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	Station->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	Glass = MakePart(TEXT("Glass"), DialCenter + FVector(1.5, 0.0, 0.0));
+	Glass->SetCastShadow(false);
+	Needle = MakePart(TEXT("Needle"), DialCenter);
 
 	for (int32 Valve = 0; Valve < ValveCount; ++Valve)
 	{
 		// А е вляво за гледащия.
-		const double Side = Valve == 0 ? 46.0 : -46.0;
-		USceneComponent* Pivot = CreateDefaultSubobject<USceneComponent>(*FString::Printf(TEXT("Valve%d"), Valve));
-		Pivot->SetupAttachment(RootComponent);
-		Pivot->SetRelativeLocation(FVector(15.0, Side, -18.0));
-		ValvePivots.Add(Pivot);
-		Wheels.Add(MakePart(*FString::Printf(TEXT("Wheel%d"), Valve), Pivot, Cylinder, FVector::ZeroVector, FVector(26.0, 26.0, 3.0), Facing));
-		// Без ръкохватка кръглото колело не личи, че се върти.
-		Spokes.Add(MakePart(*FString::Printf(TEXT("Spoke%d"), Valve), Pivot, Cube, FVector(1.8, 0.0, 6.5), FVector(2.0, 4.0, 12.0)));
+		UStaticMeshComponent* Wheel = MakePart(*FString::Printf(TEXT("Wheel%d"), Valve), FVector(27.0, Valve == 0 ? 46.0 : -46.0, -18.0));
+		Wheels.Add(Wheel);
 
-		ULabelComponent* Label = CreateDefaultSubobject<ULabelComponent>(*FString::Printf(TEXT("ValveLabel%d"), Valve));
-		Label->SetupAttachment(RootComponent);
-		Label->SetRelativeLocation(FVector(10.2, Side, 6.0));
-		Label->Setup(FVector2D(22.0, 13.0), 90.f);
-		// В табелата минусът е истински, не тире.
-		Label->Text = FText::FromString(FString::Printf(TEXT("%s  %s%d"), ValveNames[Valve], Steps[Valve] < 0 ? TEXT("−") : TEXT("+"), FMath::Abs(Steps[Valve])));
-		ValveLabels.Add(Label);
+		USphereComponent* Grip = CreateDefaultSubobject<USphereComponent>(*FString::Printf(TEXT("Grip%d"), Valve));
+		Grip->SetupAttachment(Wheel);
+		Grip->SetSphereRadius(14.f);
+		Grip->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Grip->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Grip->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Grips.Add(Grip);
 	}
 
 	Pressure = Rule.Start;
 	ShownPressure = Pressure;
-	NeedlePivot->SetRelativeRotation(FaceSpin(DialAngle(ShownPressure)));
+	Needle->SetRelativeRotation(FaceSpin(DialAngle(ShownPressure)));
 }
 
-UPrimitiveComponent* ASteamValves::GetValvePart(int32 Valve) const { return Wheels[Valve]; }
+UPrimitiveComponent* ASteamValves::GetValvePart(int32 Valve) const { return Grips[Valve]; }
 
 FText ASteamValves::GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const
 {
-	int32 Valve = Wheels.IndexOfByKey(Part);
-	Valve = Valve == INDEX_NONE ? Spokes.IndexOfByKey(Part) : Valve;
+	const int32 Valve = Grips.IndexOfByKey(Part);
 	if (Valve == INDEX_NONE || IsSolved())
 	{
 		return FText::GetEmpty();
@@ -155,8 +103,7 @@ FText ASteamValves::GetInteractionPrompt(const ANereyCharacter& Player, const UP
 
 void ASteamValves::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 {
-	int32 Valve = Wheels.IndexOfByKey(Part);
-	Valve = Valve == INDEX_NONE ? Spokes.IndexOfByKey(Part) : Valve;
+	const int32 Valve = Grips.IndexOfByKey(Part);
 	if (Valve != INDEX_NONE)
 	{
 		TurnValve(Valve);
@@ -173,7 +120,14 @@ bool ASteamValves::TurnValve(int32 Valve)
 	Outcome = Rule.Turn(Pressure, Steps[Valve]);
 	const bool bJammed = Outcome == EValveTurn::Jammed;
 	SetPhase(bJammed ? EPhase::Jammed : EPhase::Turning);
-	UGameplayStatics::PlaySoundAtLocation(this, bJammed ? JamSound : TurnSound, Wheels[Valve]->GetComponentLocation());
+	USoundBase* Sound = JamSound;
+	if (!bJammed)
+	{
+		// Без два еднакви звука един след друг.
+		LastTurnSound = TurnSounds.IsEmpty() ? 0 : (LastTurnSound + 1) % TurnSounds.Num();
+		Sound = TurnSounds.IsEmpty() ? nullptr : TurnSounds[LastTurnSound].Get();
+	}
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Wheels[Valve]->GetComponentLocation(), 1.f, FMath::FRandRange(0.94f, 1.05f));
 	return true;
 }
 
@@ -194,7 +148,7 @@ void ASteamValves::FinishTurn()
 	{
 		SetPhase(EPhase::Blocked);
 		Pressure = Rule.Start;
-		UGameplayStatics::PlaySoundAtLocation(this, BurstSound, Dial->GetComponentLocation());
+		UGameplayStatics::PlaySoundAtLocation(this, BurstSound, Needle->GetComponentLocation());
 		ReportResult(EPuzzleResult::TooHigh);
 	}
 }
@@ -202,7 +156,10 @@ void ASteamValves::FinishTurn()
 void ASteamValves::UpdateNeedle(float DeltaTime)
 {
 	ShownPressure = FMath::FInterpTo(ShownPressure, FMath::Min<float>(Pressure, DialPeg), DeltaTime, NeedleSpeed);
-	NeedlePivot->SetRelativeRotation(FaceSpin(DialAngle(ShownPressure)));
+	// Докато парата бие, стрелката леко трепти.
+	TrembleTime += DeltaTime;
+	const float Tremble = IsSolved() ? 0.f : (Phase == EPhase::Blocked ? 0.12f : 0.045f) * FMath::PerlinNoise1D(TrembleTime * 11.f);
+	Needle->SetRelativeRotation(FaceSpin(DialAngle(ShownPressure + Tremble)));
 }
 
 void ASteamValves::Tick(float DeltaTime)
@@ -221,7 +178,7 @@ void ASteamValves::Tick(float DeltaTime)
 		{
 			WheelAngles[ActiveValve] = FMath::Fmod(WheelAngles[ActiveValve] + Offset, 360.f);
 			Offset = 0.f;
-			ValvePivots[ActiveValve]->SetRelativeRotation(FaceSpin(WheelAngles[ActiveValve]));
+			Wheels[ActiveValve]->SetRelativeRotation(FaceSpin(WheelAngles[ActiveValve]));
 			FinishTurn();
 			return;
 		}
@@ -241,7 +198,7 @@ void ASteamValves::Tick(float DeltaTime)
 	{
 		SetPhase(EPhase::Ready);
 	}
-	ValvePivots[ActiveValve]->SetRelativeRotation(FaceSpin(WheelAngles[ActiveValve] + Offset));
+	Wheels[ActiveValve]->SetRelativeRotation(FaceSpin(WheelAngles[ActiveValve] + Offset));
 }
 
 #undef LOCTEXT_NAMESPACE

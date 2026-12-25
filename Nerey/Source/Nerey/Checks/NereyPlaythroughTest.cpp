@@ -16,6 +16,8 @@
 #include "Inventory/ItemDefinition.h"
 #include "Inventory/ItemPickup.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Nerey.h"
 #include "Player/NereyCharacter.h"
@@ -480,7 +482,7 @@ private:
 	{
 		const int32 Valve = Name == TEXT('А') ? 0 : 1;
 		Use(FString(TEXT("вентил ")) + Name, [Valve] { return GetValves()->GetValvePart(Valve)->GetComponentLocation(); },
-			[Valve](UPrimitiveComponent* Part) { return Part->GetAttachParent() == GetValves()->GetValvePart(Valve)->GetAttachParent(); });
+			[Valve](UPrimitiveComponent* Part) { return Part == GetValves()->GetValvePart(Valve); });
 	}
 
 	/** Опитва да мине с W и гледа докъде е стигнал. Парата е около X = 1580. */
@@ -492,10 +494,19 @@ private:
 			Farthest = FMath::Max(Farthest, GetHero()->GetActorLocation().X);
 			return Time >= 4.0;
 		});
+		Do(TEXT("разбивка на кадъра"), []
+		{
+			// -ProfileSteam: в лога излиза колко време отнема всяка част от кадъра.
+			if (FParse::Param(FCommandLine::Get(), TEXT("ProfileSteam")))
+			{
+				GEngine->Exec(GetGameWorld(), TEXT("ProfileGPU"));
+			}
+		});
 		TakeShot(TEXT("31_steam_push"));
 		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
 		Wait(0.8);
 		Check(TEXT("Стигнал е до парата"), [this] { return Farthest > 1440.0; });
+		Check(TEXT("Парата съска"), [] { return !FApp::CanEverRenderAudio() || GetLeak()->IsHissing(); });
 		Check(TEXT("Парата не го пуска"), [this] { return Farthest < 1560.0; });
 		Check(TEXT("Парата го е избутала назад"), [] { return GetHero()->GetActorLocation().X < 1485.0; });
 		Check(TEXT("Парата не убива"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
@@ -549,13 +560,19 @@ private:
 		Wait(1.0);
 		Check(TEXT("С парата угасва и червената лампа"), [] { return !FindActor<ANereyLamp>([](ANereyLamp& L) { return L.IsEmergency() && L.GetActorLocation().X > 1034.0 && L.GetBrightness() > 0.f; }); });
 		TakeShot(TEXT("34_solved_gauge"));
+		Check(TEXT("Парата се разсейва постепенно"), [] { return GetLeak()->GetThickness() > 0.3f && GetLeak()->GetThickness() < 0.95f; });
 		Do(TEXT("поглед напред"), [] { AimAt(FVector(2000.0, 0.0, 130.0)); });
 		Wait(1.5);
-		TakeShot(TEXT("35_steam_gone"));
+		TakeShot(TEXT("35_steam_clearing"));
+		Check(TEXT("След решението е тихо"), [] { return !GetLeak()->IsHissing(); });
 
 		const auto RadioDoor = [] { return FVector(2082.0, 0.0, 130.0); };
 		WalkTo(TEXT("радиорубката"), RadioDoor, 95.f);
 		TakeShot(TEXT("36_radio_door"));
+		Do(TEXT("поглед назад"), [] { AimAt(FVector(1100.0, 0.0, 130.0)); });
+		Add(TEXT("въздухът се изчиства"), [](double) { return GetLeak()->GetThickness() <= 0.f; }, 10.0);
+		Wait(0.5);
+		TakeShot(TEXT("37_steam_gone"));
 		Check(TEXT("Пътят е свободен"), [] { return GetHero()->GetActorLocation().X > 1950.0; });
 		Use(TEXT("вратата на радиорубката"), RadioDoor, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetRadioDoor(); });
 		Wait(3.2);

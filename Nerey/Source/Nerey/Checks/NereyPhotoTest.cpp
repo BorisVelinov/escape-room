@@ -58,6 +58,14 @@ namespace
 		{ TEXT("c_bunk"), FVector(885.0, 175.0, 90.0), FVector(745.0, 270.0, 95.0) },
 		{ TEXT("d_table"), FVector(905.0, -250.0, 90.0), FVector(790.0, -310.0, 75.0) },
 		{ TEXT("e_galley"), FVector(890.0, -290.0, 90.0), FVector(1000.0, -340.0, 110.0) },
+		{ TEXT("g_steam_door"), FVector(985.0, 0.0, 90.0), FVector(1300.0, 0.0, 120.0) },
+		{ TEXT("h_steam_hall"), FVector(1085.0, 10.0, 90.0), FVector(1600.0, 0.0, 115.0) },
+		{ TEXT("i_steam_gauge"), FVector(1425.0, 20.0, 90.0), FVector(1420.0, -80.0, 140.0) },
+		{ TEXT("j_steam_pipes"), FVector(1290.0, -20.0, 90.0), FVector(1420.0, 80.0, 80.0) },
+		{ TEXT("k_steam_leak"), FVector(1470.0, 15.0, 90.0), FVector(1585.0, -60.0, 135.0) },
+		{ TEXT("l_steam_back"), FVector(2030.0, 0.0, 90.0), FVector(1600.0, 0.0, 100.0) },
+		{ TEXT("m_steam_floor"), FVector(1200.0, 0.0, 90.0), FVector(1290.0, 10.0, 0.0) },
+		{ TEXT("n_radio"), FVector(2130.0, 60.0, 90.0), FVector(2400.0, -30.0, 110.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 
@@ -97,6 +105,12 @@ public:
 			Hero->GetCharacterMovement()->DisableMovement();
 			Hero->GetWatch()->Toggle();
 			Index = 0;
+			// -PhotoOnly=steam: само местата с това в името и само с ток.
+			FParse::Value(FCommandLine::Get(), TEXT("PhotoOnly="), Only);
+			if (!Only.IsEmpty())
+			{
+				Index = UE_ARRAY_COUNT(PhotoViews);
+			}
 		}
 		else if (bPlaced)
 		{
@@ -118,6 +132,11 @@ public:
 			Index = 0;
 			// Лампите се разпалват, димът се разсейва.
 			NextTime = Now + 11.0;
+			return false;
+		}
+		if (!Only.IsEmpty() && !FString(PhotoViews[Index].Name).Contains(Only))
+		{
+			++Index;
 			return false;
 		}
 		const FPhotoView& View = PhotoViews[Index];
@@ -143,6 +162,7 @@ private:
 		}
 	}
 
+	FString Only;
 	int32 Index = -1;
 	double NextTime = 0.0;
 	bool bPlaced = false;

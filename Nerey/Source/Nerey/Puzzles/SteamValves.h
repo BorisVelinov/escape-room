@@ -3,8 +3,8 @@
 #include "Puzzles/PuzzleBase.h"
 #include "SteamValves.generated.h"
 
-class ULabelComponent;
 class USoundBase;
+class USphereComponent;
 class UStaticMeshComponent;
 
 /** Какво прави едно завъртане на вентил. */
@@ -48,7 +48,7 @@ public:
 	bool TurnValve(int32 Valve);
 
 	int32 GetPressure() const { return Pressure; }
-	/** Къде е стрелката в момента. */
+	/** Къде е стрелката в момента, без трептенето. */
 	float GetShownPressure() const { return ShownPressure; }
 	bool IsBlocked() const { return Phase == EPhase::Blocked; }
 	bool IsJammed() const { return Phase == EPhase::Jammed; }
@@ -64,7 +64,7 @@ protected:
 	float BlockDuration = 10.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
-	TObjectPtr<USoundBase> TurnSound;
+	TArray<TObjectPtr<USoundBase>> TurnSounds;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> JamSound;
@@ -72,46 +72,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> BurstSound;
 
-	/** Стената и тръбата зад вентилите. */
+	/** Манометърът без стрелката, табелите и телата на вентилите. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> Pipe;
+	TObjectPtr<UStaticMeshComponent> Station;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> Rim;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> Dial;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TArray<TObjectPtr<UStaticMeshComponent>> Ticks;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TArray<TObjectPtr<ULabelComponent>> Numbers;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<USceneComponent> NeedlePivot;
+	TObjectPtr<UStaticMeshComponent> Glass;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Needle;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> PlateBoard;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<ULabelComponent> Plate;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TArray<TObjectPtr<USceneComponent>> ValvePivots;
-
-	/** Колелото: това хваща мерникът. */
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
 
+	/** Невидимо топче около колелото: между спиците му има дупки. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TArray<TObjectPtr<UStaticMeshComponent>> Spokes;
-
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TArray<TObjectPtr<ULabelComponent>> ValveLabels;
+	TArray<TObjectPtr<USphereComponent>> Grips;
 
 private:
 	enum class EPhase : uint8 { Ready, Turning, Jammed, Blocked };
@@ -124,6 +100,8 @@ private:
 	EPhase Phase = EPhase::Ready;
 	EValveTurn Outcome = EValveTurn::Changed;
 	float PhaseTime = 0.f;
+	float TrembleTime = 0.f;
+	int32 LastTurnSound = 0;
 	int32 ActiveValve = 0;
 	int32 Pressure = 0;
 	float ShownPressure = 0.f;

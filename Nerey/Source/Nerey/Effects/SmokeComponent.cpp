@@ -38,7 +38,7 @@ void USmokeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	Pending += bEmitting ? DeltaTime * Rate : 0.f;
+	Pending += bEmitting ? DeltaTime * Rate * RateScale : 0.f;
 	for (; Pending >= 1.f; Pending -= 1.f)
 	{
 		// Самата плочка не се върти с актьора, затова посоките минават през него.

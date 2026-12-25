@@ -45,6 +45,10 @@ ARCHIVE = {
     "Red_Library_Metal": ["R16-30-Large Metal Squeak", "R16-31-Metal Clank and Ring"],
     "Red_Library_Footsteps_2": ["R10-56-Footsteps on Metal Staircase", "R10-43-Footsteps on Hard Hollow Floor"],
     "GOLD_TAPE_53_54_Water": ["G53-16-Water Drip"],
+    # Загадка 3: пара, скърцащ вентил, тътен
+    "SSE_Library_WATER": ["STEAM/WATRStm_Steam or air hissing_CS_USC", "STEAM/WATRStm_Large burst of steam_CS_USC"],
+    "GOLD_TAPE_27_Creaks": ["G27-02-Metal Squeak"],
+    "Red_Library_Explosions": ["R29-03-Long Rumble for Earthquake or Explosion"],
     "SSE_Library_CLOCKS": ["TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC"],
 }
 OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",

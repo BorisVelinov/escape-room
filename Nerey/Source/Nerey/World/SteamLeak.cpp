@@ -1,20 +1,23 @@
 #include "World/SteamLeak.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
+#include "Effects/DripComponent.h"
 #include "Effects/SmokeComponent.h"
-#include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/NereyCharacter.h"
-#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/** Къде е пробивът спрямо нулата. */
+	const FVector LeakPoint(0.0, -60.0, 137.0);
+}
 
 ASteamLeak::ASteamLeak()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-
-	// Нулата е на пода в средата на парата.
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
 	const auto MakeBox = [this](FName Name, const FVector& Extent)
@@ -33,11 +36,13 @@ ASteamLeak::ASteamLeak()
 	Barrier->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	Barrier->SetGenerateOverlapEvents(false);
 
-	Pipe = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Pipe"));
-	Pipe->SetupAttachment(RootComponent);
-	Pipe->SetStaticMesh(CylinderFinder.Object);
-	Pipe->SetRelativeLocation(FVector(0.0, -68.0, 120.0));
-	Pipe->SetRelativeScale3D(FVector(0.14, 0.14, 2.4));
+	Fog = CreateDefaultSubobject<ULocalFogVolumeComponent>(TEXT("Fog"));
+	Fog->SetupAttachment(RootComponent);
+	Fog->SetRelativeLocation(FVector(15.0, 0.0, 125.0));
+	Fog->SetRelativeScale3D(FVector(190.0 / ULocalFogVolumeComponent::GetBaseVolumeSize()));
+	Fog->RadialFogExtinction = FogDensity;
+	Fog->HeightFogExtinction = 0.f;
+	Fog->FogPhaseG = 0.35f;
 
 	const auto MakeSteam = [this](FName Name, const FVector& Place, const FSteamLook& Look)
 	{
@@ -47,11 +52,28 @@ ASteamLeak::ASteamLeak()
 		Steam->Setup(Look);
 		return Steam;
 	};
-	Curtain = MakeSteam(TEXT("Curtain"), FVector(0.0, 0.0, 105.0), { 26.f, 2.6f, 22.f, FVector2D(80.0, 150.0), FVector(30.0, 62.0, 85.0), FVector(0.0, 12.0, 0.0), 14.f, 0.f, 3.5f });
-	Jet = MakeSteam(TEXT("Jet"), FVector(0.0, -58.0, 135.0), { 30.f, 0.9f, 0.f, FVector2D(8.0, 80.0), FVector(2.0, 1.0, 3.0), FVector(-20.0, 330.0, -50.0), 40.f, 2.6f, 3.f });
-	Burst = MakeSteam(TEXT("Burst"), FVector(-6.0, -56.0, 150.0), { 60.f, 1.3f, 0.f, FVector2D(12.0, 150.0), FVector(3.0, 2.0, 6.0), FVector(-420.0, 260.0, 20.0), 90.f, 2.2f, 2.5f });
+	Curtain = MakeSteam(TEXT("Curtain"), FVector(0.0, 5.0, 100.0), { 20.f, 3.2f, 26.f, FVector2D(60.0, 150.0), FVector(40.0, 66.0, 85.0), FVector(0.0, 8.0, 0.0), 22.f, 0.f, 3.4f });
+	Jet = MakeSteam(TEXT("Jet"), LeakPoint, { 46.f, 0.9f, 0.f, FVector2D(8.0, 90.0), FVector(2.0, 1.0, 1.5), FVector(-25.0, 360.0, -45.0), 45.f, 2.6f, 4.2f });
+	Burst = MakeSteam(TEXT("Burst"), LeakPoint, { 46.f, 1.5f, 0.f, FVector2D(12.0, 170.0), FVector(3.0, 2.0, 4.0), FVector(-430.0, 230.0, 10.0), 95.f, 2.1f, 3.4f });
 	Burst->SetEmitting(false);
+
+	Drips = CreateDefaultSubobject<UDripComponent>(TEXT("Drips"));
+	Drips->SetupAttachment(RootComponent);
+
+	Hiss = CreateDefaultSubobject<UAudioComponent>(TEXT("Hiss"));
+	Hiss->SetupAttachment(RootComponent);
+	Hiss->SetRelativeLocation(FVector(0.0, -30.0, 140.0));
+	Hiss->bAutoActivate = false;
 }
+
+void ASteamLeak::BeginPlay()
+{
+	Super::BeginPlay();
+	Fog->SetRadialFogExtinction(FogDensity);
+	Hiss->FadeIn(2.f, HissVolume);
+}
+
+bool ASteamLeak::IsHissing() const { return Hiss->IsPlaying(); }
 
 void ASteamLeak::OnPuzzleResult(EPuzzleResult Result)
 {
@@ -59,10 +81,9 @@ void ASteamLeak::OnPuzzleResult(EPuzzleResult Result)
 	{
 		bActive = false;
 		BurstTime = 0.f;
-		for (USmokeComponent* Steam : { Curtain.Get(), Jet.Get(), Burst.Get() })
-		{
-			Steam->SetEmitting(false);
-		}
+		Burst->SetEmitting(false);
+		Hiss->FadeOut(1.4f, 0.f);
+		UGameplayStatics::PlaySoundAtLocation(this, StopSound, Hiss->GetComponentLocation());
 		PushZone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Barrier->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
@@ -88,10 +109,22 @@ void ASteamLeak::Tick(float DeltaTime)
 			Burst->SetEmitting(false);
 		}
 	}
-	if (!bActive)
+	if (bActive)
 	{
-		return;
+		PushBack();
 	}
+	else if (Thickness > 0.f)
+	{
+		// Струята секва първа, после спират валмата, а мъглата се разнася последна.
+		Thickness = FMath::Max(0.f, Thickness - DeltaTime / FMath::Max(ClearingTime, 0.1f));
+		Jet->SetRateScale(FMath::Clamp((Thickness - 0.85f) / 0.15f, 0.f, 1.f));
+		Curtain->SetRateScale(FMath::Clamp((Thickness - 0.5f) / 0.5f, 0.f, 1.f));
+		Fog->SetRadialFogExtinction(FogDensity * FMath::Square(Thickness));
+	}
+}
+
+void ASteamLeak::PushBack()
+{
 	TArray<AActor*> Inside;
 	PushZone->GetOverlappingActors(Inside, ANereyCharacter::StaticClass());
 	for (AActor* Actor : Inside)

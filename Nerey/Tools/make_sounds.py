@@ -170,6 +170,24 @@ def main():
     save("S_Door", fade(room(mix((0, fade(hatch, 0.002, 0.5)), (0.7, grind), (2.35, stop)), 1.0, 0.35), 0.001, 0.4), 0.9)
     save("S_Locker", fade(band(tape("G31-15", 2.7, 4.5), 80), 0.05, 0.3), 0.7)
 
+    # Коридор с пара: съскане с нисък рев от налягането, вентили, претоварване и последната въздишка на тръбата.
+    roar = band(tape("R29-03", 1, 21), 40, 500)
+    hiss = tape("WATRStm_Steam", 2, 22)
+    save("S_Steam", loop(level(hiss, 0.8) + level(roar, 0.4), 3.0), 0.7)
+    body = tape("WATRStm_Large", 0.3, 6.8)
+    rumble = band(tape("R29-03", 0.1, 6.6), 25, 350)
+    shape = lambda x, times, values: x * np.interp(np.arange(len(x)) / RATE, times, values)
+    slam = level(band(pitch(pack("metal_slam_01"), 0.45), 30, 1800))
+    save("S_Steam_Burst", fade(room(mix((0, 0.8 * slam), (0.02, 0.8 * level(shape(body, (0, 0.1, 3, 6.5), (0.6, 1, 1, 0)))),
+                                        (0.0, 0.9 * level(shape(rumble, (0, 0.05, 2.5, 6.5), (0.5, 1, 0.8, 0))))), 1.2, 0.3), 0.001, 0.6), 0.95)
+    save("S_Steam_Stop", fade(band(tape("WATRStm_Large", 9.4, 13.4), 150), 0.05, 1.0), 0.45)
+    for i, (start, end) in enumerate(((9.35, 10.85), (15.7, 17.2), (6.9, 8.1)), 1):
+        squeak = level(band(pitch(tape("G27-02", start, end), 0.62), 500, 7000), 0.7)
+        grind = level(band(pitch(tape("R16-30", 1.08, 2.0), 0.8), 90, 2500), 0.45)
+        save(f"S_Valve_{i}", fade(room(mix((0.02, fade(squeak[:int(1.15 * RATE)], 0.03, 0.25)), (0, fade(grind, 0.05, 0.3))), 0.6, 0.3), 0.005, 0.2), 0.65)
+    knock = level(band(pack("metal_hit_05"), 80, 4000))
+    save("S_Valve_Jam", fade(room(mix((0, knock), (0.1, 0.5 * level(band(pitch(tape("G27-02", 13.1, 13.6), 0.55), 400, 6000))), (0.34, 0.6 * knock)), 0.5, 0.3), 0.001, 0.1), 0.7)
+
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
