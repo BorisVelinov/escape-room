@@ -74,7 +74,14 @@
 | R29-03 Long Rumble for Earthquake or Explosion | [Red Library Explosions](https://archive.org/details/Red_Library_Explosions) | тътен при претоварване, нисък рев в съскането |
 | G27-02 Metal Squeak | [GOLD TAPE 27](https://archive.org/details/GOLD_TAPE_27_Creaks) | скърцане на вентилите |
 
-Вентилите ползват и R16-30 от по-горната таблица, а капките в коридора са S_Drip от столовата.
+Вентилите ползват и R16-30 от първата таблица, а капките в коридора са S_Drip от столовата.
+
+### Радиорубка
+| Запис | Лента | Звук в играта |
+|---|---|---|
+| COMStatic_Shortwave radio with electrical noises | [SSE Library COMMUNICATIONS](https://archive.org/details/SSE_Library_COMMUNICATIONS) | опитът да се извика помощ, пращенето в лентата, временният шум вместо глас |
+
+Шумът на лентата ползва и съскането WATRStm от горната таблица, а магнетофонът и терминалът ползват звуци от електроотсека и сейфа. Тонът на морзовия код е собствена работа.
 
 ## Звуци: OpenGameArt, CC0
 | Ресурс | Звук в играта |
@@ -96,8 +103,10 @@
 | Корпус, врата, табло, бушони, лампи, тръби, кабели, шкафове, маса, сандък | `Nerey/Tools/models/make_models.py` (Blender) |
 | Стени, мебели, посуда, книги, сейф, ключ, карта и дневник от загадка 2 | `Nerey/Tools/models/cabin.py` |
 | Снимки, бележка, график, морска карта и табели от загадка 2 | `Nerey/Tools/models/cabin_signs.py`, `cake_photo.py` |
-| Коридорът с пара, тръбите, решетката, манометърът, вентилите и входът на радиорубката | `Nerey/Tools/models/steam.py` |
+| Коридорът с пара, тръбите, решетката, манометърът и вентилите | `Nerey/Tools/models/steam.py` |
 | Скалата и табелите от загадка 3, капките конденз и облачето пара | `Nerey/Tools/models/steam_signs.py` |
+| Обвивката на радиорубката и входа на реактора, лентата и телеграмата | `Nerey/Tools/models/radio.py` |
+| Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |

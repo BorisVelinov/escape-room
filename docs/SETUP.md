@@ -1,6 +1,6 @@
 # Инструменти и настройка
 
-Проверено на 25.12.2026, след загадка 3. Версиите и пътищата са сверени с компютъра същия ден.
+Проверено на 25.12.2026, след загадка 4, етап А. Версиите и пътищата са сверени с компютъра същия ден.
 
 Репо: https://github.com/BorisVelinov/escape-room, клон `main`. Работи се направо в него. Всички команди се пускат от корена на репото.
 
@@ -88,6 +88,17 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Билд Shipping | тръгва нормално при много поредни пускания, проверен е само до началото. От същия код е като тествания Development |
 | Не е проверено | игра от човек, друг компютър, цели 60 минути |
 
+Загадка 4, етап А (прости форми):
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 13 от 13 минават |
+| Цялата игра | автоматичният играч минава четирите загадки през Unreal, от събуждането до края. Кода 725 прочита от лампичката и таблицата |
+| Врати и предмети | `check_layout.py`: 0 проблема; всички шкафове се отварят |
+| Скорост през Unreal, 1920x1080 | цялата игра 93 FPS средно, 64 за най-бавния 1%; коридорът с пара 70 и 61; радиорубката 109 и 99 |
+| Звук | записан: на позиция 4 тонът е с около 13 dB над фона, на 1 се чува само шум. Без претоварване. Не е слушан от човек |
+| Не е проверено | билд извън Unreal (етап Б), игра от човек |
+| За етап Б | ръката с часовника прегаря от лампата в радиорубката |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -119,6 +130,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/SourceAssets` | модели (FBX), табели, снимки, звуци и картинки за инвентара, от които се прави съдържанието |
 | `Nerey/Tools/models/cabinets.py` | всички шкафове, чекмеджета и предмети за объркване |
 | `Nerey/Tools/models/steam.py`, `steam_signs.py`, `steam_layout.py` | коридорът с пара: модели, табели, скала, капки, облаче пара |
+| `Nerey/Tools/models/radio.py` | обвивката на радиорубката и входа на реактора, лентата и телеграмата |
 | `Nerey/Tools/check_launch.py` | пуска готовата игра много пъти и брои замръзванията |
 | `Nerey/Saved/layout.json` | къде е всичко в нивото, за `check_layout.py` |
 | `Nerey/SourceAssets/Downloads` | свалените CC0 файлове, не са в Git |
@@ -129,9 +141,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" NereyEditor Win64 Development -Project="$PWD\Nerey\Nerey.uproject" -WaitMutex
 ```
 
-Бързи тестове (комбинации, табло, сейф, врата с карта, налягане и вентили, инвентар, таймер, загуба):
+Бързи тестове (комбинации, табло, сейф, врата с карта, налягане и вентили, морзов ритъм, филтър, магнетофон, терминал, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Systems+Nerey.Game" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -144,11 +156,14 @@ Unreal Editor се отваря, C++ проектът се компилира и
 |---|---|---|
 | `Nerey.Cabinets` | отваря всички шкафове и проверява, че всеки предмет се стига | `Cabinets` |
 | `Nerey.Steam` | само загадка 3, решена с А-Б-Б-А (цялата игра я решава с А-Б-А-Б) | `Playthrough` |
+| `Nerey.Radio` | само загадка 4, до края на прототипа. Чете кода по лампичката и таблицата | `Playthrough` |
 | `Nerey.Watch` | ръката с часовника на различна светлина | `Watch` |
 | `Nerey.Turn` | поредни кадри при въртене на камерата | `Turn` |
 | `Nerey.Icons` | предметите за инвентара | `Icons` |
 
 Снимки на отсека от избрани места, без ток и с ток, в `Nerey/Saved/Screenshots/Photo`: същата команда с `Nerey.Photo` вместо `Nerey.Playthrough`. С `-PhotoOnly=_steam_` снима само местата с това в името и само с ток.
+
+Звукът от `Nerey.Radio` е в `Nerey/Saved/BouncedWavFiles/Radio.wav`.
 
 Коя част от кадъра колко време отнема в парата: `-ProfileSteam` към теста `Nerey.Steam`, с `r.ProfileGPU.ShowUI 0, ` пред `Automation RunTests`. Таблицата излиза в лога.
 
@@ -226,6 +241,8 @@ uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\steam_s
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\check_layout.py
 ```
 
+Гласът на капитана: сложи двата истински записа върху `Nerey/SourceAssets/Audio/S_Captain_1.wav` („ЦЕРБЕР слуша гласовете ни.“) и `S_Captain_2.wav` („Затова ще го кажа на стария език.“), после пусни `build_prototype.py` с `$env:NEREY_STEPS = "sounds"` и `$env:NEREY_ONLY = "^S_Captain"`. Субтитрите и началото на морзовия код сами се нагаждат по дължината. Махни и реда за `S_Captain_` в `make_sounds.py`, за да не ги презапише с шум.
+
 Нов предмет в инвентара има нужда от картинка: `build_prototype.py` със стъпка `items`, после играта с теста `Nerey.Icons`, после командата долу и пак `build_prototype.py` със стъпки `icons,items`.
 ```powershell
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
@@ -262,7 +279,9 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - [ ] Билдът да се пробва на друг компютър.
 - [ ] Цели 60 минути игра без прекъсване.
 - [ ] По желание: коренът на замръзването след насилствено прекъсване (виж „Известни проблеми“).
-- [ ] Загадка 4: само след изрична задача.
+- [x] Загадка 4, етап А: с прости форми.
+- [ ] Загадка 4, етап Б: само след „да“ от автора.
+- [ ] Загадка 5: само след изрична задача.
 
 ## Известни проблеми
 - **Бутоните Install Engine и + в Epic Launcher не реагират:** познат проблем. Помогна пълно затваряне и ново пускане на Launcher-а.
@@ -302,6 +321,8 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.
 - **archive.org връща грешка 500:** временно е. `fetch_assets.py` пробва сам още няколко пъти.
+- **`build_prototype.py` пише „A required widget binding was not found“:** ново поле в C++ клас на интерфейса, а старият Widget още го няма. Етап `ui` го прави наново и грешката изчезва при следващото пускане.
+- **Картинката на фенера се появява след `make_icons.py`:** той не влиза в инвентара. Изтрий `T_Icon_Flashlight` преди commit.
 - **В лога на билда пише „Failed to load VtuneApi.dll“ и подобни:** нормално е, това са инструменти за измерване, които ги няма.
 - **Windows може да предупреди за непознато приложение:** билдът няма цифров подпис.
 - **Claude Code и AppData:** приложението може да вижда свое копие на нови папки в `%APPDATA%` и `%LOCALAPPDATA%`. Заради това `uv` даде грешка „Missing expected target directory“. Команди, които създават файлове там, се пускат от истински терминал.
