@@ -66,6 +66,16 @@
 | G53-16 Water Drip | [GOLD TAPE 53-54](https://archive.org/details/GOLD_TAPE_53_54_Water) | капеща чешма в столовата |
 | CLOCKTick_Bomb timing device; mechanical timer | [SSE Library CLOCKS](https://archive.org/details/SSE_Library_CLOCKS) | будилник в каютата |
 
+### Коридор с пара
+| Запис | Лента | Звук в играта |
+|---|---|---|
+| WATRStm_Steam or air hissing | [SSE Library WATER](https://archive.org/details/SSE_Library_WATER) | съскане на парата |
+| WATRStm_Large burst of steam | същата | претоварване и затихване след решението |
+| R29-03 Long Rumble for Earthquake or Explosion | [Red Library Explosions](https://archive.org/details/Red_Library_Explosions) | тътен при претоварване, нисък рев в съскането |
+| G27-02 Metal Squeak | [GOLD TAPE 27](https://archive.org/details/GOLD_TAPE_27_Creaks) | скърцане на вентилите |
+
+Вентилите ползват и R16-30 от по-горната таблица, а капките в коридора са S_Drip от столовата.
+
 ## Звуци: OpenGameArt, CC0
 | Ресурс | Звук в играта |
 |---|---|
@@ -78,7 +88,7 @@
 |---|---|---|
 | Шрифт Roboto (интерфейс и табели) | Unreal Engine 5.9 | Apache 2.0 |
 | Шрифт [Bad Script](https://github.com/google/fonts/tree/main/ofl/badscript) (ръкописният текст) | Google Fonts | SIL Open Font License 1.1 |
-| Куб за искрите, дима (и частите, които C++ сменя с модели) | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
+| Куб, плоскост и сфера за искрите, дима, парата, капките и невидимите стени (и частите, които C++ сменя с модели) | Unreal Engine 5.9, `/Engine/BasicShapes` | Unreal Engine EULA |
 
 ## Собствена работа
 | Ресурс | Как се прави |
@@ -86,6 +96,8 @@
 | Корпус, врата, табло, бушони, лампи, тръби, кабели, шкафове, маса, сандък | `Nerey/Tools/models/make_models.py` (Blender) |
 | Стени, мебели, посуда, книги, сейф, ключ, карта и дневник от загадка 2 | `Nerey/Tools/models/cabin.py` |
 | Снимки, бележка, график, морска карта и табели от загадка 2 | `Nerey/Tools/models/cabin_signs.py`, `cake_photo.py` |
+| Коридорът с пара, тръбите, решетката, манометърът, вентилите и входът на радиорубката | `Nerey/Tools/models/steam.py` |
+| Скалата и табелите от загадка 3, капките конденз и облачето пара | `Nerey/Tools/models/steam_signs.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |
