@@ -10,9 +10,11 @@
 #include "Player/NereyCharacter.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/SteamValves.h"
 #include "Tests/AutomationCommon.h"
 #include "World/HingedDoor.h"
 #include "World/NereyLamp.h"
+#include "World/SteamLeak.h"
 
 namespace
 {
@@ -220,6 +222,132 @@ bool FCardDoorTest::RunTest(const FString&)
 	TestTrue(TEXT("Картата я отваря"), !Door->IsLocked() && Door->IsFullyOpen());
 	TestTrue(TEXT("Ключ 1 се пази за загадка 6"), Hero->GetInventory()->Contains(Key));
 	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+namespace
+{
+	int32 StepFor(TCHAR Valve) { return Valve == TEXT('А') ? 5 : -3; }
+
+	/** Всички редици от А и Б с тази дължина. */
+	TArray<FString> AllTurns(int32 Length)
+	{
+		TArray<FString> Result = { FString() };
+		for (int32 Index = 0; Index < Length; ++Index)
+		{
+			TArray<FString> Next;
+			for (const FString& Turns : Result)
+			{
+				Next.Add(Turns + TEXT("А"));
+				Next.Add(Turns + TEXT("Б"));
+			}
+			Result = MoveTemp(Next);
+		}
+		return Result;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSteamRuleTest, "Nerey.Puzzle3.Rule", UnitFlags)
+bool FSteamRuleTest::RunTest(const FString&)
+{
+	const FSteamRule Rule;
+	TArray<FString> Shortest;
+	for (int32 Length = 1; Length <= 4; ++Length)
+	{
+		for (const FString& Turns : AllTurns(Length))
+		{
+			int32 Pressure = Rule.Start;
+			for (int32 Index = 0; Index < Turns.Len(); ++Index)
+			{
+				const int32 Before = Pressure;
+				const int32 Step = StepFor(Turns[Index]);
+				const EValveTurn Result = Rule.Turn(Pressure, Step);
+				TestEqual(Turns + TEXT(": под 0 нищо не се променя"), Pressure, Before + Step < 0 ? Before : Before + Step);
+				TestEqual(Turns + TEXT(": заяжда само под 0"), Result == EValveTurn::Jammed, Before + Step < 0);
+				TestEqual(Turns + TEXT(": изпуска само над 10"), Result == EValveTurn::Burst, Before + Step > 10);
+				TestEqual(Turns + TEXT(": решена само при точно 6"), Result == EValveTurn::Solved, Before + Step == 6);
+				if (Result == EValveTurn::Burst)
+				{
+					break;
+				}
+				if (Result == EValveTurn::Solved)
+				{
+					Shortest.AddUnique(Turns.Left(Index + 1));
+					break;
+				}
+			}
+		}
+	}
+	Shortest.Sort();
+	TestEqual(TEXT("Най-кратките решения"), FString::Join(Shortest, TEXT(",")), FString(TEXT("АБАБ,АББА")));
+
+	int32 AtLimit = 5;
+	TestEqual(TEXT("Точно 10 още е позволено"), Rule.Turn(AtLimit, 5), EValveTurn::Changed);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSteamValvesTest, "Nerey.Puzzle3.Valves", UnitFlags)
+bool FSteamValvesTest::RunTest(const FString&)
+{
+	// Третата редица минава през заяждане и през претоварване и пак се решава: важи стойността, не редът.
+	for (const FString Turns : { FString(TEXT("АБАБ")), FString(TEXT("АББА")), FString(TEXT("БАААББА")) })
+	{
+		FTestWorldWrapper Wrapper;
+		if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+		{
+			Wrapper.ForwardErrorMessages(this);
+			return false;
+		}
+		ASteamValves* Valves = Wrapper.GetTestWorld()->SpawnActor<ASteamValves>();
+		ASteamLeak* Leak = Wrapper.GetTestWorld()->SpawnActor<ASteamLeak>();
+		Valves->AddReceiver(Leak);
+		TestEqual(TEXT("Започва от 2"), Valves->GetPressure(), 2);
+
+		int32 Expected = 2;
+		for (int32 Index = 0; Index < Turns.Len(); ++Index)
+		{
+			const FString Name = FString::Printf(TEXT("%s, завъртане %d"), *Turns, Index + 1);
+			const int32 Valve = Turns[Index] == TEXT('А') ? 0 : 1;
+			const int32 Next = Expected + StepFor(Turns[Index]);
+			const float Before = Valves->GetShownPressure();
+			TestTrue(Name + TEXT(": парата още е пусната"), Leak->IsActive() && !Valves->IsSolved());
+			TestTrue(Name + TEXT(": вентилът се върти"), Valves->TurnValve(Valve));
+			TestFalse(Name + TEXT(": докато се върти, не приема второ"), Valves->TurnValve(Valve));
+
+			if (Next < 0)
+			{
+				TestTrue(Name + TEXT(": заяжда"), Valves->IsJammed());
+				TickFor(Wrapper, 1.3f);
+				TestEqual(Name + TEXT(": налягането е същото"), Valves->GetPressure(), Expected);
+				TestTrue(Name + TEXT(": стрелката не мърда"), FMath::IsNearlyEqual(Valves->GetShownPressure(), Before, 0.05f));
+				continue;
+			}
+			TickFor(Wrapper, 0.1f);
+			const float Early = Valves->GetShownPressure();
+			TestTrue(Name + TEXT(": стрелката тръгва плавно"), FMath::Abs(Early - Before) > 0.05f && FMath::Abs(Early - Next) > 0.5f);
+
+			if (Next > 10)
+			{
+				TickFor(Wrapper, 1.2f);
+				TestTrue(Name + TEXT(": тръбата изпуска"), Leak->IsBursting() && Leak->IsActive());
+				TickFor(Wrapper, 8.4f);
+				TestTrue(Name + TEXT(": близо 10 секунди е блокиран"), Valves->IsBlocked() && !Valves->TurnValve(0) && !Valves->TurnValve(1));
+				TickFor(Wrapper, 1.8f);
+				TestFalse(Name + TEXT(": после пак работи"), Valves->IsBlocked() || Leak->IsBursting());
+				Expected = 2;
+			}
+			else
+			{
+				TickFor(Wrapper, 2.2f);
+				Expected = Next;
+			}
+			TestEqual(Name + TEXT(": налягането"), Valves->GetPressure(), Expected);
+			TestTrue(Name + TEXT(": стрелката е стигнала"), FMath::IsNearlyEqual(Valves->GetShownPressure(), static_cast<float>(Expected), 0.1f));
+		}
+		TestTrue(Turns + TEXT(": решена и парата спира"), Valves->IsSolved() && !Leak->IsActive());
+		TestFalse(Turns + TEXT(": решените вентили не се въртят"), Valves->TurnValve(0));
+		Wrapper.ForwardErrorMessages(this);
+	}
 	return true;
 }
 

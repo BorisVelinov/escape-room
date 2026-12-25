@@ -29,6 +29,10 @@ public:
 	/** Предмет от стаята: фенерът отива в ръката, останалото в инвентара. */
 	void ReceiveItem(UItemDefinition* Item);
 
+	/** Тресе погледа и утихва за толкова секунди. */
+	void Shake(float Seconds);
+	bool IsShaking() const { return ShakeTime > 0.f; }
+
 	UCameraComponent* GetCamera() const { return Camera; }
 	UInventoryComponent* GetInventory() const { return Inventory; }
 	UInteractionComponent* GetInteraction() const { return Interaction; }
@@ -62,6 +66,10 @@ protected:
 	/** Накъде надолу гледа героят, когато вдигне ръката. */
 	UPROPERTY(EditDefaultsOnly, Category = "Look")
 	float WatchGazePitch = -30.f;
+
+	/** Най-силното тресене в градуси. */
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float ShakeAngle = 1.6f;
 
 	/** Колко секунди трае събуждането. */
 	UPROPERTY(EditDefaultsOnly, Category = "Wake Up")
@@ -114,6 +122,7 @@ private:
 	void FinishWakeUp();
 	void UpdateSteps(float DeltaTime);
 	void UpdateGaze();
+	void UpdateShake(float DeltaTime);
 	void ShowHint(const FText& Text, float Seconds);
 
 	UPROPERTY(Transient)
@@ -125,6 +134,8 @@ private:
 	FText Hint;
 	FTimerHandle HintTimer;
 	float WakeUpTime = 0.f;
+	float ShakeTime = 0.f;
+	float ShakeDuration = 1.f;
 	float StepDistance = 0.f;
 	int32 LastStep = INDEX_NONE;
 	int32 StepCount = 0;

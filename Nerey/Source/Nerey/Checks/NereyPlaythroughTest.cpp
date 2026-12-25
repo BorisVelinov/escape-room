@@ -23,6 +23,7 @@
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/SteamValves.h"
 #include "Tests/AutomationCommon.h"
 #include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
@@ -33,6 +34,7 @@
 #include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
 #include "World/ReadableSign.h"
+#include "World/SteamLeak.h"
 
 /**
  * Минава прототипа от начало до край с истински клавиши и прави снимки в Saved/Screenshots/Playthrough.
@@ -102,6 +104,21 @@ namespace
 		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetRequiredItem() != nullptr; });
 	}
 
+	ASteamValves* GetValves()
+	{
+		return FindActor<ASteamValves>([](ASteamValves&) { return true; });
+	}
+
+	ASteamLeak* GetLeak()
+	{
+		return FindActor<ASteamLeak>([](ASteamLeak&) { return true; });
+	}
+
+	AHingedDoor* GetRadioDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetActorLocation().X > 2000.0; });
+	}
+
 	bool HasItem(const TCHAR* AssetName)
 	{
 		return GetHero()->GetInventory()->GetItems().ContainsByPredicate([&](const UItemDefinition* Item) { return GetNameSafe(Item) == AssetName; });
@@ -139,7 +156,18 @@ namespace
 class FPlaythroughCommand : public IAutomationLatentCommand
 {
 public:
-	explicit FPlaythroughCommand(FAutomationTestBase* InTest) : Test(InTest) { BuildSteps(); }
+	/** bSteamOnly: прескача загадки 1 и 2 и решава третата по другия верен начин. */
+	FPlaythroughCommand(FAutomationTestBase* InTest, bool bSteamOnly) : Test(InTest)
+	{
+		if (bSteamOnly)
+		{
+			BuildSteamSteps();
+		}
+		else
+		{
+			BuildSteps();
+		}
+	}
 
 	virtual bool Update() override
 	{
@@ -319,6 +347,10 @@ private:
 
 	static void ClickSlot(const TCHAR* AssetName)
 	{
+		if (!GetPlayer()->GetInventoryPanel())
+		{
+			return;
+		}
 		for (const UItemDefinition* Item : GetHero()->GetInventory()->GetItems())
 		{
 			if (GetNameSafe(Item) == AssetName)
@@ -444,6 +476,130 @@ private:
 		Check(TEXT("До последната врата таймерът тече"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
 	}
 
+	void TurnValve(TCHAR Name)
+	{
+		const int32 Valve = Name == TEXT('А') ? 0 : 1;
+		Use(FString(TEXT("вентил ")) + Name, [Valve] { return GetValves()->GetValvePart(Valve)->GetComponentLocation(); },
+			[Valve](UPrimitiveComponent* Part) { return Part->GetAttachParent() == GetValves()->GetValvePart(Valve)->GetAttachParent(); });
+	}
+
+	/** Опитва да мине с W и гледа докъде е стигнал. Парата е около X = 1580. */
+	void TryToPass()
+	{
+		Do(TEXT("опит да мине"), [this] { Farthest = 0.0; AimAt(FVector(2000.0, 0.0, 165.0)); SendKey(EKeys::W, IE_Pressed); });
+		Add(TEXT("върви срещу парата"), [this](double Time)
+		{
+			Farthest = FMath::Max(Farthest, GetHero()->GetActorLocation().X);
+			return Time >= 4.0;
+		});
+		TakeShot(TEXT("31_steam_push"));
+		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
+		Wait(0.8);
+		Check(TEXT("Стигнал е до парата"), [this] { return Farthest > 1440.0; });
+		Check(TEXT("Парата не го пуска"), [this] { return Farthest < 1560.0; });
+		Check(TEXT("Парата го е избутала назад"), [] { return GetHero()->GetActorLocation().X < 1485.0; });
+		Check(TEXT("Парата не убива"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+	}
+
+	void PlayPuzzle3(const FString& Solution)
+	{
+		WalkTo(TEXT("коридора с пара"), [] { return FVector(1100.0, 0.0, 100.0); }, 15.f);
+		Check(TEXT("След картата играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning() && !GetPlayer()->GetScreen(); });
+		Do(TEXT("време в началото на коридора"), [this] { SavedTime = GetCountdown()->GetRemainingSeconds(); SavedClock = FPlatformTime::Seconds(); });
+		Do(TEXT("поглед напред"), [] { AimAt(FVector(1600.0, 0.0, 130.0)); });
+		Wait(1.0);
+		TakeShot(TEXT("30_steam_hall"));
+		TryToPass();
+
+		const auto Front = [] { return FVector(1420.0, 30.0, 100.0); };
+		WalkTo(TEXT("манометъра"), Front, 12.f);
+		Do(TEXT("поглед към манометъра"), [] { AimAt(FVector(1420.0, -70.0, 140.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("32_gauge"));
+		Check(TEXT("Налягането започва от 2"), [] { return GetValves()->GetPressure() == 2; });
+
+		TurnValve(TEXT('Б'));
+		Check(TEXT("Под 0 вентилът заяжда"), [] { return GetValves()->IsJammed() && GetValves()->GetPressure() == 2; });
+		Wait(1.2);
+
+		TurnValve(TEXT('А'));
+		Wait(1.3);
+		Check(TEXT("А вдига до 7"), [] { return GetValves()->GetPressure() == 7; });
+		TurnValve(TEXT('А'));
+		Wait(1.1);
+		Check(TEXT("Над 10 тръбата изпуска, а екранът се тресе"), [] { return GetValves()->IsBlocked() && GetLeak()->IsBursting() && GetHero()->IsShaking(); });
+		Wait(0.3);
+		TakeShot(TEXT("33_burst"));
+		Wait(3.6);
+		Check(TEXT("Тресенето утихва"), [] { return !GetHero()->IsShaking() && !GetLeak()->IsBursting(); });
+		TurnValve(TEXT('А'));
+		Wait(0.3);
+		Check(TEXT("Блокираният вентил не се върти"), [] { return GetValves()->IsBlocked() && GetValves()->GetPressure() == 2; });
+		TryToPass();
+		WalkTo(TEXT("манометъра"), Front, 12.f);
+		Add(TEXT("вентилите се освобождават"), [](double) { return !GetValves()->IsBlocked(); }, 12.0);
+
+		for (const TCHAR Valve : Solution)
+		{
+			Check(TEXT("Преди 6 парата тече"), [] { return GetLeak()->IsActive() && !GetValves()->IsSolved(); });
+			TurnValve(Valve);
+			Wait(1.4);
+		}
+		Check(Solution + TEXT(" спира парата"), [] { return GetValves()->IsSolved() && GetValves()->GetPressure() == 6 && !GetLeak()->IsActive(); });
+		Wait(1.0);
+		Check(TEXT("С парата угасва и червената лампа"), [] { return !FindActor<ANereyLamp>([](ANereyLamp& L) { return L.IsEmergency() && L.GetActorLocation().X > 1034.0 && L.GetBrightness() > 0.f; }); });
+		TakeShot(TEXT("34_solved_gauge"));
+		Do(TEXT("поглед напред"), [] { AimAt(FVector(2000.0, 0.0, 130.0)); });
+		Wait(1.5);
+		TakeShot(TEXT("35_steam_gone"));
+
+		const auto RadioDoor = [] { return FVector(2082.0, 0.0, 130.0); };
+		WalkTo(TEXT("радиорубката"), RadioDoor, 95.f);
+		TakeShot(TEXT("36_radio_door"));
+		Check(TEXT("Пътят е свободен"), [] { return GetHero()->GetActorLocation().X > 1950.0; });
+		Use(TEXT("вратата на радиорубката"), RadioDoor, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetRadioDoor(); });
+		Wait(3.2);
+		Check(TEXT("Вратата на радиорубката се отваря без ключ"), [] { return GetRadioDoor()->IsFullyOpen(); });
+		Check(TEXT("Таймерът не е спирал в коридора"), [this]
+		{
+			const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds();
+			return GetPhase() == EGamePhase::Playing && FMath::Abs(Spent - (FPlatformTime::Seconds() - SavedClock)) < 0.2;
+		});
+	}
+
+	void WalkToTheEnd()
+	{
+		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(2300.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
+		Wait(0.4);
+		TakeShot(TEXT("40_end"));
+		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
+		Check(TEXT("Краят е след вратата на радиорубката"), [] { return GetHero()->GetActorLocation().X > 2100.0; });
+	}
+
+	void BuildSteamSteps()
+	{
+		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
+		WaitUntilAwake();
+		Tap(EKeys::Tab);
+		Do(TEXT("направо в коридора с пара, с ток"), []
+		{
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
+			{
+				if (!Lamp->IsEmergency())
+				{
+					Lamp->OnPuzzleResult(EPuzzleResult::Solved);
+				}
+			}
+			GetHero()->SetActorLocation(FVector(1070.0, 0.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics);
+		});
+		Wait(1.5);
+		Do(TEXT("начало на измерването"), [this] { bMeasure = true; });
+		PlayPuzzle3(TEXT("АББА"));
+		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
+		WalkToTheEnd();
+	}
+
 	void PullLever()
 	{
 		Use(TEXT("лоста"), [] { return GetPanel()->GetLeverPart()->Bounds.Origin; },
@@ -463,7 +619,7 @@ private:
 	void BuildSteps()
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
-		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 150.f); });
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 210.f); });
 		Wait(1.0);
 		TakeShot(TEXT("01_black"));
 		Add(TEXT("първо отваряне на очите"), [](double) { return GetHero()->GetEyeOpenness() > 0.6f; });
@@ -594,24 +750,26 @@ private:
 		});
 		Check(TEXT("Аварийните лампи са угасени, а другите светят"), []
 		{
-			return FindActor<ANereyLamp>([](ANereyLamp& L) { return L.GetBrightness() != (L.IsEmergency() ? 0.f : 1.f); }) == nullptr;
+			// Червената лампа в коридора с пара чака загадка 3.
+			return FindActor<ANereyLamp>([](ANereyLamp& L)
+			{
+				const bool bSteam = L.GetActorLocation().X > 1034.0;
+				return L.GetBrightness() != (L.IsEmergency() && !bSteam ? 0.f : 1.f);
+			}) == nullptr;
 		});
 		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));
 		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
 		PlayPuzzle2();
+		PlayPuzzle3(TEXT("АБАБ"));
 		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
 		Do(TEXT("край на звукозаписа"), []
 		{
 			UAudioMixerBlueprintLibrary::StopRecordingOutput(GetGameWorld(), EAudioRecordingExportType::WavFile, TEXT("Playthrough"), FString());
 		});
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
-		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(1250.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
-		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
-		Wait(0.4);
-		TakeShot(TEXT("30_end"));
-		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
+		WalkToTheEnd();
 
 		// Рестарт и загуба.
 		Do(TEXT("рестарт"), [] { GetPlayer()->GetScreen()->GetRestartButton()->OnClicked.Broadcast(); });
@@ -621,10 +779,10 @@ private:
 		Check(TEXT("След рестарт пак е 60:00"), [] { return GetCountdown()->GetRemainingSeconds() > 3598.0; });
 		Do(TEXT("превъртане до последните 3 секунди"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 3.0); });
 		Wait(1.0);
-		TakeShot(TEXT("31_last_seconds"));
+		TakeShot(TEXT("41_last_seconds"));
 		Add(TEXT("загуба"), [](double) { return GetPhase() == EGamePhase::Lost; }, 5.0);
 		Wait(0.4);
-		TakeShot(TEXT("32_lost"));
+		TakeShot(TEXT("42_lost"));
 		Check(TEXT("Екранът за загуба"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Загуби"); });
 	}
 
@@ -652,6 +810,8 @@ private:
 	double StepStart = -1.0;
 	double StuckSince = -1.0;
 	double SavedTime = 0.0;
+	double SavedClock = 0.0;
+	double Farthest = 0.0;
 	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
 	bool bMeasure = false;
@@ -661,7 +821,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomat
 bool FPlaythroughTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
-	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, false));
+	return true;
+}
+
+/** Само загадка 3, за бърза проверка. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSteamPlayTest, "Nerey.Steam", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FSteamPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, true));
 	return true;
 }
 

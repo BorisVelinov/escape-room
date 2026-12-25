@@ -110,7 +110,28 @@ void ANereyCharacter::Tick(float DeltaTime)
 	{
 		UpdateSteps(DeltaTime);
 		UpdateGaze();
+		UpdateShake(DeltaTime);
 	}
+}
+
+void ANereyCharacter::Shake(float Seconds)
+{
+	ShakeTime = ShakeDuration = FMath::Max(Seconds, 0.1f);
+}
+
+void ANereyCharacter::UpdateShake(float DeltaTime)
+{
+	if (ShakeTime <= 0.f)
+	{
+		return;
+	}
+	ShakeTime = FMath::Max(0.f, ShakeTime - DeltaTime);
+	// Само камерата: мерникът и ходенето остават там, където ги е насочил играчът.
+	const float Power = FMath::Square(ShakeTime / ShakeDuration);
+	const float Time = (ShakeDuration - ShakeTime) * 14.f;
+	const auto Noise = [Power, Time](float Row) { return FMath::PerlinNoise2D(FVector2D(Time, Row)) * Power; };
+	Camera->AddLocalRotation(FRotator(Noise(3.7f) * ShakeAngle * 2.f, Noise(11.3f) * ShakeAngle * 1.5f, Noise(23.9f) * ShakeAngle * 2.f));
+	Camera->SetRelativeLocation(StandingEyes + FVector(0.0, Noise(31.1f), Noise(47.7f)) * 3.0);
 }
 
 void ANereyCharacter::UpdateGaze()

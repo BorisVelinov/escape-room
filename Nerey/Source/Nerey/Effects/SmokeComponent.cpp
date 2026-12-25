@@ -21,6 +21,19 @@ USmokeComponent::USmokeComponent()
 	NumCustomDataFloats = 2;
 }
 
+void USmokeComponent::Setup(const FSteamLook& Look)
+{
+	Rate = Look.Rate;
+	Life = Look.Life;
+	RiseSpeed = Look.RiseSpeed;
+	Size = Look.Size;
+	Area = Look.Area;
+	Drift = Look.Drift;
+	Spread = Look.Spread;
+	Drag = Look.Drag;
+	Density = Look.Density;
+}
+
 void USmokeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -28,13 +41,17 @@ void USmokeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	Pending += bEmitting ? DeltaTime * Rate : 0.f;
 	for (; Pending >= 1.f; Pending -= 1.f)
 	{
-		Puffs.Add({ GetComponentLocation() + FMath::VRand() * 4.0,
-			FVector(FMath::FRandRange(-4.0, 4.0), FMath::FRandRange(-9.0, -1.0), RiseSpeed * FMath::FRandRange(0.7, 1.3)),
+		// Самата плочка не се върти с актьора, затова посоките минават през него.
+		const FQuat Turn = GetOwner()->GetActorQuat();
+		Puffs.Add({ GetComponentLocation() + Turn.RotateVector(FMath::RandPointInBox(FBox(-Area, Area))),
+			FVector(FMath::FRandRange(-4.0, 4.0), FMath::FRandRange(-9.0, -1.0), RiseSpeed * FMath::FRandRange(0.7, 1.3))
+				+ Turn.RotateVector(Drift) + FMath::VRand() * Spread,
 			0.f, FMath::FRandRange(0.f, 360.f), FMath::FRand() });
 	}
 	for (FPuff& Puff : Puffs)
 	{
 		Puff.Age += DeltaTime;
+		Puff.Velocity *= FMath::Exp(-Drag * DeltaTime);
 		const double Free = FMath::Clamp((CeilingHeight - Puff.Location.Z) / 45.0, 0.0, 1.0);
 		Puff.Location += FVector(Puff.Velocity.X * (2.4 - Free), Puff.Velocity.Y * (2.4 - Free), Puff.Velocity.Z * Free) * DeltaTime;
 		Puff.Roll += (Puff.Seed - 0.5f) * 22.f * DeltaTime;
@@ -68,7 +85,7 @@ void USmokeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	for (int32 Index = 0; Index < Puffs.Num(); ++Index)
 	{
 		const float Share = Puffs[Index].Age / Life;
-		SetCustomDataValue(Index, 0, FMath::Min(Share * 6.f, 1.f) * FMath::Square(1.f - Share), false);
+		SetCustomDataValue(Index, 0, Density * FMath::Min(Share * 6.f, 1.f) * FMath::Square(1.f - Share), false);
 		SetCustomDataValue(Index, 1, Puffs[Index].Seed, false);
 	}
 	if (!Transforms.IsEmpty())

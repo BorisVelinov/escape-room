@@ -1,4 +1,4 @@
-"""Сглобява загадки 1 и 2: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
+"""Сглобява загадки 1, 2 и 3: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
 
 ВНИМАНИЕ: пренаписва L_Electrical и WBP_*. Ръчните промени в тях се губят.
 Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
@@ -13,7 +13,7 @@ import unreal
 
 # Само ресурсите, чието име съдържа това (регулярен израз). За textures, models и sounds.
 ONLY = os.environ.get("NEREY_ONLY", "")
-STEPS = os.environ.get("NEREY_STEPS", "textures,materials,models,sounds,icons,items,ui,blueprints,level").split(",")
+STEPS = os.environ.get("NEREY_STEPS", "textures,materials,simple,models,sounds,icons,items,ui,blueprints,level").split(",")
 
 ROOT = "/Game/Nerey"
 EAL = unreal.EditorAssetLibrary
@@ -21,6 +21,7 @@ MEL = unreal.MaterialEditingLibrary
 WBE = unreal.WidgetBlueprintEditorSubsystem
 TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 CUBE = unreal.load_asset("/Engine/BasicShapes/Cube")
+CYLINDER = unreal.load_asset("/Engine/BasicShapes/Cylinder")
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "SourceAssets")
 DOWNLOADS = os.path.join(SOURCE, "Downloads")
 sys.dont_write_bytecode = True
@@ -394,13 +395,23 @@ DETAIL_GAIN = {"green_metal_rust": 16.0, "scuffed_cement": 6.6, "denim_fabric_05
                "lacquered_cherry_wood": 61.0, "poly_wool_herringbone": 5.4, "cotton_jersey": 2.3, "brown_leather": 24.0, "rust_coarse_01": 15.0}
 
 
-def surface_instance(name):
+def surface_instance(name, simple=False):
+    """simple: за кубове и цилиндри. Те нямат цвят по върховете и иначе ръждясват целите."""
     texture, rgb, roughness, metallic, wear, extra = SURFACES[name]
     path = f"Textures/T_{texture}"
-    instance(f"MI_{name}", asset("Materials/M_Surface"),
+    instance(f"MI_Simple_{name}" if simple else f"MI_{name}", asset("Materials/M_Surface"),
              {"BaseColor": f"{path}_diffuse", "BaseNormal": f"{path}_nor_dx", "BaseARM": f"{path}_arm"}, {"Color": rgb},
-             {"Roughness": roughness, "Metallic": metallic, "Wear": wear,
-              "EdgeWear": 0.42 if wear > 0.1 else 0.0, "DetailGain": DETAIL_GAIN[texture], **extra})
+             {"Roughness": roughness, "Metallic": metallic, "Wear": wear * 0.5 if simple else wear,
+              "EdgeWear": 0.42 if wear > 0.1 and not simple else 0.0, "DetailGain": DETAIL_GAIN[texture], **extra})
+
+
+# Прости форми за етап А на нова загадка.
+SIMPLE = ("PaintUpper", "PaintLower", "PaintGrey", "DarkSteel", "Floor", "Red", "PipeBrown", "Galvanized", "Enamel", "Rubber")
+
+
+def build_simple():
+    for name in SIMPLE:
+        surface_instance(name, simple=True)
 
 
 def build_materials():
@@ -891,6 +902,24 @@ def build_blueprints():
     cdo.get_editor_property("smoke").set_material(0, asset("Materials/M_Smoke"))
     finish_blueprint(bp)
 
+    # Загадка 3, етап А: прости форми. Звуците са временни, взети от другите отсеци.
+    bp, cdo = blueprint("BP_SteamValves", unreal.SteamValves)
+    cdo.set_editor_properties({"turn_sound": asset("Audio/S_Lever"), "jam_sound": asset("Audio/S_Fuse"), "burst_sound": asset("Audio/S_Door")})
+    for part, name in (("pipe", "PipeBrown"), ("rim", "DarkSteel"), ("dial", "Enamel"), ("needle", "Red"), ("plate_board", "DarkSteel")):
+        cdo.get_editor_property(part).set_material(0, asset(f"Materials/MI_Simple_{name}"))
+    for parts, name in (("ticks", "Rubber"), ("wheels", "Red"), ("spokes", "Galvanized")):
+        for part in cdo.get_editor_property(parts):
+            part.set_material(0, asset(f"Materials/MI_Simple_{name}"))
+    for caption in cdo.get_editor_property("numbers"):
+        caption.set_editor_property("back_color", color(0.56, 0.55, 0.5))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_SteamLeak", unreal.SteamLeak)
+    cdo.get_editor_property("pipe").set_material(0, asset("Materials/MI_Simple_PipeBrown"))
+    for steam in ("curtain", "jet", "burst"):
+        cdo.get_editor_property(steam).set_material(0, asset("Materials/M_Smoke"))
+    finish_blueprint(bp)
+
     bp, cdo = blueprint("BP_Atmosphere", unreal.NereyAtmosphere)
     cdo.set_editor_properties({"creak_sounds": sounds("S_Creak"), "reverb": asset("Audio/RE_Compartment")})
     cdo.get_editor_property("rumble").set_editor_property("sound", asset("Audio/S_Rumble"))
@@ -978,7 +1007,7 @@ def ambient(label, sound, location):
 # столовата е при отрицателно Y, каютата при положително. Крайната врата е копие на вратата на електроотсека, преместено с NEXT_DOOR по X.
 NEXT_DOOR = 314
 CABIN = {
-    "Hall": ("Hall_Canteen", "Hall_Cabin", "Hall_Signs", "Steam_Left", "Steam_Right", "Steam_Ceiling", "Steam_Ribs", "Steam_Floor", "Steam_Pipes"),
+    "Hall": ("Hall_Canteen", "Hall_Cabin", "Hall_Signs"),
     "Canteen": ("Canteen_Walls", "Canteen_Floor", "Canteen_Ceiling", "Canteen_Table", "Canteen_Dishes", "Canteen_Galley"),
     "Cabin": ("Cabin_Walls", "Cabin_Floor", "Cabin_Ceiling", "Cabin_Bunk", "Cabin_Desk", "Cabin_Cabinets", "Cabin_Books", "Cabin_Photos"),
 }
@@ -995,8 +1024,58 @@ CABIN_PROPS = (
 )
 
 
+def box(label, center, size, material, folder="Steam", mesh=CUBE, rotation=(0, 0, 0)):
+    """Проста форма за етап А."""
+    actor = place(unreal.StaticMeshActor, label, center, rotation, folder)
+    actor.static_mesh_component.set_static_mesh(mesh)
+    actor.static_mesh_component.set_material(0, asset(f"Materials/MI_Simple_{material}"))
+    actor.set_actor_scale3d(vec([s / 100 for s in size]))
+    return actor
+
+
+# Загадка 3: коридорът с пара е по X от 1034 до 2086 и е широк 160 см. Радиорубката започва след вратата с отместване RADIO_DOOR.
+RADIO_DOOR = 1380
+STEAM_X = 1580
+
+
+def build_steam_hall():
+    """Коридорът с пара и първите метри от радиорубката, с прости форми. Връща лампите, които чакат тока."""
+    x0, x1, x2 = 1022, 700 + RADIO_DOOR + 6, 2400
+    middle, length = (x0 + x1) / 2, x1 - x0
+    box("Steam_Floor", (middle, 0, -5), (length, 190, 10), "Floor")
+    box("Steam_Ceiling", (middle, 0, 245), (length, 190, 10), "PaintUpper")
+    for name, side in (("Left", -1), ("Right", 1)):
+        box(f"Steam_{name}_Low", (middle, side * 87.5, 52), (length, 15, 104), "PaintLower")
+        box(f"Steam_{name}_High", (middle, side * 87.5, 172), (length, 15, 136), "PaintUpper")
+    for i, (y, z, size, material) in enumerate(((-66, 222, 16, "Galvanized"), (-70, 202, 8, "PipeBrown"), (68, 214, 14, "Galvanized"))):
+        box(f"Steam_Pipe_{i}", ((1040 + x1) / 2, y, z), (size, size, x1 - 1040), material, mesh=CYLINDER, rotation=(90, 0, 0))
+
+    leak = place(bp_class("BP_SteamLeak"), "Steam_Leak", (STEAM_X, 0, 0))
+    beacon = lamp("BP_Beacon", "Lamp_Steam_Beacon", (STEAM_X + 170, 0, 239.5))
+    valves = place(bp_class("BP_SteamValves"), "Steam_Valves", (1420, -80, 122), (0, 90, 0))
+    valves.set_editor_property("receivers", [leak, beacon])
+
+    # Радиорубката е само празна стая: играта свършва тук.
+    model("SM_Wall_Door", (RADIO_DOOR, 0, 0), folder="Steam", label="Radio_Wall_Door")
+    door("Radio_Door", (713 + RADIO_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8)
+    start = x1 + 14
+    middle, length = (x1 + x2) / 2, x2 - x1
+    box("Radio_Floor", (middle, 0, -5), (length, 340, 10), "Floor")
+    box("Radio_Ceiling", ((start + x2) / 2, 0, 245), (x2 - start, 340, 10), "PaintUpper")
+    for name, side in (("Left", -1), ("Right", 1)):
+        box(f"Radio_{name}", ((start + x2) / 2, side * 165, 120), (x2 - start, 10, 240), "PaintGrey")
+    box("Radio_End", (x2 + 5, 0, 120), (10, 340, 240), "PaintGrey")
+    plate = place(unreal.ReadableSign, "Radio_Sign", (x1 - 0.5, 0, 227), (0, 180, 0), "Signs")
+    plate.get_editor_property("board").set_material(0, asset("Materials/MI_Simple_DarkSteel"))
+    plate.set_editor_properties({"text": "РАДИОРУБКА", "size": unreal.Vector2D(56, 12), "font_size": 60.0})
+    zone = place(unreal.EndZone, "End_Zone", (850 + RADIO_DOOR, 0, 100))
+    zone.set_actor_scale3d(unreal.Vector(0.8, 3.6, 2.4))
+    return [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (
+        ("Lamp_Steam", 1220, 5.0), ("Lamp_Steam_Valves", 1420, 8.0), ("Lamp_Steam_End", 1960, 6.0), ("Lamp_Radio", 2250, 5.0))]
+
+
 def build_next_rooms():
-    """Коридорът, столовата, каютата и краят. Връща лампите, които чакат тока."""
+    """Коридорът, столовата, каютата и коридорът с пара. Връща лампите, които чакат тока."""
     for folder, names in CABIN.items():
         for name in names:
             actor = model(f"SM_{name}", folder=folder, solid=name != "Hall_Signs")
@@ -1006,12 +1085,11 @@ def build_next_rooms():
         for i, (name, location, rotation) in enumerate(props):
             model(f"SM_{name}", location, rotation, folder, label=f"{folder}_{name}_{i}")
 
-    # Началото на коридора с пара: играта свършва тук.
+    # Вратата към коридора с пара
     model("SM_Wall_Door", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Wall_Door")
     door("Steam_Door", (713 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
-    zone = place(unreal.EndZone, "End_Zone", (850 + NEXT_DOOR, 0, 100))
-    zone.set_actor_scale3d(unreal.Vector(0.8, 2.2, 2.4))
+    steam_lamps = build_steam_hall()
     cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
@@ -1035,7 +1113,7 @@ def build_next_rooms():
     desk_lamp = lamp("BP_Pilot", "Desk_Lamp", (981, 221.7, 121.5), (-90, 0, 0), color=color(1.0, 0.68, 0.36), intensity=2.2, glass_glow=12.0)
     desk_lamp.get_editor_property("light").set_editor_properties({"attenuation_radius": 260.0, "source_radius": 3.0, "cast_shadows": True})
     return [reader, desk_lamp, lamp("BP_Lamp", "Lamp_Canteen", (866, -270, 239.5), (0, 90, 0), intensity=13.0, color=color(1.0, 0.95, 0.84)),
-            lamp("BP_CabinLamp", "Lamp_Cabin", (866, 222, 239.5)), lamp("BP_Lamp", "Lamp_Steam", (1220, 0, 239.5), intensity=2.0)]
+            lamp("BP_CabinLamp", "Lamp_Cabin", (866, 222, 239.5)), *steam_lamps]
 
 
 def build_cabinets():
@@ -1092,7 +1170,8 @@ def save_layout():
     for actor in ACTORS.get_all_level_actors():
         if isinstance(actor, unreal.StaticMeshActor):
             component = actor.static_mesh_component
-            data["static"].append({**where(actor, component), "mesh": component.static_mesh.get_name(), "scale": actor.get_actor_scale3d().x})
+            scale = actor.get_actor_scale3d()
+            data["static"].append({**where(actor, component), "mesh": component.static_mesh.get_name(), "scale": [scale.x, scale.y, scale.z]})
         elif isinstance(actor, unreal.HingedDoor):
             slide = actor.get_editor_property("slide_offset")
             data["doors"].append({
@@ -1178,7 +1257,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "simple": build_simple, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

@@ -19,6 +19,10 @@ meshes = {}
 
 def load(name):
     """Точки в сантиметри в осите на Unreal и триъгълници."""
+    if name in ("Cube", "Cylinder"):
+        # Простите форми на Unreal: стига кутията им.
+        points = np.array([(x, y, z) for x in (-50.0, 50.0) for y in (-50.0, 50.0) for z in (-50.0, 50.0)])
+        meshes[name] = points, [[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]]
     if name not in meshes:
         before = set(bpy.data.objects)
         bpy.ops.import_scene.fbx(filepath=str(PROJECT / "SourceAssets" / "Models" / f"{name}.fbx"))
@@ -44,7 +48,7 @@ def axes(pitch, yaw, roll):
 class Body:
     def __init__(self, label, name, location, rotation, inner=None, scale=1.0, before=0.0):
         points, faces = load(name)
-        points = points * scale + before
+        points = points * np.array(scale) + before
         if inner is not None:
             points = points @ inner[0] + inner[1]
         self.label = label
