@@ -69,6 +69,8 @@ ANereyCharacter::ANereyCharacter()
 	Movement->MaxAcceleration = 900.f;
 	Movement->BrakingDecelerationWalking = 1100.f;
 	Movement->MaxStepHeight = 25.f;
+	// По стълба се върви със същата скорост, а не по-бързо.
+	Movement->bMaintainHorizontalGroundVelocity = false;
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1424 560" width="1424" height="560" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1424" height="560" fill="#fff"/>
+<text x="712.0" y="24.0" font-size="17" text-anchor="middle" fill="#111" font-weight="bold">Напречни разрези (поглед към носа: ляв борд вляво, десен вдясно)</text>
+<circle cx="240" cy="340" r="180.0" fill="#f4f6f8" stroke="#222" stroke-width="6"/>
+<rect x="210.0" y="283.0" width="60.0" height="72.0" fill="#bfe3c4" stroke="#333" />
+<text x="240.0" y="323.3" font-size="12" text-anchor="middle" fill="#111" >Коридор</text>
+<rect x="111.0" y="283.0" width="95.4" height="72.0" fill="#bfe3c4" stroke="#333" />
+<text x="158.7" y="323.3" font-size="12" text-anchor="middle" fill="#111" >2 Столова</text>
+<rect x="273.6" y="283.0" width="65.4" height="72.0" fill="#bfe3c4" stroke="#333" />
+<text x="306.3" y="323.3" font-size="12" text-anchor="middle" fill="#111" >2 Каюта</text>
+<rect x="348.0" y="287.5" width="42.0" height="67.5" fill="#a9cdf5" stroke="#333" />
+<text x="369.0" y="325.4" font-size="11.7" text-anchor="middle" fill="#111" >Проход</text>
+<rect x="180.0" y="373.0" width="120.0" height="72.0" fill="#bfe3c4" stroke="#333" />
+<text x="240.0" y="413.3" font-size="12" text-anchor="middle" fill="#111" >1 Електроотсек</text>
+<text x="240.0" y="548.0" font-size="14" text-anchor="middle" fill="#111" font-weight="bold">Жилищен: каюта и столова</text>
+<path d="M 660 169.0 L 668 58.0 L 752 58.0 L 760 169.0 Z" fill="#f4f6f8" stroke="#222" stroke-width="3"/>
+<circle cx="710" cy="340" r="180.0" fill="#f4f6f8" stroke="#222" stroke-width="6"/>
+<rect x="674.0" y="283.0" width="72.0" height="72.0" fill="#bfe3c4" stroke="#333" />
+<text x="710.0" y="316.4" font-size="12" text-anchor="middle" fill="#111" >4</text>
+<text x="710.0" y="330.2" font-size="12" text-anchor="middle" fill="#111" >Радиорубка</text>
+<rect x="818.0" y="287.5" width="42.0" height="67.5" fill="#a9cdf5" stroke="#333" />
+<text x="839.0" y="325.4" font-size="11.7" text-anchor="middle" fill="#111" >Проход</text>
+<rect x="635.0" y="199.0" width="150.0" height="66.0" fill="#e6e0f3" stroke="#333" />
+<text x="710.0" y="236.3" font-size="12" text-anchor="middle" fill="#111" >8 Мостик</text>
+<rect x="677.0" y="82.0" width="66.0" height="66.0" fill="#e6e0f3" stroke="#333" />
+<text x="710.0" y="119.3" font-size="12" text-anchor="middle" fill="#111" >9 Капсула</text>
+<text x="710.0" y="548.0" font-size="14" text-anchor="middle" fill="#111" font-weight="bold">Командният отсек</text>
+<circle cx="1180" cy="340" r="180.0" fill="#f4f6f8" stroke="#222" stroke-width="6"/>
+<rect x="1030.0" y="283.0" width="300.0" height="72.0" fill="#a9cdf5" stroke="#333" />
+<text x="1180.0" y="324.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">6</text>
+<rect x="1060.0" y="373.0" width="240.0" height="72.0" fill="#e6e0f3" stroke="#333" />
+<text x="1180.0" y="414.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">7</text>
+<rect x="1097.5" y="190.0" width="63.0" height="303.0" fill="#fff" stroke="#333" fill-opacity="0.8"/>
+<text x="1129.0" y="235.0" font-size="11" text-anchor="middle" fill="#111" >шахта</text>
+<rect x="1199.5" y="190.0" width="63.0" height="303.0" fill="#fff" stroke="#333" fill-opacity="0.8"/>
+<text x="1231.0" y="235.0" font-size="11" text-anchor="middle" fill="#111" >шахта</text>
+<text x="1180.0" y="548.0" font-size="14" text-anchor="middle" fill="#111" font-weight="bold">Ракетният отсек</text>
+</svg>

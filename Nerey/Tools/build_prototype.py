@@ -5,9 +5,11 @@
 например items,ui,blueprints,level. Без нея минават всички.
 """
 import json
+import math
 import os
 import re
 import sys
+from contextlib import contextmanager
 
 import unreal
 
@@ -26,6 +28,7 @@ DOWNLOADS = os.path.join(SOURCE, "Downloads")
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
+import passage_layout as passage  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, RADIO_DESK  # noqa: E402
 
 
@@ -98,7 +101,7 @@ def build_textures():
         for kind, path in kinds.items():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
-                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm"):
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -408,6 +411,11 @@ def build_radio_materials():
     instance("MI_Radio", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Radio", "ARM": "Textures/T_Radio_arm"})
 
 
+def build_passage_materials():
+    """Само табелите на отсеците."""
+    instance("MI_Passage", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Passage", "ARM": "Textures/T_Passage_arm"})
+
+
 def smoke_material():
     """Меко облаче дим, осветено от лампите. Плътността и шарката идват от всяко облаче."""
     g = Graph("M_Smoke")
@@ -515,6 +523,7 @@ def build_materials():
         surface_instance(name)
     build_steam_materials()
     build_radio_materials()
+    build_passage_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
     instance("MI_WarmGlow", asset("Materials/M_Glow"), None, {"Color": (1.0, 0.68, 0.36)}, {"Glow": 6.0})
@@ -543,6 +552,9 @@ def slot_material(slot):
     return asset(f"Materials/MI_{slot}")
 
 
+EXACT = ("SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille")
+
+
 def build_models():
     folder = os.path.join(SOURCE, "Models")
     files = {name[:-4]: os.path.join(folder, name) for name in sorted(os.listdir(folder)) if name.endswith(".fbx")}
@@ -565,6 +577,10 @@ def build_models():
         mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
         nanite = mesh.get_editor_property("nanite_settings")
         nanite.set_editor_property("enabled", not any(slot.endswith("lass") for slot in names))
+        if name.startswith(EXACT):
+            # Сблъсъкът се прави от опростеното копие на Nanite. При големи модели то се отклонява със сантиметри и играчът опира в прага.
+            nanite.set_editor_property("fallback_target", unreal.NaniteFallbackTarget.PERCENT_TRIANGLES)
+            nanite.set_editor_property("fallback_percent_triangles", 1.0)
         mesh.set_editor_property("nanite_settings", nanite)
         save(mesh)
 
@@ -1098,8 +1114,8 @@ def build_blueprints():
 
 
 # ---------------------------------------------------------------- Нивото
-# Стаята е по X от 0 до 700, по Y от -200 до 200 и висока 240 см. Вратата е в края, при X = 700.
-# Формите идват от Tools/models/room.py и вече са в тези координати.
+# Подредбата е в docs/LAYOUT.md: +X е към носа, +Y е десният борд, Z = 0 е подът на средната палуба.
+# Електроотсекът (Tools/models/room.py) е направен със своя нула: X от 0 до 700, Y от -200 до 200. Мести го ELECTRICAL.
 
 ACTORS = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
@@ -1108,9 +1124,24 @@ def vec(v):
     return unreal.Vector(*v)
 
 
+ELECTRICAL = (-420, 0, -300)
+SHIFT = [0, 0, 0]
+
+
+@contextmanager
+def moved(offset):
+    """Всичко, сложено вътре, се мести с offset."""
+    before = SHIFT[:]
+    SHIFT[:] = offset
+    try:
+        yield
+    finally:
+        SHIFT[:] = before
+
+
 def place(actor_class, label, location, rotation=(0, 0, 0), folder="Gameplay"):
     pitch, yaw, roll = rotation
-    actor = ACTORS.spawn_actor_from_class(actor_class, vec(location), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw))
+    actor = ACTORS.spawn_actor_from_class(actor_class, vec([a + b for a, b in zip(location, SHIFT)]), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw))
     actor.set_actor_label(label)
     actor.set_folder_path(folder)
     return actor
@@ -1144,8 +1175,8 @@ def door(label, hinge, leaf_model, yaw=0, leaf=(0, 0, 0), **props):
 
 # Модели, направени направо на мястото си.
 ROOM = ("Hull_Left", "Hull_Right", "Ceiling", "Ribs", "Floor", "Wall_Back", "Wall_Door", "Pipes_Left", "Pipes_Right", "Bench", "Tool_Board",
-        "Locker", "Control_Cabinet", "Broken_Box", "Junction_Box", "Extinguisher",
-        "Hall_Ceiling", "Hall_Ribs", "Hall_Floor", "Hall_Pipes")
+        "Locker", "Control_Cabinet", "Broken_Box", "Junction_Box", "Extinguisher")
+HALL = ("Hall_Ceiling", "Hall_Ribs", "Hall_Floor", "Hall_Pipes")
 ROOM_THIN = ("Cables", "Signs")
 
 # Предмети от Poly Haven: (модел, място, завъртане pitch/yaw/roll)
@@ -1191,24 +1222,27 @@ CABIN_PROPS = (
 )
 
 
-def blocker(label, low, high):
+def blocker(label, low, high, folder="Steam"):
     """Невидима кутия, която спира само играча. Решетката и тръбите са твърде накъсани, за да се ходи по самите тях."""
-    actor = place(unreal.StaticMeshActor, label, [(a + b) / 2 for a, b in zip(low, high)], folder="Steam")
+    actor = place(unreal.StaticMeshActor, label, [(a + b) / 2 for a, b in zip(low, high)], folder=folder)
     component = actor.static_mesh_component
     component.set_static_mesh(CUBE)
     component.set_collision_profile_name("InvisibleWall")
     actor.set_actor_scale3d(vec([(b - a) / 100 for a, b in zip(low, high)]))
     actor.set_actor_hidden_in_game(True)
     component.set_editor_property("cast_shadow", False)
+    return actor
 
 
 # Загадка 3: коридорът с пара е по X от 1034 до 2086 и е широк 160 см. Формите са от Tools/models/steam.py и вече са на мястото си.
-# Радиорубката е по X от 2100 до 2426 (Tools/models/radio.py), а вратите ѝ са с отместване RADIO_DOOR и REACTOR_DOOR.
+# Радиорубката е по X от 2100 до 2426 (Tools/models/radio.py), а вратите ѝ са с отместване RADIO_DOOR и BYPASS_DOOR.
 RADIO_DOOR = 1380
-REACTOR_DOOR = 1720
+BYPASS_DOOR = 1720
+# Преградите между отсеците са дебели 30 см: стената на вратата е 14, останалото е SM_Bulkhead_Collar.
+COLLAR = 16
 STEAM_X = 1580
 STEAM_SOLID = ("Steam_Left", "Steam_Right", "Steam_Ceiling")
-RADIO = tuple(f"{room}_{part}" for room in ("Radio", "Reactor") for part in ("Left", "Right", "Ceiling", "Ribs", "Floor")) + ("Reactor_End",)
+RADIO = tuple(f"Radio_{part}" for part in ("Left", "Right", "Ceiling", "Ribs", "Floor"))
 RADIO_FURNITURE = ("Radio_Desk", "Radio_Things", "Radio_Rack", "Radio_Services")
 STEAM_THIN = ("Steam_Ribs", "Steam_Floor", "Steam_Bilge", "Steam_Pipes_Left", "Steam_Pipes_Right", "Steam_Signs")
 
@@ -1230,7 +1264,8 @@ def build_steam_hall():
     ambient("Steam_Drip_Sound_2", "S_Drip", (1880, -30, 5))
 
     model("SM_Wall_Door", (RADIO_DOOR, 0, 0), folder="Steam", label="Radio_Wall_Door")
-    door("Radio_Door", (713 + RADIO_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8)
+    model("SM_Bulkhead_Collar", (RADIO_DOOR, 0, 0), folder="Steam", label="Radio_Collar")
+    door("Radio_Door", (713 + RADIO_DOOR + COLLAR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8)
     lamps = [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (
         ("Lamp_Steam", 1220, 5.5), ("Lamp_Steam_Valves", 1420, 7.0), ("Lamp_Steam_End", 1960, 6.5))]
     # Сенките са най-скъпото тук: лампите да не се застъпват по целия коридор.
@@ -1243,7 +1278,7 @@ def build_steam_hall():
 
 
 def build_radio_room():
-    """Загадка 4: радиорубката и входът на реактора. Връща лампите, които чакат тока."""
+    """Загадка 4: радиорубката. Връща лампите, които чакат тока."""
     for name in RADIO:
         model(f"SM_{name}", folder="Radio")
 
@@ -1259,24 +1294,110 @@ def build_radio_room():
     sign("Morse_Table", (2300, 116.6, 152), -90, "SM_Morse_Table", table, "Морзов код", table)
     ambient("Radio_Idle_Sound", "S_Radio_Idle", (2246, 96, 90))
 
-    reactor = door("Reactor_Door", (713 + REACTOR_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
+    way_out = door("Bypass_Door", (713 + BYPASS_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
                    locked_text="Заключена. Управлява се от терминала.")
-    model("SM_Wall_Door", (REACTOR_DOOR, 0, 0), folder="Radio", label="Reactor_Wall_Door")
-    sign("Reactor_Sign", (705.9 + REACTOR_DOOR, 0, 227), 180, "SM_Reactor_Sign", "РЕАКТОР")
+    model("SM_Wall_Door", (BYPASS_DOOR, 0, 0), folder="Radio", label="Bypass_Wall_Door")
+    plate("stern", (705.9 + BYPASS_DOOR, 0, 227), 180)
     terminal = place(bp_class("BP_CerberusTerminal"), "Cerberus_Terminal", (2340, -116.5, 135), (0, 90, 0), "Radio")
-    terminal.set_editor_property("receivers", [reactor])
+    terminal.set_editor_property("receivers", [way_out])
 
-    # Реакторът е само вход: играта свършва тук.
-    zone = place(unreal.EndZone, "End_Zone", (850 + REACTOR_DOOR, 0, 100))
-    zone.set_actor_scale3d(unreal.Vector(0.8, 3.6, 2.4))
-    lamps = [lamp("BP_Lamp", label, (x, 0, 239.5), intensity=power) for label, x, power in (("Lamp_Radio", 2275, 3.2), ("Lamp_Reactor", 2590, 6.0))]
-    for one in lamps:
-        one.get_editor_property("light").set_editor_property("attenuation_radius", 330)
+    ceiling_lamp = lamp("BP_Lamp", "Lamp_Radio", (2275, 0, 239.5), intensity=3.2)
+    ceiling_lamp.get_editor_property("light").set_editor_property("attenuation_radius", 330)
     desk_lamp = lamp("BP_Pilot", "Radio_Desk_Lamp_Light", (2381, 77, top + 46.5), (-90, 0, 0), color=color(1.0, 0.68, 0.36), intensity=1.8, glass_glow=12.0)
     desk_lamp.get_editor_property("light").set_editor_properties({"attenuation_radius": 230.0, "source_radius": 3.0, "cast_shadows": True})
     pilots = [lamp("BP_Pilot", f"Radio_Rack_Pilot_{i}", (x, -77.6, z), (0, 90, 0), color=color(*tint)) for i, (x, z, tint) in enumerate((
         (2264, 76, (0.1, 1.0, 0.25)), (2264, 128, (1.0, 0.45, 0.06)), (2260, 178, (1.0, 0.05, 0.03))))]
-    return [*lamps, desk_lamp, *pilots]
+    return [ceiling_lamp, desk_lamp, *pilots]
+
+
+# Табелите: име в Tools/models/passage_layout.py.
+def plate(name, location, yaw, label=None):
+    text = {"map": "НЕРЕЙ: ОТСЕЦИ"}.get(name) or passage.TEXTS[name]
+    return sign(label or f"Plate_{name}_{len(ACTORS.get_all_level_actors())}", location, yaw, f"SM_Sign_{name.title()}", text)
+
+
+def heavy_door(label, x, y, thick, aft=False, **props):
+    """Херметична врата в преграда с лице на x и дебелина thick. aft: отваря се към кърмата."""
+    way = -1 if aft else 1
+    return door(label, (x + way * (thick - 7), y - way * 50, 0), "SM_Door_Leaf", yaw=180 if aft else 0, leaf=(-7, 0, 0), open_angle=-90.0, open_duration=2.8, **props)
+
+
+def build_stairs():
+    """Стълбището от долната до средната палуба."""
+    for name in ("Stair_Walls", "Stair_Floor", "Stair_Steps"):
+        model(f"SM_{name}", folder="Stairs", solid=name != "Stair_Steps")
+    # Отворът към коридора на каютите е без крило.
+    model("SM_Wall_Door", folder="Hall", label="Hall_Wall_Door")
+    stair = passage.STAIR
+    foot, top, low = stair["first"] - stair["tread"], passage.TOP, stair["low"]
+    run, rise = top - foot, -low
+    length, angle = math.hypot(run, rise), math.degrees(math.atan2(rise, run))
+    ramp = blocker("Block_Ramp", (-length / 2, -56, -5), (length / 2, 56, 5), "Stairs")
+    ramp.set_actor_location_and_rotation(vec(((foot + top) / 2 + 5 * rise / length, 0, low / 2 - 5 * run / length)), unreal.Rotator(roll=0, pitch=angle, yaw=0), False, True)
+    # Стълбата е по-стръмна от това, което героят може да изкачи сам.
+    ramp.static_mesh_component.set_walkable_slope_override(unreal.WalkableSlopeOverride(unreal.WalkableSlopeBehavior.WALKABLE_SLOPE_INCREASE, 60.0))
+    for side, name in ((-1, "Left"), (1, "Right")):
+        y = sorted((side * 55, side * 100))
+        blocker(f"Block_Stair_{name}", (foot, y[0], low), (top + 5, y[1], 200), "Stairs")
+    plate("living", (672, -99.9, 178), 90)
+    plate("map", (672, -99.9, 148), 90)
+    plate("starboard", (672, 99.9, 160), -90)
+    plate("starboard", (345, 99.9, -140), -90)
+    return [lamp("BP_Lamp", "Lamp_Stairs", (520, 0, 239.5), intensity=22.0)]
+
+
+def build_vestibule():
+    """Тамбурът зад радиорубката и обходният проход към кърмата. Връща лампите, които чакат тока."""
+    for name in ("Vestibule_Left", "Vestibule_Right", "Vestibule_Ceiling", "Vestibule_Floor", "Vestibule_End"):
+        model(f"SM_{name}", folder="Vestibule")
+    for name in ("Bypass_Walls", "Bypass_Floor", "Bypass_Pipes"):
+        model(f"SM_{name}", folder="Bypass")
+    heavy_door("Torpedo_Door", 2740, 0, passage.THICK, locked=True, locked_text="Запечатана. Не се отваря.")
+    plate("torpedo", (2739.4, 0, 228), 180)
+    plate("sealed", (2739.4, 96, 150), 180)
+    plate("command", (2540, -149.9, 166), 90)
+    plate("bridge", (2645, -149.9, 166), 90)
+    plate("bypass", (passage.DOORWAY, 149.9, 228), -90)
+    plate("starboard", (passage.DOORWAY + 98, 149.9, 150), -90)
+    wall = passage.SIDE[1] - 0.1
+    plate("stern", (passage.DOORWAY, wall, 150), -90)
+    for x, name in ((2230, "command"), (1615, "steam"), (386, "living")):
+        plate(name, (x, wall, 160), -90)
+        plate("starboard", (x, wall, 148), -90)
+    middle = sum(passage.SIDE[:2]) / 2
+    lamps = [lamp("BP_Lamp", "Lamp_Vestibule", (2580, 20, 239.5), intensity=13.0)]
+    lamps += [lamp("BP_Lamp", f"Lamp_Bypass_{i}", (x, middle, 224.5), intensity=7.0) for i, x in enumerate((2560, 2010, 1460, 910, 360, -190))]
+    for one in lamps:
+        one.get_editor_property("light").set_editor_property("attenuation_radius", 330)
+    return lamps
+
+
+def build_missile_room():
+    """Ракетният отсек е без ток до загадка 5: светят само аварийните лампи. Екранът за край е пред вратата на реактора."""
+    x0, x1, half = passage.MISSILE
+    for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Console"):
+        model(f"SM_{name}", folder="Missile")
+    heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
+    heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, locked_text="Заключена. Няма ток.")
+    door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, open_angle=-90.0, open_duration=1.4,
+         open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
+    zone = place(unreal.EndZone, "End_Zone", (x0 + 70, 0, 100))
+    zone.set_actor_scale3d(unreal.Vector(1.5, 2.0, 2.4))
+    plate("missile", (x1 - 0.1, 270, 160), 180)
+    plate("bypass", (x1 - 0.1, 430, 228), 180)
+    plate("missile", (-663, half - 0.1, 160), -90)
+    plate("port", (-663, -half + 0.1, 160), 90)
+    plate("starboard", (-663, half - 0.1, 148), -90)
+    plate("starboard", (-1461, half - 0.1, 148), -90)
+    sign("Reactor_Sign", (x0 + 0.1, 0, 228), 0, "SM_Reactor_Sign", "РЕАКТОР")
+    plate("reactor", (x0 + 0.6, 100, 150), 0)
+    plate("console", (sum(passage.GRILLE_DOOR) / 2, passage.GRILLE[2] + 2.6, 222), 90)
+    plate("ballast", (-1392, -half + 0.1, 160), 90)
+    # Никой не ги гаси: чакат загадка 5.
+    lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 239.5), intensity=6.0)
+    for i, (x, y, power) in enumerate(((-620, 400, 9.0), (-1420, 330, 8.0), (-1000, -400, 6.0), (-1540, 0, 7.0))):
+        one = lamp("BP_Lamp", f"Lamp_Missile_Red_{i}", (x, y, 239.5), emergency=True, color=color(1.0, 0.05, 0.025), intensity=power, glass_glow=10.0)
+        one.get_editor_property("light").set_editor_property("attenuation_radius", 650)
 
 
 def build_next_rooms():
@@ -1292,9 +1413,12 @@ def build_next_rooms():
 
     # Вратата към коридора с пара
     model("SM_Wall_Door", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Wall_Door")
-    door("Steam_Door", (713 + NEXT_DOOR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
+    model("SM_Bulkhead_Collar", (NEXT_DOOR, 0, 0), folder="Hall", label="Steam_Collar")
+    door("Steam_Door", (713 + NEXT_DOOR + COLLAR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
-    far_lamps = build_steam_hall() + build_radio_room()
+    far_lamps = build_steam_hall() + build_radio_room() + build_vestibule()
+    build_missile_room()
+    plate("starboard", (964, 99.9, 161), -90)
     cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Табели. Лицето на табелата е по +X, затова yaw показва накъде гледа.
@@ -1327,8 +1451,9 @@ def build_cabinets():
     metal = {"open_sound": asset("Audio/S_Locker")}
     leaves = {}
     for c in CABINETS:
-        leaves[c.name] = door(c.name, c.hinge, c.model, yaw=c.yaw, open_angle=c.open_angle, slide_offset=unreal.Vector(c.slide, 0, 0), open_duration=0.7,
-                              start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
+        with moved(ELECTRICAL if c.folder == "Room" else (0, 0, 0)):
+            leaves[c.name] = door(c.name, c.hinge, c.model, yaw=c.yaw, open_angle=c.open_angle, slide_offset=unreal.Vector(c.slide, 0, 0), open_duration=0.7,
+                                  start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
         leaves[c.name].set_folder_path(c.folder)
     floors = {"Metal": 9.7, "Vent": 6.4}
 
@@ -1338,7 +1463,8 @@ def build_cabinets():
         # Височината на дъното: в чекмеджето е малко над долния му ръб, в шкафа зависи от корпуса.
         floor = c.z - c.height / 2 + 2.4 if c.is_drawer else floors.get(c.style, 91.9 if "Top" in cabinet else 8.3)
         x, y, _ = c.point(right, 0, inside)
-        actor = lay(name, (x, y, floor), (pitch, c.yaw + yaw, roll))
+        with moved(ELECTRICAL if c.folder == "Room" else (0, 0, 0)):
+            actor = lay(name, (x, y, floor), (pitch, c.yaw + yaw, roll))
         if c.is_drawer:
             keep = unreal.AttachmentRule.KEEP_WORLD
             actor.attach_to_component(leaves[cabinet].get_editor_property("leaf"), "", keep, keep, keep, False)
@@ -1346,11 +1472,12 @@ def build_cabinets():
     for name, _, _, _, cabinet, (right, inside), turn, _ in DECOYS:
         put(name, cabinet, right, inside, turn)
     put("DA_Tape", "Radio_Drawer_2", 0, 14, (90, 15, 0))
-    x, y, z = CRATE["center"]
-    lid = door("Crate_Lid", (x + 25.4, y + 1.8, z + 22.7), "SM_Case_Lid", yaw=CRATE["yaw"] + 90, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
-    lid.set_folder_path("Room")
-    for name, _, _, _, (along, across), turn in CRATE_DECOYS:
-        lay(name, (x + across, y + along, z + 2.2), turn)
+    with moved(ELECTRICAL):
+        x, y, z = CRATE["center"]
+        lid = door("Crate_Lid", (x + 25.4, y + 1.8, z + 22.7), "SM_Case_Lid", yaw=CRATE["yaw"] + 90, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
+        lid.set_folder_path("Room")
+        for name, _, _, _, (along, across), turn in CRATE_DECOYS:
+            lay(name, (x + across, y + along, z + 2.2), turn)
     return leaves
 
 
@@ -1402,16 +1529,8 @@ def save_layout():
         json.dump(data, file, ensure_ascii=False, indent=1)
 
 
-def build_level():
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    path = f"{ROOT}/Maps/L_Electrical"
-    if EAL.does_asset_exist(path):
-        levels.load_level(path)
-        ACTORS.destroy_actors([a for a in ACTORS.get_all_level_actors()
-                               if not isinstance(a, (unreal.WorldSettings, unreal.Brush))])
-    else:
-        levels.new_level(path)
-
+def build_electrical():
+    """Загадка 1. Всичко е в координатите на стаята, а moved(ELECTRICAL) я слага на долната палуба. Връща това, което чака тока."""
     for name in ROOM:
         model(f"SM_{name}")
     for name in ROOM_THIN:
@@ -1424,21 +1543,17 @@ def build_level():
     # Двете сигнални лампи се въртят в противофаза.
     receivers = [lamp("BP_Beacon", "Lamp_Emergency", (604, 0, 239.5)),
                  lamp("BP_Beacon", "Lamp_Emergency_Back", (72, 0, 239.5), (0, 180, 0), intensity=3.5, beam_intensity=130.0)]
-    for label, x in (("Lamp_Main_1", 190), ("Lamp_Main_2", 480), ("Lamp_Hall", 870)):
+    for label, x in (("Lamp_Main_1", 190), ("Lamp_Main_2", 480)):
         receivers.append(lamp("BP_Lamp", label, (x, 0, 239.5), intensity=14.0))
     for label, x, tint in (("Pilot_Mains", 546, (0.1, 1.0, 0.25)), ("Pilot_Load", 529, (0.1, 1.0, 0.25)), ("Pilot_Isolation", 512, (1.0, 0.5, 0.08))):
         receivers.append(lamp("BP_Pilot", label, (x, 161.6, 116), (0, -90, 0), color=color(*tint)))
 
-    # Въздух: дим, фон, скърцане, искри от изгорялата кутия
-    receivers.append(place(bp_class("BP_Atmosphere"), "Atmosphere", (350, 0, 0)))
+    # Искри от изгорялата кутия
     receivers.append(place(bp_class("BP_SparkSource"), "Sparks_Broken_Box", (622, 172, 134)))
 
     # Врата, табло, предмети
     exit_door = door("Exit_Door", (713, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8)
     receivers.append(exit_door)
-    receivers += build_next_rooms()
-    panel = place(bp_class("BP_FusePanel"), "Fuse_Panel", (430, 199, 138), (0, -90, 0))
-    panel.set_editor_property("receivers", receivers)
 
     # Надписът е върху +X. С наклон 90 той гледа нагоре.
     pickup("DA_Flashlight", (245, 38, 5.0), (90, 35, 0))
@@ -1447,10 +1562,36 @@ def build_level():
     lay("DA_Fuse_35", (134, 172, 113.0), (90, -80, 0))
     pickup("DA_Fuse_45", (668, -158, 2.15), (90, 20, 0))
     pickup("DA_Fuse_60", (16, -132, 133.15), (90, 15, 0))
+    plate("bow", (705.9, 79, 136), 180)
+    plate("stern", (0.1, -10, 145), 0)
+    return receivers
 
-    place(unreal.PlayerStart, "Player_Start", (150, -20, 90))
+
+def build_level():
+    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    path = f"{ROOT}/Maps/L_Electrical"
+    if EAL.does_asset_exist(path):
+        levels.load_level(path)
+        ACTORS.destroy_actors([a for a in ACTORS.get_all_level_actors()
+                               if not isinstance(a, (unreal.WorldSettings, unreal.Brush))])
+    else:
+        levels.new_level(path)
+
+    for name in HALL:
+        model(f"SM_{name}", folder="Hall")
+    with moved(ELECTRICAL):
+        receivers = build_electrical()
+    receivers.append(lamp("BP_Lamp", "Lamp_Hall", (870, 0, 239.5), intensity=14.0))
+    # Въздухът е общ за цялата подводница.
+    receivers.append(place(bp_class("BP_Atmosphere"), "Atmosphere", (350, 0, 0)))
+    receivers += build_stairs() + build_next_rooms()
+    with moved(ELECTRICAL):
+        panel = place(bp_class("BP_FusePanel"), "Fuse_Panel", (430, 199, 138), (0, -90, 0))
+        place(unreal.PlayerStart, "Player_Start", (150, -20, 90))
+    panel.set_editor_property("receivers", receivers)
+
     alarm = place(bp_class("BP_AlarmSpeaker"), "Alarm", (350, 0, 230))
-    alarm.set_editor_property("quiet_range", unreal.Vector2D(2090, 2430))
+    alarm.set_editor_property("quiet_range", unreal.Vector2D(2110, 2430))
 
     volume = place(unreal.PostProcessVolume, "Post_Process", (350, 0, 120), folder="Lights")
     volume.set_editor_property("unbound", True)
@@ -1469,7 +1610,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

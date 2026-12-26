@@ -58,8 +58,8 @@ def signs(font_path):
     for k in range(3):
         d.line([(145 + k * 45 + 11 * math.sin(t / 3.2), 360 - t * 6) for t in range(24 if k == 1 else 18)], fill=BLACK, width=15, joint="curve")
     sheet.paste(tile, at)
-    for name, back, text, right in (("steam", RED, "ПАРА", True), ("condensate", BROWN, "КОНДЕНЗАТ", False), ("water", (30, 92, 60), "МОРСКА ВОДА", True)):
-        sign(name, back, WHITE, [(text, 96, 0.5, 0.5)], border=False)
+    for name, back, text, right in (("steam", RED, "СПОМАГАТЕЛНА ПАРА", True), ("condensate", BROWN, "КОНДЕНЗАТ", False), ("water", (30, 92, 60), "МОРСКА ВОДА", True)):
+        sign(name, back, WHITE, [(text, 72 if len(text) > 12 else 96, 0.5, 0.5)], border=False)
         x, y, w, h = LAYOUT[name]
         d = ImageDraw.Draw(sheet)
         for k in (0.06, 0.94):

@@ -49,6 +49,12 @@
  */
 namespace
 {
+	/** Точка в електроотсека. Там координатите са от Tools/models/room.py, а отсекът е преместен на долната палуба (ELECTRICAL). */
+	FVector Electrical(double X, double Y, double Z)
+	{
+		return FVector(X - 420.0, Y, Z - 300.0);
+	}
+
 	UWorld* GetGameWorld()
 	{
 		for (const FWorldContext& Context : GEngine->GetWorldContexts())
@@ -123,12 +129,28 @@ namespace
 
 	AHingedDoor* GetRadioDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2093.0, 20.0); });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2109.0, 20.0); });
+	}
+
+	/** Вратата от радиорубката към тамбура и обходния проход. */
+	AHingedDoor* GetBypassDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2433.0, 20.0); });
+	}
+
+	AHingedDoor* GetMissileDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -457.0, 10.0) && D.GetActorLocation().Z > -50.0; });
+	}
+
+	AHingedDoor* GetGrilleDoor()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1045.0, 10.0); });
 	}
 
 	AHingedDoor* GetReactorDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2433.0, 20.0); });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1683.0, 10.0); });
 	}
 
 	/** Средното чекмедже на бюрото в радиорубката. */
@@ -169,7 +191,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -214,6 +236,7 @@ public:
 		{
 		case ERoute::SteamOnly: BuildSteamSteps(); break;
 		case ERoute::RadioOnly: BuildRadioSteps(); break;
+		case ERoute::BypassOnly: BuildBypassSteps(); break;
 		default: BuildSteps(); break;
 		}
 	}
@@ -225,6 +248,7 @@ public:
 			ReportFrameTime(TEXT("Playthrough"), FrameTimes);
 			ReportFrameTime(TEXT("Steam corridor"), SteamTimes);
 			ReportFrameTime(TEXT("Radio room"), RadioTimes);
+			ReportFrameTime(TEXT("Bypass and missile room"), BypassTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -232,6 +256,10 @@ public:
 		{
 			StepStart = Now;
 			UE_LOG(LogNerey, Display, TEXT("Playthrough: %s"), *Steps[Current].Name);
+		}
+		if (bBypassPart)
+		{
+			BypassTimes.Add(FApp::GetDeltaTime());
 		}
 		if (bMeasure)
 		{
@@ -309,6 +337,17 @@ private:
 			if (bArrived || (StuckSince >= 0.0 && Time - StuckSince > 0.3))
 			{
 				SendKey(EKeys::W, IE_Released);
+				if (!bArrived)
+				{
+					// Опрял е в нещо. Понякога е нарочно (врата), иначе логът казва в какво.
+					const FVector Place = GetHero()->GetActorLocation();
+					FHitResult Hit;
+					FCollisionQueryParams Params(NAME_None, false, GetHero());
+					GetGameWorld()->SweepSingleByChannel(Hit, Place + FVector(0.0, 0.0, 4.0), Place + (Target - Place).GetSafeNormal2D() * 30.0 + FVector(0.0, 0.0, 4.0), FQuat::Identity,
+						ECC_Pawn, FCollisionShape::MakeCapsule(28.f, 86.f), Params);
+					UE_LOG(LogNerey, Display, TEXT("Playthrough: stopped at %s by %s %s at %s"), *Place.ToCompactString(), *GetNameSafe(Hit.GetActor()),
+						*GetNameSafe(Hit.GetComponent()), *Hit.ImpactPoint.ToCompactString());
+				}
 				return true;
 			}
 			return false;
@@ -687,13 +726,13 @@ private:
 		Tap(EKeys::E);
 		LookAtSign(TEXT("− − · · ·"), TEXT("53_morse_table"));
 
-		const auto ReactorDoor = [] { return FVector(2426.0, 0.0, 130.0); };
-		const auto IsReactorDoor = [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetReactorDoor(); };
-		WalkTo(TEXT("вратата към реактора"), ReactorDoor, 85.f);
-		Use(TEXT("заключената врата"), ReactorDoor, IsReactorDoor);
+		const auto BypassDoor = [] { return FVector(2426.0, 0.0, 130.0); };
+		const auto IsBypassDoor = [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetBypassDoor(); };
+		WalkTo(TEXT("вратата към прохода"), BypassDoor, 85.f);
+		Use(TEXT("заключената врата"), BypassDoor, IsBypassDoor);
 		Wait(0.4);
-		Check(TEXT("Вратата към реактора е заключена"), [] { return GetReactorDoor()->IsLocked() && !GetReactorDoor()->IsOpen(); });
-		TakeShot(TEXT("54_reactor_door"));
+		Check(TEXT("Вратата към прохода е заключена"), [] { return GetBypassDoor()->IsLocked() && !GetBypassDoor()->IsOpen(); });
+		TakeShot(TEXT("54_bypass_door"));
 
 		WalkTo(TEXT("магнетофона"), AtRecorder, 10.f);
 		UseRecorder(TEXT("магнетофона без лента"), Tape);
@@ -754,7 +793,7 @@ private:
 			}
 			return true;
 		}, 7.0);
-		Check(TEXT("Блокирането е било около 5 секунди"), [this] { return Farthest > 3.8 && Farthest < 5.1 && GetReactorDoor()->IsLocked(); });
+		Check(TEXT("Блокирането е било около 5 секунди"), [this] { return Farthest > 3.8 && Farthest < 5.1 && GetBypassDoor()->IsLocked(); });
 		EnterCode(TEXT("725"), Pad);
 		Wait(0.7);
 		Check(TEXT("725 е приет"), [] { return GetTerminal()->IsSolved() && GetTerminal()->GetShownText().ToString().Contains(TEXT("С ДВА КЛЮЧА")); });
@@ -767,11 +806,11 @@ private:
 		TakeShot(TEXT("61_watch_code"));
 		Tap(EKeys::Tab);
 		Wait(2.5);
-		Check(TEXT("Вратата към реактора се отваря сама"), [] { return GetReactorDoor()->IsFullyOpen(); });
+		Check(TEXT("Вратата към прохода се отваря сама"), [] { return GetBypassDoor()->IsFullyOpen(); });
 		WalkTo(TEXT("средата на радиорубката"), [] { return FVector(2340.0, 0.0, 100.0); }, 10.f);
-		Do(TEXT("поглед към реактора"), [] { AimAt(FVector(2500.0, 0.0, 140.0)); });
+		Do(TEXT("поглед към тамбура"), [] { AimAt(FVector(2500.0, 0.0, 140.0)); });
 		Wait(0.4);
-		TakeShot(TEXT("62_reactor_open"));
+		TakeShot(TEXT("62_bypass_open"));
 		Check(TEXT("Таймерът не е спирал в радиорубката"), [this]
 		{
 			const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds();
@@ -780,14 +819,64 @@ private:
 		Do(TEXT("край на радиорубката"), [this] { bRadioPart = false; });
 	}
 
+	/** От радиорубката по обходния проход и през ракетния отсек до вратата на реактора. */
 	void WalkToTheEnd()
 	{
-		Do(TEXT("тръгва през вратата"), [] { AimAt(FVector(2700.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+		Do(TEXT("начало на прохода"), [this] { bBypassPart = true; });
+		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
+		Check(TEXT("В тамбура играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning() && !GetPlayer()->GetScreen(); });
+		Do(TEXT("поглед към торпедния отсек"), [] { AimAt(FVector(2740.0, 0.0, 140.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("70_vestibule"));
+		WalkTo(TEXT("запечатаната врата"), [] { return FVector(2740.0, 0.0, 100.0); }, 75.f);
+		Use(TEXT("запечатаната врата"), [] { return FVector(2752.0, 0.0, 130.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner()->IsA<AHingedDoor>(); });
+		Check(TEXT("Торпедният отсек е запечатан"), [] { return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetActorLocation().X > 2700.0 && D.IsLocked() && !D.IsOpen(); }) != nullptr; });
+		WalkTo(TEXT("средата на тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 12.f);
+		WalkTo(TEXT("завоя"), [] { return FVector(2570.0, 430.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към кърмата"), [] { AimAt(FVector(1500.0, 430.0, 130.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("71_bypass"));
+		WalkTo(TEXT("средата на прохода"), [] { return FVector(1250.0, 430.0, 100.0); }, 15.f);
+		TakeShot(TEXT("72_bypass_middle"));
+		WalkTo(TEXT("вратата на ракетния отсек"), [] { return FVector(-434.0, 430.0, 100.0); }, 85.f);
+		TakeShot(TEXT("73_missile_door"));
+		Use(TEXT("вратата на ракетния отсек"), [] { return FVector(-446.0, 430.0, 130.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetMissileDoor(); });
+		Wait(3.2);
+		Check(TEXT("Вратата на ракетния отсек се отваря"), [] { return GetMissileDoor()->IsFullyOpen(); });
+		WalkTo(TEXT("ракетния отсек"), [] { return FVector(-600.0, 430.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към шахтите"), [] { AimAt(FVector(-1150.0, 100.0, 120.0)); });
+		Wait(0.8);
+		TakeShot(TEXT("74_missile_room"));
+		WalkTo(TEXT("между шахтите"), [] { return FVector(-1000.0, 430.0, 100.0); }, 15.f);
+		WalkTo(TEXT("решетката"), [] { return FVector(-1000.0, -235.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към пулта"), [] { AimAt(FVector(-1000.0, -470.0, 110.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("75_console"));
+		Use(TEXT("вратата на решетката"), [] { return FVector(-970.0, -300.0, 104.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetGrilleDoor(); });
+		Wait(0.4);
+		Check(TEXT("Решетката към пулта е заключена"), [] { return GetGrilleDoor()->IsLocked() && !GetGrilleDoor()->IsOpen(); });
+		Check(TEXT("В ракетния отсек свети аварийно"), []
+		{
+			int32 Red = 0;
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
+			{
+				Red += Lamp->GetActorLocation().X < -464.0 && Lamp->GetActorLocation().Z > 0.0 && Lamp->IsEmergency() && Lamp->GetBrightness() == 1.f ? 1 : 0;
+			}
+			return Red == 5;
+		});
+		WalkTo(TEXT("пътеката"), [] { return FVector(-1000.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("края на пътеката"), [] { return FVector(-1400.0, 0.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към реактора"), [] { AimAt(FVector(-1660.0, 0.0, 130.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("76_reactor_door"));
+		Check(TEXT("Вратата на реактора е заключена"), [] { return GetReactorDoor() && GetReactorDoor()->IsLocked() && GetPhase() == EGamePhase::Playing; });
+		Do(TEXT("край на прохода"), [this] { bBypassPart = false; });
+		Do(TEXT("тръгва към вратата"), [] { AimAt(FVector(-1660.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
 		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
-		Check(TEXT("Краят е след вратата към реактора"), [] { return GetHero()->GetActorLocation().X > 2440.0; });
+		Check(TEXT("Краят е пред вратата на реактора"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.X < -1450.0 && Place.X > -1660.0; });
 	}
 
 	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. */
@@ -813,7 +902,7 @@ private:
 
 	void BuildSteamSteps()
 	{
-		SkipTo(FVector(1070.0, 0.0, 92.0));
+		SkipTo(FVector(1090.0, 0.0, 92.0));
 		// Другият верен ред. Цялата игра я решава с А-Б-А-Б.
 		PlayPuzzle3(TEXT("АББА"));
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
@@ -823,10 +912,16 @@ private:
 	{
 		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
 		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 110.f); });
-		SkipTo(FVector(2170.0, 0.0, 92.0));
+		SkipTo(FVector(2180.0, 0.0, 92.0));
 		PlayPuzzle4();
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		StopRecording(TEXT("Radio"));
+		WalkToTheEnd();
+	}
+
+	void BuildBypassSteps()
+	{
+		SkipTo(FVector(2560.0, -60.0, 92.0));
 		WalkToTheEnd();
 	}
 
@@ -871,7 +966,7 @@ private:
 		Wait(0.7);
 		Check(TEXT("Tab сваля часовника"), [] { return !GetHero()->GetWatch()->IsRaised(); });
 		Check(TEXT("Погледът се връща прав"), [] { return FMath::Abs(GetHero()->GetCamera()->GetComponentRotation().Pitch) < 1.0; });
-		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
+		Do(TEXT("поглед към вратата"), [] { AimAt(Electrical(700.0, 0.0, 120.0)); });
 		Wait(0.5);
 		TakeShot(TEXT("04_emergency_light"));
 		Do(TEXT("мишка надясно и нагоре"), [this]
@@ -893,26 +988,26 @@ private:
 		Tap(EKeys::F);
 		Check(TEXT("Фенерът свети"), [] { return GetHero()->IsFlashlightOn(); });
 		Do(TEXT("начало на измерването"), [this] { bMeasure = true; });
-		Do(TEXT("поглед към стаята"), [] { AimAt(FVector(600.0, 60.0, 110.0)); });
+		Do(TEXT("поглед към стаята"), [] { AimAt(Electrical(600.0, 60.0, 110.0)); });
 		Wait(0.6);
 		TakeShot(TEXT("06_flashlight"));
 
-		WalkTo(TEXT("вратата"), [] { return FVector(690.0, 0.0, 100.0); }, 90.f);
+		WalkTo(TEXT("вратата"), [] { return Electrical(690.0, 0.0, 100.0); }, 90.f);
 		Check(TEXT("Вратата е заключена"), [] { return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.IsLocked(); }) != nullptr; });
 		Wait(0.3);
 		TakeShot(TEXT("07_locked_door"));
 
 		Check(TEXT("Стъпките се чуват"), [] { return GetHero()->GetStepCount() >= 3; });
 		Check(TEXT("Кутията искри, докато няма ток"), [] { return FindActor<ASparkSource>([](ASparkSource& A) { return A.IsActive(); }) != nullptr; });
-		WalkTo(TEXT("ъгъла"), [] { return FVector(600.0, -80.0, 100.0); }, 20.f);
+		WalkTo(TEXT("ъгъла"), [] { return Electrical(600.0, -80.0, 100.0); }, 20.f);
 		PickUp(TEXT("DA_Fuse_45"), TEXT("08_fuse_45"));
-		WalkTo(TEXT("масата"), [] { return FVector(320.0, -80.0, 100.0); }, 20.f);
+		WalkTo(TEXT("масата"), [] { return Electrical(320.0, -80.0, 100.0); }, 20.f);
 		PickUp(TEXT("DA_Fuse_20"), TEXT("09_fuse_20"));
 		PickUp(TEXT("DA_Fuse_10"), TEXT("10_fuse_10"));
-		WalkTo(TEXT("задната стена"), [] { return FVector(90.0, -70.0, 100.0); }, 20.f);
+		WalkTo(TEXT("задната стена"), [] { return Electrical(90.0, -70.0, 100.0); }, 20.f);
 		PickUp(TEXT("DA_Fuse_60"), TEXT("11_fuse_60"));
-		WalkTo(TEXT("шкафа"), [] { return FVector(150.0, 40.0, 100.0); }, 20.f);
-		const auto LockerCenter = [] { return FVector(135.0, 155.0, 110.0); };
+		WalkTo(TEXT("шкафа"), [] { return Electrical(150.0, 40.0, 100.0); }, 20.f);
+		const auto LockerCenter = [] { return Electrical(135.0, 155.0, 110.0); };
 		Do(TEXT("поглед към шкафа"), [LockerCenter] { AimAt(LockerCenter()); });
 		Wait(0.4);
 		TakeShot(TEXT("12_locker"));
@@ -921,8 +1016,8 @@ private:
 		PickUp(TEXT("DA_Fuse_35"), TEXT("13_fuse_35"));
 		Check(TEXT("Всичките 5 бушона са в инвентара"), [] { return GetHero()->GetInventory()->GetItems().Num() == 5; });
 
-		WalkTo(TEXT("средата"), [] { return FVector(400.0, 0.0, 100.0); }, 25.f);
-		WalkTo(TEXT("таблото"), [] { return FVector(430.0, 185.0, 100.0); }, 92.f);
+		WalkTo(TEXT("средата"), [] { return Electrical(400.0, 0.0, 100.0); }, 25.f);
+		WalkTo(TEXT("таблото"), [] { return Electrical(430.0, 185.0, 100.0); }, 92.f);
 		Do(TEXT("поглед към таблото"), [] { AimAt(GetPanel()->GetActorLocation()); });
 		Wait(0.5);
 		TakeShot(TEXT("14_panel"));
@@ -989,20 +1084,32 @@ private:
 			// Червената лампа в коридора с пара чака загадка 3.
 			return FindActor<ANereyLamp>([](ANereyLamp& L)
 			{
-				const bool bSteam = L.GetActorLocation().X > 1034.0;
-				return L.GetBrightness() != (L.IsEmergency() && !bSteam ? 0.f : 1.f);
+				// Ракетният отсек чака загадка 5.
+				const FVector Place = L.GetActorLocation();
+				const bool bOwnPower = Place.X > 1034.0 || (Place.X < -434.0 && Place.Z > 0.0);
+				return L.GetBrightness() != (L.IsEmergency() && !bOwnPower ? 0.f : 1.f);
 			}) == nullptr;
 		});
-		Do(TEXT("поглед към вратата"), [] { AimAt(FVector(700.0, 0.0, 120.0)); });
+		Do(TEXT("поглед към вратата"), [] { AimAt(Electrical(700.0, 0.0, 120.0)); });
 		Wait(1.8);
 		TakeShot(TEXT("20_power_back"));
-		WalkTo(TEXT("прага"), [] { return FVector(640.0, 0.0, 100.0); }, 25.f);
+		WalkTo(TEXT("прага"), [] { return Electrical(640.0, 0.0, 100.0); }, 25.f);
+		WalkTo(TEXT("стълбището"), [] { return FVector(345.0, 0.0, -200.0); }, 15.f);
+		Do(TEXT("поглед нагоре"), [] { AimAt(FVector(640.0, 0.0, 60.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("20b_stairs"));
+		WalkTo(TEXT("горната площадка"), [] { return FVector(672.0, 0.0, 100.0); }, 12.f);
+		Check(TEXT("Стълбата води на средната палуба"), [] { return FMath::Abs(GetHero()->GetActorLocation().Z - 88.0) < 12.0; });
+		LookAtSign(TEXT("НЕРЕЙ: ОТСЕЦИ"), TEXT("20c_map"));
+		WalkTo(TEXT("обратно надолу"), [] { return FVector(345.0, 0.0, 100.0); }, 15.f);
+		Check(TEXT("По стълбата се и слиза"), [] { return GetHero()->GetActorLocation().Z < -190.0; });
+		WalkTo(TEXT("пак нагоре"), [] { return FVector(672.0, 0.0, 100.0); }, 12.f);
 		PlayPuzzle2();
 		PlayPuzzle3(TEXT("АБАБ"));
 		PlayPuzzle4();
 		StopRecording(TEXT("Playthrough"));
-		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		WalkToTheEnd();
+		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 
 		// Рестарт и загуба.
 		Do(TEXT("рестарт"), [] { GetPlayer()->GetScreen()->GetRestartButton()->OnClicked.Broadcast(); });
@@ -1041,6 +1148,7 @@ private:
 	TArray<double> FrameTimes;
 	TArray<double> SteamTimes;
 	TArray<double> RadioTimes;
+	TArray<double> BypassTimes;
 	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
@@ -1053,6 +1161,7 @@ private:
 	bool bMeasure = false;
 	bool bSteamPart = false;
 	bool bRadioPart = false;
+	bool bBypassPart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -1072,12 +1181,21 @@ bool FSteamPlayTest::RunTest(const FString&)
 	return true;
 }
 
-/** Само загадка 4, до края на прототипа. */
+/** Загадка 4, обходният проход и ракетният отсек до края на прототипа. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRadioPlayTest, "Nerey.Radio", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FRadioPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::RadioOnly));
+	return true;
+}
+
+/** Само тамбурът, обходният проход и ракетният отсек. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBypassPlayTest, "Nerey.Bypass", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FBypassPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BypassOnly));
 	return true;
 }
 

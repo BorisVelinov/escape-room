@@ -44,12 +44,12 @@ namespace
 
 	const FPhotoView PhotoViews[] =
 	{
-		{ TEXT("1_door"), FVector(90.0, -10.0, 90.0), FVector(700.0, 20.0, 115.0) },
-		{ TEXT("2_back"), FVector(590.0, 40.0, 90.0), FVector(0.0, -30.0, 110.0) },
-		{ TEXT("3_bench"), FVector(330.0, -30.0, 90.0), FVector(255.0, -200.0, 95.0) },
-		{ TEXT("4_panel"), FVector(470.0, 30.0, 90.0), FVector(480.0, 200.0, 130.0) },
-		{ TEXT("5_box"), FVector(560.0, 60.0, 90.0), FVector(640.0, 200.0, 120.0) },
-		{ TEXT("6_valve"), FVector(560.0, -60.0, 90.0), FVector(470.0, -200.0, 110.0) },
+		{ TEXT("1_door"), FVector(-330.0, -10.0, -210.0), FVector(280.0, 20.0, -185.0) },
+		{ TEXT("2_back"), FVector(170.0, 40.0, -210.0), FVector(-420.0, -30.0, -190.0) },
+		{ TEXT("3_bench"), FVector(-90.0, -30.0, -210.0), FVector(-165.0, -200.0, -205.0) },
+		{ TEXT("4_panel"), FVector(50.0, 30.0, -210.0), FVector(60.0, 200.0, -170.0) },
+		{ TEXT("5_box"), FVector(140.0, 60.0, -210.0), FVector(220.0, 200.0, -180.0) },
+		{ TEXT("6_valve"), FVector(140.0, -60.0, -210.0), FVector(50.0, -200.0, -190.0) },
 		{ TEXT("7_hall"), FVector(735.0, 40.0, 90.0), FVector(1020.0, 0.0, 115.0) },
 		{ TEXT("8_canteen"), FVector(865.0, -130.0, 90.0), FVector(880.0, -430.0, 110.0) },
 		{ TEXT("9_canteen_back"), FVector(900.0, -390.0, 90.0), FVector(900.0, -100.0, 110.0) },
@@ -69,7 +69,14 @@ namespace
 		{ TEXT("o_radio_desk"), FVector(2300.0, -30.0, 90.0), FVector(2300.0, 118.0, 105.0) },
 		{ TEXT("p_radio_terminal"), FVector(2280.0, 20.0, 90.0), FVector(2350.0, -110.0, 135.0) },
 		{ TEXT("r_radio_rack"), FVector(2300.0, 60.0, 90.0), FVector(2200.0, -90.0, 120.0) },
-		{ TEXT("q_reactor"), FVector(2470.0, 0.0, 90.0), FVector(2740.0, 0.0, 115.0) },
+		{ TEXT("q_vestibule"), FVector(2470.0, -60.0, 90.0), FVector(2700.0, 60.0, 115.0) },
+		{ TEXT("s_stairs_low"), FVector(330.0, 0.0, -210.0), FVector(640.0, 0.0, 0.0) },
+		{ TEXT("s_stairs_top"), FVector(675.0, 60.0, 90.0), FVector(330.0, -20.0, -120.0) },
+		{ TEXT("t_bypass"), FVector(2600.0, 440.0, 90.0), FVector(1500.0, 420.0, 115.0) },
+		{ TEXT("t_bypass_sign"), FVector(560.0, 410.0, 90.0), FVector(386.0, 500.0, 150.0) },
+		{ TEXT("u_missile"), FVector(-510.0, 440.0, 90.0), FVector(-1200.0, 0.0, 115.0) },
+		{ TEXT("u_missile_grille"), FVector(-1000.0, -60.0, 90.0), FVector(-1000.0, -470.0, 100.0) },
+		{ TEXT("u_missile_reactor"), FVector(-1320.0, 20.0, 90.0), FVector(-1660.0, 0.0, 130.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 
@@ -196,7 +203,7 @@ public:
 		}
 		static const struct { const TCHAR* Name; FVector Place; double Yaw; } Shots[] =
 		{
-			{ TEXT("1_red"), FVector(300.0, 0.0, 90.0), 0.0 }, { TEXT("2_power"), FVector(300.0, 0.0, 90.0), 0.0 },
+			{ TEXT("1_red"), FVector(-120.0, 0.0, -210.0), 0.0 }, { TEXT("2_power"), FVector(-120.0, 0.0, -210.0), 0.0 },
 			{ TEXT("3_cabin"), FVector(872.0, 215.0, 90.0), 90.0 }, { TEXT("4_canteen"), FVector(905.0, -200.0, 90.0), -90.0 },
 		};
 		const double Now = FPlatformTime::Seconds();
@@ -265,7 +272,7 @@ public:
 			return false;
 		}
 		constexpr int32 FramesPerPlace = 60;
-		const FVector Places[] = { FVector(350.0, 0.0, 90.0), FVector(872.0, 215.0, 90.0) };
+		const FVector Places[] = { FVector(-70.0, 0.0, -210.0), FVector(872.0, 215.0, 90.0) };
 		if (Frame == 0)
 		{
 			GEngine->GameViewport->RemoveAllViewportWidgets();
@@ -504,8 +511,8 @@ public:
 		}
 		static const FPhotoView Views[] =
 		{
-			{ TEXT("1_control"), FVector(520.0, 80.0, 90.0), FVector(529.0, 180.0, 40.0) },
-			{ TEXT("2_crate"), FVector(590.0, -75.0, 90.0), FVector(612.0, -152.0, 40.0) },
+			{ TEXT("1_control"), FVector(100.0, 80.0, -210.0), FVector(109.0, 180.0, -260.0) },
+			{ TEXT("2_crate"), FVector(170.0, -75.0, -210.0), FVector(192.0, -152.0, -260.0) },
 			{ TEXT("3_galley"), FVector(900.0, -290.0, 90.0), FVector(985.0, -335.0, 45.0) },
 			{ TEXT("4_desk"), FVector(885.0, 225.0, 90.0), FVector(935.0, 306.0, 45.0) },
 			{ TEXT("5_safe_low"), FVector(870.0, 210.0, 90.0), FVector(866.0, 310.0, 40.0) },
@@ -513,9 +520,9 @@ public:
 			{ TEXT("7_bunk"), FVector(880.0, 180.0, 90.0), FVector(790.0, 262.0, 60.0) },
 			{ TEXT("8_lockers"), FVector(885.0, 200.0, 90.0), FVector(755.0, 235.0, 190.0) },
 			{ TEXT("9_rail"), FVector(885.0, 230.0, 90.0), FVector(799.0, 225.0, 165.0) },
-			{ TEXT("b_crate_front"), FVector(520.0, -120.0, 90.0), FVector(612.0, -150.0, 45.0) },
+			{ TEXT("b_crate_front"), FVector(100.0, -120.0, -210.0), FVector(192.0, -150.0, -255.0) },
 			{ TEXT("c_bunk_corner"), FVector(885.0, 205.0, 90.0), FVector(835.0, 290.0, 40.0) },
-			{ TEXT("d_exit"), FVector(560.0, 30.0, 90.0), FVector(760.0, -20.0, 100.0) },
+			{ TEXT("d_exit"), FVector(140.0, 30.0, -210.0), FVector(340.0, -20.0, -200.0) },
 			{ TEXT("e_wardrobe"), FVector(905.0, 240.0, 90.0), FVector(965.0, 140.0, 95.0) },
 			{ TEXT("f_canteen_in"), FVector(865.0, -125.0, 90.0), FVector(880.0, -300.0, 70.0) },
 			{ TEXT("a_books"), FVector(866.0, 240.0, 90.0), FVector(860.0, 320.0, 178.0) },
@@ -560,6 +567,8 @@ private:
 			{
 				continue;
 			}
+			// Подът на палубата, на която е предметът.
+			const double Floor = Item.Z < -20.0 ? -300.0 : 0.0;
 			bool bReached = false;
 			for (double X = Item.X - 150.0; X <= Item.X + 150.0 && !bReached; X += 12.0)
 			{
@@ -567,11 +576,11 @@ private:
 				{
 					FCollisionQueryParams Params(NAME_None, false, &Hero);
 					Params.AddIgnoredActors(OtherDoors);
-					if (World.OverlapBlockingTestByChannel(FVector(X, Y, 92.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(28.f, 86.f), Params))
+					if (World.OverlapBlockingTestByChannel(FVector(X, Y, Floor + 92.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(28.f, 86.f), Params))
 					{
 						continue;
 					}
-					const FVector Eyes(X, Y, 167.0);
+					const FVector Eyes(X, Y, Floor + 167.0);
 					FHitResult Hit;
 					const FVector End = Eyes + (Item - Eyes).GetSafeNormal() * 190.0;
 					bReached = FVector::Dist(Eyes, Item) < 188.0 && World.LineTraceSingleByChannel(Hit, Eyes, End, ECC_Visibility, Params) && Hit.GetActor() == Pickup;

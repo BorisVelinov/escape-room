@@ -1,4 +1,4 @@
-"""Загадка 4: радиорубката и входът на реактора.
+"""Загадка 4: радиорубката.
 
 Обвивката и мебелите са направо в координатите на нивото. Апаратите са с местна нула на гърба и гледат по +X, както ги очаква C++.
 Надписите са в radio_signs.py.
@@ -11,10 +11,9 @@ from radio_layout import spot
 from room import ALONG_X, carcass, ceiling, flange, gauge, hull_side, rib
 from shapes import RNG, V, Frame, Model, rounded
 
-# Стените с врати са на X = 2086 и X = 2426, а отсекът е между тях. След втората започва реакторът.
+# Стените с врати са на X = 2086 и X = 2426, а отсекът е между тях. След втората е тамбурът (passage.py).
 X0, X1 = 2100, 2426
 HALF, CURVE = 120, 50
-REACTOR_X0, REACTOR_X1 = X1 + 14, 2740
 FACE = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
 
 
@@ -34,15 +33,6 @@ def floor(name, x0, x1, half):
 def shell(name, x0, x1, half, curve, ribs):
     return [hull_side(f"SM_{name}_Left", -1, x0, x1, half, curve), hull_side(f"SM_{name}_Right", 1, x0, x1, half, curve),
             ceiling(f"SM_{name}_Ceiling", x0, x1, half - curve), rib(f"SM_{name}_Ribs", ribs, half, curve), floor(f"SM_{name}_Floor", x0, x1, half)]
-
-
-def reactor_end():
-    """Челната стена зад входа на реактора: дотук стига играта засега."""
-    m = Model("SM_Reactor_End")
-    m.box((REACTOR_X1 + 4, 0, 120), (8, 320, 260), "PaintUpper", bevel=0.1, wear=0)
-    m.box((REACTOR_X1 - 0.2, 0, 52), (0.6, 300, 104), "PaintLower", bevel=0.1, wear=0)
-    m.box((REACTOR_X1 - 0.3, 0, 105.5), (0.6, 300, 3), "PaintStripe", bevel=0.1, wear=0.3)
-    return m
 
 
 # ------------------------------------------------------------------ Дребни части
@@ -379,6 +369,6 @@ def signs():
 
 
 def build_radio():
-    return [*shell("Radio", X0, X1, HALF, CURVE, (2150,)), *shell("Reactor", REACTOR_X0, REACTOR_X1, 150, 60, (2510, 2660)), reactor_end(),
+    return [*shell("Radio", X0, X1, HALF, CURVE, (2150,)),
             recorder(), reel("SM_Reel_Full", 8.2), reel("SM_Reel_Low", 5), tape_path(), *recorder_parts(), tape(), telegram(),
             radio_set(), terminal(), desk(), desk_things(), rack(), services(), *signs()]

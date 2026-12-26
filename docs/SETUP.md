@@ -103,6 +103,16 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Игра от човек | авторът стигна до магнетофона в първия билд и даде бележки. За новия билд още не е казал |
 | Не е проверено | друг компютър, цели 60 минути |
 
+Нова подредба (етап 1 от голямата поправка, 26.12.2026):
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 13 от 13 минават |
+| Цялата игра | автоматичният играч минава в билд Development от събуждането до вратата на реактора, качва и слиза по стълбището |
+| Врати и предмети | `check_layout.py`: 0 проблема; всички шкафове се отварят и предметите се стигат |
+| Скорост в билда, 1920x1080 | цялата игра 91 FPS средно, 66 за най-бавния 1%; коридорът с пара 69 и 63; проходът и ракетният отсек 103 и 88 |
+| Билд Shipping | не е правен наново: още е отпреди подредбата. Новото ниво се пуска с `Play.bat` |
+| Не е проверено | игра от човек |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -135,7 +145,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/SourceAssets` | модели (FBX), табели, снимки, звуци и картинки за инвентара, от които се прави съдържанието |
 | `Nerey/Tools/models/cabinets.py` | всички шкафове, чекмеджета и предмети за объркване |
 | `Nerey/Tools/models/steam.py`, `steam_signs.py`, `steam_layout.py` | коридорът с пара: модели, табели, скала, капки, облаче пара |
-| `Nerey/Tools/models/radio.py`, `radio_signs.py`, `radio_layout.py` | радиорубката: апарати, мебели, надписи, входът на реактора |
+| `Nerey/Tools/models/radio.py`, `radio_signs.py`, `radio_layout.py` | радиорубката: апарати, мебели, надписи |
+| `Nerey/Tools/models/passage.py`, `passage_signs.py`, `passage_layout.py` | стълбището, тамбурът, обходният проход, ракетният отсек, табелите на отсеците |
+| `Nerey/Tools/make_layout.py` | схемите в docs/layout и проверка дали всичко се побира в корпуса |
 | `Nerey/Tools/make_voice.py` | гласът на капитана |
 | `Nerey/Tools/check_launch.py` | пуска готовата игра много пъти и брои замръзванията |
 | `Nerey/Saved/layout.json` | къде е всичко в нивото, за `check_layout.py` |
@@ -181,7 +193,8 @@ Unreal Editor се отваря, C++ проектът се компилира и
 |---|---|---|
 | `Nerey.Cabinets` | отваря всички шкафове и проверява, че всеки предмет се стига | `Cabinets` |
 | `Nerey.Steam` | само загадка 3, решена с А-Б-Б-А (цялата игра я решава с А-Б-А-Б) | `Playthrough` |
-| `Nerey.Radio` | само загадка 4, до края на прототипа. Чете кода по лампичката и таблицата | `Playthrough` |
+| `Nerey.Radio` | загадка 4 и пътят до края на прототипа. Чете кода по лампичката и таблицата | `Playthrough` |
+| `Nerey.Bypass` | само тамбурът, обходният проход и ракетният отсек, около 1 минута | `Playthrough` |
 | `Nerey.Watch` | ръката с часовника на различна светлина | `Watch` |
 | `Nerey.Turn` | поредни кадри при въртене на камерата | `Turn` |
 | `Nerey.Icons` | предметите за инвентара | `Icons` |
@@ -253,6 +266,9 @@ uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\steam_s
 uv run --with pillow --with numpy python Nerey\Tools\models\radio_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\passage_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
 ```powershell
@@ -282,7 +298,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -331,6 +347,7 @@ Claude Code вече чете записа, но се свързва само п
 - **Билдът чака безкрайно накрая:** играта е отворена и `Nerey-Win64-Shipping.exe` държи файловете. Затвори я или прави билда в друга папка.
 - **„Error saving“ при `build_prototype.py`:** в същото време върви тест или игра през Unreal и държи файла. Пусни сглобяването само.
 - **Автоматичният тест спира на паузата или гледа накриво:** истинската мишка и клавиатура стигат до прозореца на теста. Не пипай, докато върви.
+- **Играчът опира в празен отвор на врата:** моделът е голям и сблъсъкът му идва от опростеното копие на Nanite. Добави началото на името в `EXACT` в `build_prototype.py` и пусни стъпка `models`. В какво опира играчът, пише в лога на теста: `stopped at`.
 - **Коридор с много лампи е бавен:** сенките са най-скъпи там, където лампите се застъпват. Намали `attenuation_radius` на лампите (виж `build_steam_hall`).
 - **Парата е плътна сива стена:** твърде голяма плътност (последното число в `FSteamLook`). Валмата се виждат само докато не са напълно непрозрачни.
 - **Надпис върху тръба се къса:** тръбата е с криви (`pipes_right`) и излиза през него. Дебелите тръби са прави.

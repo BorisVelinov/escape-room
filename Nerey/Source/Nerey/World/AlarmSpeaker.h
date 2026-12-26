@@ -31,6 +31,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Alarm")
 	FVector2D QuietRange = FVector2D::ZeroVector;
 
+	/** Радиорубката е около средата на корпуса. По-встрани е обходният проход, там алармата е обикновена. */
+	UPROPERTY(EditAnywhere, Category = "Alarm")
+	float QuietHalfWidth = 130.f;
+
 	UPROPERTY(EditAnywhere, Category = "Alarm")
 	float QuietShare = 0.3f;
 

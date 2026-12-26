@@ -33,8 +33,9 @@ void AAlarmSpeaker::Tick(float DeltaTime)
 		return;
 	}
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	const double Place = Player ? Player->GetActorLocation().X : 0.0;
-	const float Target = SettledVolume * (Place > QuietRange.X && Place < QuietRange.Y ? QuietShare : 1.f);
+	const FVector Place = Player ? Player->GetActorLocation() : FVector::ZeroVector;
+	const bool bQuiet = Place.X > QuietRange.X && Place.X < QuietRange.Y && FMath::Abs(Place.Y) < QuietHalfWidth;
+	const float Target = SettledVolume * (bQuiet ? QuietShare : 1.f);
 	if (Volume != Target)
 	{
 		// От пълна сила до тиха за около 4 секунди.
