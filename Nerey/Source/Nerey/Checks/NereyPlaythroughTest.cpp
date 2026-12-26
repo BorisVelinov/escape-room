@@ -1415,6 +1415,8 @@ private:
 		PickUp(TEXT("DA_Flashlight"), TEXT("05_flashlight_on_floor"));
 		Tap(EKeys::F);
 		Check(TEXT("Фенерът свети"), [] { return GetHero()->IsFlashlightOn(); });
+		Do(TEXT("ниво на графиката"), [] { ApplyGraphicsParam(*GetPlayer()); });
+		Wait(1.0);
 		Do(TEXT("начало на измерването"), [this] { bMeasure = true; });
 		Do(TEXT("поглед към стаята"), [] { AimAt(Electrical(600.0, 60.0, 110.0)); });
 		Wait(0.6);
