@@ -20,6 +20,10 @@ namespace
 	constexpr double TapeLeadIn = 1.0;
 	/** Копчето сочи нагоре на позиция 3. */
 	constexpr float KnobStepAngle = 50.f;
+	/** Градуси в секунда. Почти празната ролка се върти по-бързо. */
+	constexpr float ReelSpeeds[] = { 62.f, 100.f };
+	/** Колко хлътва натиснатият клавиш, в сантиметри. */
+	constexpr double ButtonTravel = 0.8;
 	const FVector KnobPlace(22.0, -11.0, 9.5);
 	const FLinearColor TapeAmber(1.f, 0.5f, 0.08f);
 
@@ -56,6 +60,9 @@ ATapeRecorder::ATapeRecorder()
 		Reel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Reels.Add(Reel);
 	}
+	TapePath = ShapeParts::Make(*this, TEXT("TapePath"), RootComponent, FVector(23.0, 0.0, 19.5), FVector(0.6, 15.0, 0.3));
+	TapePath->SetVisibility(false);
+	TapePath->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PlayButton = ShapeParts::Make(*this, TEXT("PlayButton"), RootComponent, FVector(23.0, 16.0, 9.5), FVector(2.4, 7.0, 5.0));
 
 	KnobAxis = CreateDefaultSubobject<USceneComponent>(TEXT("KnobAxis"));
@@ -111,6 +118,7 @@ void ATapeRecorder::BeginPlay()
 		LampMaterial->SetVectorParameterValue(TEXT("Color"), TapeAmber);
 	}
 	SetLamp(false);
+	ButtonPlace = PlayButton->GetRelativeLocation();
 
 	Message = FMorseMessage(Digits);
 	MorseStart = 2.0 * TapeLeadIn;
@@ -167,6 +175,7 @@ void ATapeRecorder::InsertTape(ANereyCharacter& Player)
 		{
 			Reel->SetVisibility(true);
 		}
+		TapePath->SetVisibility(true);
 		UGameplayStatics::PlaySoundAtLocation(this, TapeSound, Body->GetComponentLocation());
 	}
 }
@@ -176,6 +185,7 @@ void ATapeRecorder::SetPlaying(bool bPlay)
 	// Всяко пускане е от началото на лентата.
 	bPlaying = bPlay;
 	PlayTime = 0.0;
+	PlayButton->SetRelativeLocation(ButtonPlace - FVector(bPlaying ? ButtonTravel : 0.0, 0.0, 0.0));
 	LastLine = LastMark = INDEX_NONE;
 	UGameplayStatics::PlaySoundAtLocation(this, ButtonSound, PlayButton->GetComponentLocation());
 	if (bPlaying)
@@ -225,9 +235,19 @@ void ATapeRecorder::UpdateSound()
 	const float Clarity = FTapeFilter::GetClarity(Filter);
 	const bool bDisturbed = FTapeFilter::IsDisturbed(PlayTime, Filter);
 	// Тихото никога не е точно нула: иначе Unreal спира звука и той не се връща.
-	Voice->SetVolumeMultiplier(FMath::Lerp(0.12f, 1.f, Clarity));
+	Voice->SetVolumeMultiplier(FMath::Lerp(0.3f, 1.f, Clarity));
 	Tone->SetVolumeMultiplier(FMath::Max(0.001f, bDisturbed ? Clarity * 0.15f : Clarity));
 	Noise->SetVolumeMultiplier(FMath::Lerp(0.8f, 0.05f, Clarity) * (bDisturbed ? 1.35f : 1.f));
+}
+
+void ATapeRecorder::SpinReels(float DeltaTime)
+{
+	// Моторът набира ход за половин секунда. Лентата минава отляво надясно, ролките се въртят обратно на часовника.
+	const float Pace = FMath::Min(1.f, static_cast<float>(PlayTime) * 2.f);
+	for (int32 Index = 0; Index < Reels.Num(); ++Index)
+	{
+		Reels[Index]->AddRelativeRotation(FRotator(0.0, 0.0, ReelSpeeds[Index] * Pace * DeltaTime));
+	}
 }
 
 void ATapeRecorder::SetLamp(bool bOn)
@@ -258,6 +278,7 @@ void ATapeRecorder::Tick(float DeltaTime)
 	}
 	PlayTime += DeltaTime;
 	UpdateSound();
+	SpinReels(DeltaTime);
 
 	const int32 Line = FindLine(PlayTime);
 	if (Line != LastLine)

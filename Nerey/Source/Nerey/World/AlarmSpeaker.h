@@ -20,10 +20,24 @@ public:
 	/** Снижава алармата, за да не пречи на играта. */
 	void SettleDown();
 
+	virtual void Tick(float DeltaTime) override;
+	float GetVolume() const { return Volume; }
+
 protected:
 	UPROPERTY(EditAnywhere, Category = "Alarm")
 	float SettledVolume = 0.25f;
 
+	/** Между тези X е радиорубката: там алармата е по-тиха, за да се чува записът. */
+	UPROPERTY(EditAnywhere, Category = "Alarm")
+	FVector2D QuietRange = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, Category = "Alarm")
+	float QuietShare = 0.3f;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Alarm")
 	TObjectPtr<UAudioComponent> Audio;
+
+private:
+	float Volume = 1.f;
+	bool bSettled = false;
 };

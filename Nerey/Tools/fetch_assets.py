@@ -56,6 +56,9 @@ ARCHIVE = {
 OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
          # Ръкописен шрифт с кирилица, SIL Open Font License
          "fonts/BadScript-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/badscript/BadScript-Regular.ttf",
+         # Гласът на капитана: Piper, български глас dimitar, обучен със записи CC0
+         **{f"voice/bg_BG-dimitar-medium.{kind}": f"https://huggingface.co/rhasspy/piper-voices/resolve/main/bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.{kind}"
+            for kind in ("onnx", "onnx.json")},
          # Китката на героя: Human Base Meshes на Blender Studio, CC0
          "hand/hand.zip": "https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip"}
 

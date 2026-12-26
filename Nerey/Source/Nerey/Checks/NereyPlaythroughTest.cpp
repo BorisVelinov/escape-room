@@ -35,6 +35,7 @@
 #include "UI/InventoryWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
+#include "World/AlarmSpeaker.h"
 #include "World/HingedDoor.h"
 #include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
@@ -678,6 +679,7 @@ private:
 		Wait(3.3);
 		Check(TEXT("Никой не отговаря"), [] { return !GetRadio()->IsCalling() && GetRadio()->GetShownText().ToString() == TEXT("НЯМА ВРЪЗКА"); });
 
+		Check(TEXT("Алармата в радиорубката е по-тиха"), [] { return FindActor<AAlarmSpeaker>([](AAlarmSpeaker& A) { return A.GetVolume() < 0.1f; }) != nullptr; });
 		PickUp(TEXT("DA_Telegram"), TEXT("51_telegram"));
 		Wait(0.4);
 		Check(TEXT("Телеграмата е на екрана"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString().Contains(TEXT("ИЗКЛЮЧВАНЕТО СЕ ЗАБРАНЯВА")); });

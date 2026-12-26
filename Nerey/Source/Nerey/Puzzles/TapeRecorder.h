@@ -105,7 +105,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Body;
 
-	/** Двете ролки. Виждат се само със сложена лента. */
+	/** Лентата между ролките. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UStaticMeshComponent> TapePath;
+
+	/** Двете ролки. Виждат се само със сложена лента и се въртят, докато тя върви. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Reels;
 
@@ -141,6 +145,7 @@ private:
 	/** Кое изречение е на това време или INDEX_NONE. */
 	int32 FindLine(double Time) const;
 	void UpdateSound();
+	void SpinReels(float DeltaTime);
 	void SetLamp(bool bOn);
 	void ShowSubtitle(const FText& Text) const;
 
@@ -148,6 +153,7 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LampMaterial;
 
 	FMorseMessage Message = FMorseMessage(FString());
+	FVector ButtonPlace = FVector::ZeroVector;
 	double PlayTime = 0.0;
 	double MorseStart = 0.0;
 	int32 LastLine = INDEX_NONE;

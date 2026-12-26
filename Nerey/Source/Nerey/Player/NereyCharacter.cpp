@@ -28,6 +28,9 @@ namespace
 	// Очите са на 165 см от пода: капсулата е висока 176 см.
 	constexpr float CapsuleHalfHeight = 88.f;
 	const FVector StandingEyes(0.0, 0.0, 77.0);
+	constexpr float FlashlightPower = 14.f;
+	/** Докато ръката е пред очите, лъчът е отклонен: иначе отблизо кожата прегаря. */
+	constexpr float FlashlightWatchShare = 0.08f;
 
 	/** Ключов кадър от събуждането: къде е главата и колко са отворени очите. */
 	struct FWakeKey
@@ -76,7 +79,7 @@ ANereyCharacter::ANereyCharacter()
 	Flashlight->SetupAttachment(Camera);
 	Flashlight->SetRelativeLocation(FVector(5.0, 9.0, -9.0));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Flashlight->SetIntensity(14.f);
+	Flashlight->SetIntensity(FlashlightPower);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
 	Flashlight->SetInnerConeAngle(1.f);
 	Flashlight->SetOuterConeAngle(36.f);
@@ -141,6 +144,7 @@ void ANereyCharacter::UpdateGaze()
 	const float Pitch = Controller ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f;
 	Camera->SetRelativeRotation(FRotator(FMath::Lerp(Pitch, FMath::Min(Pitch, 0.f) * 0.3f + WatchGazePitch, Raise), 0.f, 0.f));
 	Camera->SetFieldOfView(FMath::Lerp(ViewAngle, WatchViewAngle, Raise));
+	Flashlight->SetIntensity(FlashlightPower * FMath::Lerp(1.f, FlashlightWatchShare, Raise));
 }
 
 void ANereyCharacter::UpdateSteps(float DeltaTime)

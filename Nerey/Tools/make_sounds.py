@@ -194,11 +194,18 @@ def main():
         save(name, fade(np.sin(2 * np.pi * 720 * t) + 0.12 * np.sin(2 * np.pi * 1440 * t), 0.006, 0.008), 0.55)
     static = tape("COMStatic", 0, 11.8)
     crackle = band(static, 2300, 6000)
-    save("S_Tape_Noise", loop(level(band(tape("WATRStm_Steam", 4, 15.8), 350, 4500), 0.8) + level(crackle, 0.6), 1.5), 0.8)
+    motor = band(tape("G45-17", 14.5, 26.3), 60, 400)   # моторчето на ролките
+    save("S_Tape_Noise", loop(level(band(tape("WATRStm_Steam", 4, 15.8), 350, 4500), 0.8) + level(crackle, 0.6) + level(motor, 0.12), 1.5), 0.8)
     save("S_Radio_Static", fade(band(static[:3 * RATE], 200, 6000), 0.02, 0.3), 0.55)
-    # Вместо гласа на капитана засега има кратък шум. Истинският запис е със същите имена на файлове (виж docs/SETUP.md).
-    for i, (start, end) in enumerate(((4.35, 5.0), (6.05, 6.7)), 1):
-        save(f"S_Captain_{i}", fade(band(tape("COMStatic", start, end), 300, 3000), 0.05, 0.2), 0.4)
+    # Тихо пращене от станцията, докато никой не я ползва.
+    save("S_Radio_Idle", loop(band(tape("COMStatic", 0.5, 11.5), 1500, 5000), 1.0), 0.5)
+    # Клавишът на магнетофона, щракането на филтъра и клавишите на терминала.
+    click = level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)])
+    save("S_Tape_Key", fade(room(mix((0, 0.5 * click), (0.05, level(band(pitch(pack("metal_close_01"), 1.25), 150, 5000), 0.9))), 0.25, 0.15), 0.001, 0.05), 0.6)
+    save("S_Tape_Insert", fade(room(mix((0, 0.7 * level(pack("metal_close_01"))), (0.28, 0.5 * click), (0.42, 0.7 * click)), 0.3, 0.2), 0.001, 0.05), 0.55)
+    save("S_Knob", fade(room(mix((0, level(band(pitch(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)], 0.7), 100, 4500))), (0.045, 0.5 * click)), 0.2, 0.12), 0.001, 0.03), 0.6)
+    save("S_Terminal_Key", fade(mix((0, 0.8 * level(band(click, 300, 7000))), (0.03, 0.35 * click)), 0.001, 0.02), 0.5)
+    save("S_Terminal_Ok", fade(room(mix((0, level(clunk, 0.7)), (0.05, level(buzz, 0.3)), (0.5, 0.4 * click)), 0.6, 0.3), 0.001, 0.3), 0.6)
 
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)

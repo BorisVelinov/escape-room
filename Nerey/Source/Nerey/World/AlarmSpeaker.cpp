@@ -1,9 +1,12 @@
 #include "World/AlarmSpeaker.h"
 
 #include "Components/AudioComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 AAlarmSpeaker::AAlarmSpeaker()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	Audio = CreateDefaultSubobject<UAudioComponent>(TEXT("Audio"));
 	Audio->bAllowSpatialization = false;
 	SetRootComponent(Audio);
@@ -19,5 +22,23 @@ void AAlarmSpeaker::SetClarity(float Clarity)
 
 void AAlarmSpeaker::SettleDown()
 {
-	Audio->AdjustVolume(4.f, SettledVolume);
+	bSettled = true;
+}
+
+void AAlarmSpeaker::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (!bSettled)
+	{
+		return;
+	}
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const double Place = Player ? Player->GetActorLocation().X : 0.0;
+	const float Target = SettledVolume * (Place > QuietRange.X && Place < QuietRange.Y ? QuietShare : 1.f);
+	if (Volume != Target)
+	{
+		// От пълна сила до тиха за около 4 секунди.
+		Volume = FMath::FInterpConstantTo(Volume, Target, DeltaTime, 0.19f);
+		Audio->SetVolumeMultiplier(Volume);
+	}
 }
