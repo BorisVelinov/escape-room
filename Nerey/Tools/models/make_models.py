@@ -19,6 +19,7 @@ from props import build_props  # noqa: E402
 from radio import build_radio  # noqa: E402
 from room import build_room  # noqa: E402
 from steam import build_steam  # noqa: E402
+from story import STORY, build_story  # noqa: E402
 
 OUT = HERE.parents[1] / "SourceAssets" / "Models"
 
@@ -36,6 +37,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
     objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio() + build_passage()]
+    # Одеялото е симулация и отнема половин минута, затова се прави само когато трябва.
+    if any(re.search(only, name) for name in STORY):
+        objects += build_story()
     for obj in objects:
         if not re.search(only, obj.name):
             continue

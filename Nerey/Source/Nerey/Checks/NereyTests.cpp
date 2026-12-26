@@ -4,6 +4,7 @@
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereySettings.h"
+#include "Core/StorySubsystem.h"
 #include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
@@ -540,11 +541,11 @@ bool FTerminalTest::RunTest(const FString&)
 	TickFor(Wrapper, 0.6f);
 	TestTrue(TEXT("725 е приет"), Terminal->IsSolved());
 	TestEqual(TEXT("Съобщението"), Terminal->GetShownText().ToString().Replace(TEXT("\n"), TEXT(" ")),
-		FString(TEXT("КОД ПРИЕТ. ЦЕРБЕР СЕ ИЗКЛЮЧВА САМО ОТ РАКЕТНИЯ ОТСЕК, С ДВА КЛЮЧА")));
+		FString(TEXT("КОД ПРИЕТ. ИЗСТРЕЛВАНЕТО СЕ СПИРА ОТ РАКЕТНИЯ ОТСЕК, С ДВА КЛЮЧА. САМОУНИЩОЖЕНИЕТО Е НЕОБРАТИМО")));
 	TestEqual(TEXT("Часовникът помни кода"), Hero->GetWatch()->GetRememberedCode(), FString(TEXT("725")));
 	TestTrue(TEXT("Кодът се чете на часовника"), Hero->GetWatch()->GetShownMessage().ToString().Contains(TEXT("725")));
 	TickFor(Wrapper, 3.f);
-	TestTrue(TEXT("Вратата към реактора е отворена"), Door->IsFullyOpen());
+	TestTrue(TEXT("Вратата към прохода е отворена"), Door->IsFullyOpen());
 	TestFalse(TEXT("След това терминалът не приема цифри"), Terminal->PressButton(1));
 
 	const UItemDefinition* Telegram = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Telegram.DA_Telegram"));
@@ -636,6 +637,117 @@ bool FLossTest::RunTest(const FString&)
 	TestEqual(TEXT("Загуба при 00:00"), GameMode->GetPhase(), EGamePhase::Lost);
 	GameMode->FinishPrototype();
 	TestEqual(TEXT("След загуба няма победа"), GameMode->GetPhase(), EGamePhase::Lost);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStoryOrderTest, "Nerey.Story.Order", UnitFlags)
+bool FStoryOrderTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UStorySubsystem* Story = World->GetSubsystem<UStorySubsystem>();
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	const auto MakeDoor = [&](int32 After)
+	{
+		const FTransform Place(FVector(500.0 * After, 0.0, 0.0));
+		AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Place);
+		FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+		FindFProperty<FIntProperty>(AHingedDoor::StaticClass(), TEXT("OpensAfterPuzzle"))->SetPropertyValue_InContainer(Door, After);
+		Door->FinishSpawning(Place);
+		return Door;
+	};
+	// Решетката след 5, мостикът след 7, капсулата след 8.
+	const TMap<int32, AHingedDoor*> Doors = { { 5, MakeDoor(5) }, { 7, MakeDoor(7) }, { 8, MakeDoor(8) } };
+	const auto CheckDoors = [&](int32 Progress)
+	{
+		TestEqual(TEXT("Напредък"), Story->GetProgress(), Progress);
+		for (const TPair<int32, AHingedDoor*>& Entry : Doors)
+		{
+			TestEqual(FString::Printf(TEXT("Напредък %d, врата след %d"), Progress, Entry.Key), Entry.Value->IsLocked(), Progress < Entry.Key);
+		}
+	};
+
+	Story->CompletePuzzle(0);
+	Story->CompletePuzzle(10);
+	Story->CompletePuzzle(8);
+	Story->CompletePuzzle(5);
+	CheckDoors(0);
+	Doors[5]->Interact(*Hero, nullptr);
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("Заключената решетка не се отваря с E"), Doors[5]->IsFullyClosed());
+	for (int32 Number = 1; Number <= 3; ++Number)
+	{
+		Story->CompletePuzzle(Number);
+		CheckDoors(Number);
+	}
+	Story->CompletePuzzle(3);
+	CheckDoors(3);
+	Story->CompletePuzzle(4);
+	CheckDoors(5);
+	TestFalse(TEXT("След 5 изстрелването още не е спряно"), Story->IsLaunchStopped());
+	Doors[5]->Interact(*Hero, nullptr);
+	TickFor(Wrapper, 1.2f);
+	TestTrue(TEXT("Отключената решетка се отваря"), Doors[5]->IsFullyOpen());
+	Story->CompletePuzzle(6);
+	CheckDoors(6);
+	TestTrue(TEXT("След 6 изстрелването е спряно"), Story->IsLaunchStopped());
+	Story->CompletePuzzle(7);
+	CheckDoors(8);
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEndingsTest, "Nerey.Story.Endings", UnitFlags)
+bool FEndingsTest::RunTest(const FString&)
+{
+	TestTrue(TEXT("3 км: добър"), FStoryRules::ChooseEscapeEnding(3.0) == EEnding::Good);
+	TestTrue(TEXT("5 км: добър"), FStoryRules::ChooseEscapeEnding(5.0) == EEnding::Good);
+	TestTrue(TEXT("2.99 км: горчив"), FStoryRules::ChooseEscapeEnding(2.99) == EEnding::Bitter);
+	TestTrue(TEXT("0 км: горчив"), FStoryRules::ChooseEscapeEnding(0.0) == EEnding::Bitter);
+
+	const struct { double Distance; EEnding Ending; } Cases[] = { { 3.0, EEnding::Good }, { 1.2, EEnding::Bitter }, { -1.0, EEnding::Bad } };
+	for (const auto& Case : Cases)
+	{
+		FTestWorldWrapper Wrapper;
+		if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+		{
+			Wrapper.ForwardErrorMessages(this);
+			return false;
+		}
+		UWorld* World = Wrapper.GetTestWorld();
+		UStorySubsystem* Story = World->GetSubsystem<UStorySubsystem>();
+		UCountdownSubsystem* Countdown = World->GetSubsystem<UCountdownSubsystem>();
+		ANereyGameMode* GameMode = World->SpawnActor<ANereyGameMode>();
+		GameMode->BeginGame();
+		for (int32 Number = 1; Number < FStoryRules::PuzzleCount; ++Number)
+		{
+			Story->CompletePuzzle(Number);
+		}
+		TestTrue(TEXT("Изстрелването е спряно, а самоунищожението тече"), Story->IsLaunchStopped() && Countdown->IsRunning());
+		GameMode->Escape(3.0);
+		TestEqual(TEXT("Без загадка 9 няма бягство"), GameMode->GetPhase(), EGamePhase::Playing);
+		Story->CompletePuzzle(FStoryRules::PuzzleCount);
+		if (Case.Distance < 0.0)
+		{
+			Countdown->AdvanceBy(Countdown->GetRemainingSeconds() + 1.0);
+			TestEqual(TEXT("00:00 е загуба и след всички загадки"), GameMode->GetPhase(), EGamePhase::Lost);
+			GameMode->Escape(9.0);
+			TestEqual(TEXT("След 00:00 няма бягство"), GameMode->GetPhase(), EGamePhase::Lost);
+		}
+		else
+		{
+			GameMode->Escape(Case.Distance);
+			TestEqual(TEXT("Избягал е"), GameMode->GetPhase(), EGamePhase::Escaped);
+			TestFalse(TEXT("Таймерът спира"), Countdown->IsRunning());
+		}
+		TestTrue(FString::Printf(TEXT("Краят при %.1f км"), Case.Distance), GameMode->GetEnding() == Case.Ending);
+		Wrapper.ForwardErrorMessages(this);
+	}
 	return true;
 }
 

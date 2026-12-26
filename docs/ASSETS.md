@@ -37,10 +37,11 @@
 | [carrot_cake](https://polyhaven.com/a/carrot_cake) | само на снимката за рождения ден |
 | [pocket_watch](https://polyhaven.com/a/pocket_watch), [vintage_lighter](https://polyhaven.com/a/vintage_lighter), [magnifying_glass_01](https://polyhaven.com/a/magnifying_glass_01), [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01), [medical_tape](https://polyhaven.com/a/medical_tape), [lightbulb_01](https://polyhaven.com/a/lightbulb_01), [cigarette_case](https://polyhaven.com/a/cigarette_case), [rubber_duck_toy](https://polyhaven.com/a/rubber_duck_toy), [screwdriver](https://polyhaven.com/a/screwdriver) | предмети за объркване в шкафовете |
 
-## Ръката на героя: Blender Studio, CC0
+## Хора: Blender Studio, CC0
 | Ресурс | Къде се ползва |
 |---|---|
 | [Human Base Meshes 1.4.1](https://www.blender.org/download/demo-files/), модел „Hand - Realistic“ (Dan Ulrich) | формата на лявата китка. Лицензът CC0 е записан в самия файл (README) |
+| Същият пакет, модел „GEO-body_male_realistic“ | тялото на помощник-капитана, почти цялото е под одеяло |
 
 ## Снимки в рамките: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -117,6 +118,8 @@
 | Лицата на апаратите, морзовата таблица и хартиите от загадка 4 | `Nerey/Tools/models/radio_signs.py` |
 | Стълбището, тамбурът, обходният проход, ракетният отсек, решетката и пултът | `Nerey/Tools/models/passage.py` |
 | Табелите на отсеците, схемата и стрелките | `Nerey/Tools/models/passage_signs.py` |
+| Дихателният апарат, противопожарното одеяло, дрехите и фуражката на помощник-капитана, люковете | `Nerey/Tools/models/story.py` |
+| Звукът на интрото (от звуците в този списък) | `intro()` в `Nerey/Tools/make_sounds.py` |
 | Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |

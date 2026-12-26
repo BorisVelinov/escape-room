@@ -43,6 +43,7 @@ EValveTurn FSteamRule::Turn(int32& Pressure, int32 Step) const
 ASteamValves::ASteamValves()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PuzzleNumber = 3;
 
 	// Гледа по +X, нулата е на стената между двата вентила. Моделите се слагат в BP_SteamValves.
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));

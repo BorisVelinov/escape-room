@@ -19,6 +19,7 @@ public:
 	AHingedDoor();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
@@ -29,6 +30,7 @@ public:
 	bool IsOpen() const { return bOpen; }
 	UStaticMeshComponent* GetLeaf() const { return Leaf; }
 	bool IsFullyOpen() const { return OpenAlpha >= 1.f; }
+	bool IsFullyClosed() const { return OpenAlpha <= 0.f; }
 
 protected:
 	UPROPERTY(EditAnywhere, Category = "Door")
@@ -40,6 +42,10 @@ protected:
 	/** Предмет, който отключва вратата. Остава в инвентара. Празно: отключва я само загадка. */
 	UPROPERTY(EditAnywhere, Category = "Door")
 	TObjectPtr<UItemDefinition> RequiredItem;
+
+	/** Отключва се, когато историята стигне дотук (решени са загадките от 1 до това число). 0: не зависи от историята. */
+	UPROPERTY(EditAnywhere, Category = "Door")
+	int32 OpensAfterPuzzle = 0;
 
 	UPROPERTY(EditAnywhere, Category = "Door")
 	float OpenAngle = 100.f;
@@ -89,6 +95,10 @@ private:
 	bool CanUnlock(const ANereyCharacter& Player) const;
 	void SetOpen(bool bNewOpen);
 	void ApplyOpen();
+	void HandleProgress(int32 Progress);
+
+	/** Крилото е върху играча. Тогава чака, за да не го затисне. */
+	bool TouchesPlayer() const;
 
 	/** Колко още чака другите да се затворят. */
 	float Wait = 0.f;

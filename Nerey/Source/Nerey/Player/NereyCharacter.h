@@ -130,6 +130,7 @@ private:
 	void UpdateSteps(float DeltaTime);
 	void UpdateGaze();
 	void UpdateShake(float DeltaTime);
+	void UpdateSafePlace(float DeltaTime);
 	void ShowHint(const FText& Text, float Seconds);
 
 	UPROPERTY(Transient)
@@ -137,6 +138,11 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<UInputAction>> InputActions;
+
+	/** Къде е стоял на твърд под: сега и преди около секунда. */
+	FVector SafePlaces[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	float SafeTime = 0.f;
+	bool bHasSafePlace = false;
 
 	FText Hint;
 	FText Subtitle;

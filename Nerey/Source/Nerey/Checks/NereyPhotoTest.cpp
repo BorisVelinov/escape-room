@@ -21,6 +21,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/NereyCharacter.h"
+#include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/FusePanel.h"
 #include "Tests/AutomationCommon.h"
@@ -76,9 +77,21 @@ namespace
 		{ TEXT("t_bypass_sign"), FVector(560.0, 410.0, 90.0), FVector(386.0, 500.0, 150.0) },
 		{ TEXT("u_missile"), FVector(-510.0, 440.0, 90.0), FVector(-1200.0, 0.0, 115.0) },
 		{ TEXT("u_missile_grille"), FVector(-1000.0, -60.0, 90.0), FVector(-1000.0, -470.0, 100.0) },
+		{ TEXT("u_missile_officer"), FVector(-1090.0, -232.0, 90.0), FVector(-1190.0, -420.0, 20.0) },
+		{ TEXT("u_missile_officer_near"), FVector(-1120.0, -340.0, 90.0), FVector(-1225.0, -425.0, 20.0) },
+		{ TEXT("2_breather"), FVector(-250.0, 10.0, -210.0), FVector(-190.0, -66.0, -292.0) },
+		{ TEXT("q_bridge_hatch"), FVector(2580.0, 40.0, 90.0), FVector(2690.0, -40.0, 235.0) },
 		{ TEXT("u_missile_reactor"), FVector(-1320.0, 20.0, 90.0), FVector(-1660.0, 0.0, 130.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
+
+	void SkipPhotoIntro(APlayerController* Player)
+	{
+		if (ANereyPlayerController* Owner = Cast<ANereyPlayerController>(Player))
+		{
+			Owner->SkipIntro();
+		}
+	}
 
 	UWorld* GetPhotoWorld()
 	{
@@ -101,6 +114,7 @@ public:
 		UWorld* World = GetPhotoWorld();
 		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;
@@ -197,6 +211,7 @@ public:
 		UWorld* World = GetPhotoWorld();
 		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;
@@ -267,6 +282,7 @@ public:
 		UWorld* World = GetPhotoWorld();
 		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;
@@ -322,6 +338,7 @@ public:
 		UWorld* World = GetPhotoWorld();
 		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;
@@ -452,6 +469,7 @@ public:
 		UWorld* World = GetPhotoWorld();
 		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;

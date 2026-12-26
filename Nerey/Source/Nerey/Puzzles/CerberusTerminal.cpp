@@ -4,12 +4,19 @@
 #include "Components/StaticMeshComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Puzzles/ShapeParts.h"
+#include "UI/LabelComponent.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
+
+namespace
+{
+	constexpr float AcceptedFont = 27.f;
+}
 
 ACerberusTerminal::ACerberusTerminal()
 {
 	Code = TEXT("725");
+	PuzzleNumber = 4;
 	ErrorTime = 5.f;
 
 	// Гледа по +X, нулата е на стената, в средата на корпуса.
@@ -29,6 +36,8 @@ void ACerberusTerminal::Interact(ANereyCharacter& Player, UPrimitiveComponent* P
 
 void ACerberusTerminal::HandleAccepted()
 {
+	// Дългото съобщение е на шест реда.
+	Display->FontSize = AcceptedFont;
 	if (User.IsValid())
 	{
 		User->RememberCode(Code);
@@ -39,7 +48,7 @@ FText ACerberusTerminal::GetDisplayText() const
 {
 	if (IsAccepted())
 	{
-		return LOCTEXT("TerminalAccepted", "КОД ПРИЕТ.\nЦЕРБЕР СЕ ИЗКЛЮЧВА\nСАМО ОТ РАКЕТНИЯ ОТСЕК,\nС ДВА КЛЮЧА");
+		return LOCTEXT("TerminalAccepted", "КОД ПРИЕТ.\nИЗСТРЕЛВАНЕТО СЕ СПИРА\nОТ РАКЕТНИЯ ОТСЕК,\nС ДВА КЛЮЧА.\nСАМОУНИЩОЖЕНИЕТО\nЕ НЕОБРАТИМО");
 	}
 	if (IsShowingError())
 	{

@@ -3,7 +3,7 @@
 #include "Puzzles/CodePad.h"
 #include "CerberusTerminal.generated.h"
 
-/** Загадка 4: терминалът на ЦЕРБЕР. Приема кода от записа, отваря вратата към реактора и часовникът запомня кода. */
+/** Загадка 4: терминалът на ЦЕРБЕР. Приема кода от записа, отваря вратата към обходния проход и часовникът запомня кода. */
 UCLASS()
 class NEREY_API ACerberusTerminal : public ACodePad
 {

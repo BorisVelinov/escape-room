@@ -29,6 +29,8 @@ namespace
 	constexpr float CapsuleHalfHeight = 88.f;
 	const FVector StandingEyes(0.0, 0.0, 77.0);
 	constexpr float FlashlightPower = 14.f;
+	/** По-дълбоко от една палуба: тук няма откъде да се падне нарочно. */
+	constexpr double FallLimit = 450.0;
 	/** Докато ръката е пред очите, лъчът е отклонен: иначе отблизо кожата прегаря. */
 	constexpr float FlashlightWatchShare = 0.08f;
 
@@ -116,6 +118,29 @@ void ANereyCharacter::Tick(float DeltaTime)
 		UpdateSteps(DeltaTime);
 		UpdateGaze();
 		UpdateShake(DeltaTime);
+		UpdateSafePlace(DeltaTime);
+	}
+}
+
+void ANereyCharacter::UpdateSafePlace(float DeltaTime)
+{
+	// Предпазна мрежа: ако играчът някак излезе от нивото, връща се там, където е стоял.
+	const FVector Place = GetActorLocation();
+	if (GetCharacterMovement()->IsMovingOnGround())
+	{
+		SafeTime -= DeltaTime;
+		if (!bHasSafePlace || SafeTime <= 0.f)
+		{
+			SafePlaces[1] = bHasSafePlace ? SafePlaces[0] : Place;
+			SafePlaces[0] = Place;
+			SafeTime = 1.f;
+			bHasSafePlace = true;
+		}
+	}
+	else if (bHasSafePlace && Place.Z < SafePlaces[1].Z - FallLimit)
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+		SetActorLocation(SafePlaces[1], false, nullptr, ETeleportType::TeleportPhysics);
 	}
 }
 

@@ -57,6 +57,10 @@ protected:
 	/** След решена загадка следващи резултати не се приемат. */
 	void ReportResult(EPuzzleResult Result);
 
+	/** Коя поред е в историята, от 1 до 9. 0: не движи историята. */
+	UPROPERTY(EditDefaultsOnly, Category = "Puzzle")
+	int32 PuzzleNumber = 0;
+
 	/** Актьорите в нивото, които реагират на тази загадка. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Puzzle")
 	TArray<TObjectPtr<AActor>> Receivers;

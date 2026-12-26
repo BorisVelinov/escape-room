@@ -19,11 +19,17 @@
 #include "Player/NereyCharacter.h"
 #include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
+#include "UI/IntroWidget.h"
 #include "UI/InventoryWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
+
+namespace
+{
+	const TCHAR* SkipIntroOption = TEXT("NoIntro");
+}
 
 void ANereyPlayerController::BeginPlay()
 {
@@ -45,6 +51,42 @@ void ANereyPlayerController::BeginPlay()
 	if (ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>())
 	{
 		GameMode->OnPhaseChanged.AddUObject(this, &ANereyPlayerController::HandlePhaseChanged);
+		// След рестарт интрото не се повтаря.
+		if (IntroClass && !UGameplayStatics::HasOption(GameMode->OptionsString, SkipIntroOption))
+		{
+			StartIntro();
+		}
+	}
+}
+
+void ANereyPlayerController::StartIntro()
+{
+	Intro = CreateWidget<UIntroWidget>(this, IntroClass);
+	Intro->OnFinished.BindUObject(this, &ANereyPlayerController::FinishIntro);
+	Intro->AddToViewport(20);
+	// Светът чака: нито събуждането, нито алармата тръгват под черния екран.
+	SetPause(true);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Intro->TakeWidget());
+	SetInputMode(InputMode);
+}
+
+void ANereyPlayerController::FinishIntro()
+{
+	if (Intro)
+	{
+		Intro->RemoveFromParent();
+		Intro = nullptr;
+		SetInputMode(FInputModeGameOnly());
+		SetPause(false);
+	}
+}
+
+void ANereyPlayerController::SkipIntro()
+{
+	if (Intro)
+	{
+		Intro->Skip();
 	}
 }
 
@@ -91,9 +133,29 @@ void ANereyPlayerController::HandlePhaseChanged(EGamePhase Phase)
 		ShowScreen(LOCTEXT("EndTitle", "Край на прототипа"),
 			FText::Format(LOCTEXT("EndBody", "Оставащо време: {0}"), GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingText()), false);
 	}
-	else if (Phase == EGamePhase::Lost)
+	else if (Phase == EGamePhase::Lost || Phase == EGamePhase::Escaped)
 	{
-		ShowScreen(LOCTEXT("LostTitle", "Загуби"), LOCTEXT("LostBody", "Времето изтече."), false);
+		ShowEnding(GetWorld()->GetAuthGameMode<ANereyGameMode>()->GetEnding(), GetWorld()->GetSubsystem<UStorySubsystem>()->IsLaunchStopped());
+	}
+}
+
+void ANereyPlayerController::ShowEnding(EEnding Ending, bool bLaunchStopped)
+{
+	switch (Ending)
+	{
+	case EEnding::Good:
+		ShowScreen(LOCTEXT("GoodTitle", "Спасен"),
+			LOCTEXT("GoodBody", "Ракетите лежат обезвредени на дъното.\n„Нерей“ се взриви далеч от тях и океанът е чист.\nБрой оцелели: 1."), false);
+		break;
+	case EEnding::Bitter:
+		ShowScreen(LOCTEXT("BitterTitle", "Спасен, но на каква цена"),
+			LOCTEXT("BitterBody", "Няма ядрен взрив. Но „Нерей“ беше твърде близо до ракетите и ги разруши.\nРадиоактивното замърсяване ще остане в океана.\nБрой оцелели: 1."), false);
+		break;
+	case EEnding::Bad:
+		ShowScreen(LOCTEXT("LostTitle", "Времето изтече"), bLaunchStopped
+			? LOCTEXT("LostLateBody", "Ракетите са спрени, но „Нерей“ се самоунищожи.\nБрой оцелели: 0.")
+			: LOCTEXT("LostBody", "ЦЕРБЕР изстреля ракетите. „Нерей“ се самоунищожи.\nБрой оцелели: 0."), false);
+		break;
 	}
 }
 
@@ -235,7 +297,7 @@ void ANereyPlayerController::ResumeGame()
 
 void ANereyPlayerController::RestartGame()
 {
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, SkipIntroOption);
 }
 
 void ANereyPlayerController::QuitToWindows()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/StorySubsystem.h"
 #include "GameFramework/GameModeBase.h"
 #include "NereyGameMode.generated.h"
 
@@ -8,7 +9,10 @@ enum class EGamePhase : uint8
 {
 	WakingUp,
 	Playing,
+	/** Край на готовата част. */
 	Finished,
+	/** Избягал е с капсулата. */
+	Escaped,
 	Lost
 };
 
@@ -31,6 +35,12 @@ public:
 	/** Играчът е минал през последната готова врата. */
 	void FinishPrototype();
 
+	/** Капсулата се е откачила на толкова километра от ракетите. Важи само след всичките 9 загадки. */
+	void Escape(double DistanceKm);
+
+	/** Кой край е стигнат. Има смисъл само при Escaped и Lost. */
+	EEnding GetEnding() const { return Ending; }
+
 	UFUNCTION(BlueprintPure, Category = "Game")
 	EGamePhase GetPhase() const { return Phase; }
 
@@ -44,4 +54,5 @@ private:
 	void SetPhase(EGamePhase NewPhase);
 
 	EGamePhase Phase = EGamePhase::WakingUp;
+	EEnding Ending = EEnding::Bad;
 };

@@ -177,6 +177,14 @@ SURFACES = {
     "Gunmetal": ("scuffed_cement", (0.1, 0.1, 0.105), 0.5, 1.0, 0.0, {"Normal": 0.12, "Dirt": 0.3, "Tiling": 6.0}),
     # Водата в трюма на коридора с пара
     "Bilge": ("scuffed_cement", (0.006, 0.0075, 0.0065), 0.1, 0.0, 0.0, {"Normal": 0.05, "Dirt": 0.2, "Tiling": 0.6}),
+    # Дихателният апарат и помощник-капитанът
+    "Breather": ("green_metal_rust", (0.42, 0.24, 0.02), 0.8, 0.0, 0.16, {"Tiling": 1.5}),
+    "OfficerCloth": ("denim_fabric_05", (0.014, 0.018, 0.03), 1.0, 0.0, 0.0, {"Tiling": 5.0}),
+    "OfficerTrousers": ("denim_fabric_05", (0.012, 0.013, 0.017), 1.0, 0.0, 0.0, {"Tiling": 5.0}),
+    "Boot": ("brown_leather", (0.012, 0.011, 0.011), 0.7, 0.0, 0.0, {"Dirt": 0.4, "Tiling": 2.0}),
+    "BodySkin": ("scuffed_cement", (0.36, 0.25, 0.2), 0.9, 0.0, 0.0, {"Normal": 0.1}),
+    "Hair": ("poly_wool_herringbone", (0.016, 0.012, 0.01), 1.0, 0.0, 0.0, {"Tiling": 6.0}),
+    "FireBlanket": ("poly_wool_herringbone", (0.2, 0.185, 0.155), 1.0, 0.0, 0.0, {"Dirt": 0.4, "Tiling": 3.0}),
     "Sleeve": ("denim_fabric_05", (0.028, 0.045, 0.075), 1.0, 0.0, 0.0, {"Normal": 1.3, "Tiling": 6.0}),
 }
 # Същите бои и метали, но мокри: коридорът с пара. Името в моделите е с Wet_ отпред.
@@ -412,7 +420,9 @@ def build_radio_materials():
 
 
 def build_passage_materials():
-    """Само табелите на отсеците."""
+    """Табелите на отсеците и повърхностите на дихателния апарат и помощник-капитана."""
+    for name in ("Breather", "OfficerCloth", "OfficerTrousers", "Boot", "BodySkin", "Hair", "FireBlanket"):
+        surface_instance(name)
     instance("MI_Passage", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Passage", "ARM": "Textures/T_Passage_arm"})
 
 
@@ -589,7 +599,7 @@ def build_models():
 
 LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35}
 NEAR = ("S_Clock", "S_Drip", "S_Radio_Idle")
-FLAT = ("S_Step", "S_Soft", "S_Switch")
+FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro")
 
 
 def build_sounds():
@@ -773,7 +783,7 @@ def anchored(x0, y0, x1, y1, left=0, top=0, right=0, bottom=0, align=(0.0, 0.0),
 
 
 def remove_old_ui():
-    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory"):
+    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory", "WBP_Intro"):
         if EAL.does_asset_exist(f"{ROOT}/UI/{name}"):
             EAL.delete_asset(f"{ROOT}/UI/{name}")
 
@@ -897,6 +907,15 @@ def build_ui():
         caption.get_editor_property("slot").set_editor_property("padding", unreal.Margin(90, 9, 90, 9))
     screen.finish()
 
+    intro = Widget("WBP_Intro", unreal.IntroWidget)
+    back = intro.add("Back", unreal.Border, None, {"brush_color": color(0, 0, 0, 1), "horizontal_alignment": FILL, "vertical_alignment": VFILL, "padding": unreal.Margin(0, 0, 0, 0)})
+    canvas = intro.add("Canvas", unreal.CanvasPanel, back)
+    intro.text("LineText", canvas, "", 36, (0.86, 0.84, 0.78), bold=False, slot=anchored(0.5, 0.5, 0.5, 0.5, align=(0.5, 0.5), auto=True))
+    intro.text("SkipText", canvas, "Интервал: прескочи", 17, (0.34, 0.33, 0.31), bold=False, slot=anchored(0.5, 1, 0.5, 1, 0, -46, 0, 0, (0.5, 1.0), True))
+    intro.finish()
+    unreal.get_default_object(intro.bp.generated_class()).set_editor_property("sound", asset("Audio/S_Intro"))
+    save(intro.bp)
+
 
 # ---------------------------------------------------------------- Blueprints
 
@@ -995,7 +1014,7 @@ def build_blueprints():
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
     cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
-                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI")})
+                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)
@@ -1186,7 +1205,7 @@ PROPS = (
     ("pipe_wrench", (229, -191, 108.5), (0, 0, 0)), ("combination_wrench", (262, -191, 115), (0, 0, 0)), ("flathead_screwdriver", (283, -190.6, 122), (0, 0, 0)),
     ("metal_stool_02", (62, -160, 0), (0, 25, 0)), ("life_jacket", (62, -188, 72), (0, 180, 0)),
     ("Case", (612, -150, 0.2), (0, 90, 0)), ("Case_Body", CRATE["center"], (0, CRATE["yaw"], 0)),
-    ("metal_jerrycan", (34, 168, 0), (0, 32, 0)), ("old_gas_mask", (196, -92, 8), (0, 60, 84)),
+    ("metal_jerrycan", (34, 168, 0), (0, 32, 0)), ("old_gas_mask", (194, -58, 8), (0, 60, 84)),
 )
 
 
@@ -1346,13 +1365,21 @@ def build_stairs():
     return [lamp("BP_Lamp", "Lamp_Stairs", (520, 0, 239.5), intensity=22.0)]
 
 
+def hatch(label, location, roll, after, text):
+    """Люк към палуба, която още не е направена. Отключва се по реда на историята, но засега зад него няма нищо и той не мърда."""
+    actor = place(bp_class("BP_HingedDoor"), label, location, (0, 0, roll))
+    shape_up(actor.get_editor_property("leaf"), "SM_Hatch", (0, 0, 0))
+    actor.set_editor_properties({"locked": True, "opens_after_puzzle": after, "open_angle": 0.0, "blocks_player": False, "locked_text": text})
+
+
 def build_vestibule():
     """Тамбурът зад радиорубката и обходният проход към кърмата. Връща лампите, които чакат тока."""
     for name in ("Vestibule_Left", "Vestibule_Right", "Vestibule_Ceiling", "Vestibule_Floor", "Vestibule_End"):
         model(f"SM_{name}", folder="Vestibule")
     for name in ("Bypass_Walls", "Bypass_Floor", "Bypass_Pipes"):
         model(f"SM_{name}", folder="Bypass")
-    heavy_door("Torpedo_Door", 2740, 0, passage.THICK, locked=True, locked_text="Запечатана. Не се отваря.")
+    heavy_door("Torpedo_Door", 2740, 0, passage.THICK, locked=True, locked_text="Запечатана отвътре. Никой не отговаря.")
+    hatch("Bridge_Hatch", (2690, -32, 240), 180, 7, "Люкът към мостика е заключен.")
     plate("torpedo", (2739.4, 0, 228), 180)
     plate("sealed", (2739.4, 96, 150), 180)
     plate("command", (2540, -149.9, 166), 90)
@@ -1379,8 +1406,13 @@ def build_missile_room():
         model(f"SM_{name}", folder="Missile")
     heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
     heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, locked_text="Заключена. Няма ток.")
-    door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, open_angle=-90.0, open_duration=1.4,
+    door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=-90.0, open_duration=1.4,
          open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
+    hatch("Ballast_Hatch", (-1370, -400, 0), 0, 6, "Люкът към баласта е заключен.")
+    # Помощник-капитанът: завит през глава с противопожарно одеяло, до пулта. Ключ 2 ще е при него в загадка 6.
+    for name in ("First_Officer", "Fire_Blanket"):
+        model(f"SM_{name}", (-1225, -425, 0), (0, 180, 0), "Missile")
+    model("SM_Officer_Cap", (-1156, -352, 0), (0, 130, 0), "Missile")
     zone = place(unreal.EndZone, "End_Zone", (x0 + 70, 0, 100))
     zone.set_actor_scale3d(unreal.Vector(1.5, 2.0, 2.4))
     plate("missile", (x1 - 0.1, 270, 160), 180)
@@ -1395,7 +1427,7 @@ def build_missile_room():
     plate("ballast", (-1392, -half + 0.1, 160), 90)
     # Никой не ги гаси: чакат загадка 5.
     lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 239.5), intensity=6.0)
-    for i, (x, y, power) in enumerate(((-620, 400, 9.0), (-1420, 330, 8.0), (-1000, -400, 6.0), (-1540, 0, 7.0))):
+    for i, (x, y, power) in enumerate(((-620, 400, 9.0), (-1420, 330, 8.0), (-1190, -375, 14.0), (-1540, 0, 7.0))):
         one = lamp("BP_Lamp", f"Lamp_Missile_Red_{i}", (x, y, 239.5), emergency=True, color=color(1.0, 0.05, 0.025), intensity=power, glass_glow=10.0)
         one.get_editor_property("light").set_editor_property("attenuation_radius", 650)
 
@@ -1536,7 +1568,8 @@ def build_electrical():
     for name in ROOM_THIN:
         model(f"SM_{name}", solid=False)
     for i, (name, location, rotation) in enumerate(PROPS):
-        model(f"SM_{name}", location, rotation, "Props", label=f"{name}_{i}")
+        # Маската лежи до самия играч: ако го допира, го избутва под пода.
+        model(f"SM_{name}", location, rotation, "Props", label=f"{name}_{i}", solid=name != "old_gas_mask")
     door("Locker_Door", (88, 155, 0), "SM_Locker_Door", open_angle=-105.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
     # Светлина
@@ -1562,6 +1595,9 @@ def build_electrical():
     lay("DA_Fuse_35", (134, 172, 113.0), (90, -80, 0))
     pickup("DA_Fuse_45", (668, -158, 2.15), (90, 20, 0))
     pickup("DA_Fuse_60", (16, -132, 133.15), (90, 15, 0))
+    # Дихателният апарат на Виктор лежи до мястото, където се събужда.
+    sign("Breather", (232, -68, 0), 90, "SM_Breather", "В. ДАНЕВ", "Дихателен апарат",
+         "В. Данев, електроотсек.\n\nБутилката е празна.\nИндикаторът за газ е зелен: вентилацията е изчистила въздуха.")
     plate("bow", (705.9, 79, 136), 180)
     plate("stern", (0.1, -10, 145), 0)
     return receivers

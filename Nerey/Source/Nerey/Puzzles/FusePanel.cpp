@@ -41,6 +41,7 @@ EPuzzleResult FFuseRule::Evaluate(TConstArrayView<int32> Fuses, int32 SlotCount,
 AFusePanel::AFusePanel()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PuzzleNumber = 1;
 	Fuses.SetNum(SlotCount);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));

@@ -142,14 +142,11 @@ def vestibule():
     door_wall(side, starboard(half), x0, x1 + 4, 240, DOORWAY, 14)
     side.box(((x0 + x1) / 2, 120, 243), (x1 - x0, 62, 6), "PaintUpper", bevel=0.05, wear=0)
     door_wall(end, forward(x1), -164, 164, 240, 0, back=False)
-    # Стълбата към мостика и затвореният ѝ люк.
+    # Стълбата към мостика. Люкът ѝ е отделен модел (SM_Hatch).
     for x in (2672, 2708):
         end.tube([(x, -82, 0), (x, -82, 236)], 2, "Red", sides=12, wear=0.4)
     for k in range(9):
         end.tube([(2672, -82, 24 + k * 25), (2708, -82, 24 + k * 25)], 1.4, "Steel", sides=10, wear=0.4)
-    hatch = Frame((2690, -46, 240), (1, 0, 0), (0, 1, 0), (0, 0, -1))
-    end.lathe([(40, 0), (40, 3), (34, 4), (34, 6), (20, 8), (0, 8.5)], "PaintDoor", hatch, 40, 0.7)
-    handwheel(end, hatch.at(c=11), 13)
     return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), ceiling("SM_Vestibule_Ceiling", x0, x1, half - 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end]
 
 
@@ -245,7 +242,7 @@ def grille():
 
 
 def console():
-    """Пултът с двете ключалки, още без ток, и люкът към баласта. Прости форми: загадка 6 още не е направена."""
+    """Пултът с двете ключалки, още без ток. Прости форми: загадка 6 още не е направена."""
     m = Model("SM_Missile_Console")
     m.box((-1000, -468, 40), (240, 60, 80), "PaintGrey", bevel=1)
     top = Frame((-1000, -462, 84), (-1, 0, 0), (0, -0.92, 0.39), (0, 0.39, 0.92))
@@ -260,9 +257,6 @@ def console():
     for i in range(4):
         for j in range(3):
             m.lathe([(2, 0), (2, 2), (0, 2.1)], "Bakelite", top.at(-36 + i * 24, -14 + j * 14, 4), 16, 0.1)
-    hatch = FLOOR.at(-1370, -400)
-    m.lathe([(48, 0), (48, 4), (42, 5), (42, 7), (24, 9), (0, 9.5)], "PaintDoor", hatch, 40, 0.7)
-    handwheel(m, hatch.at(c=12), 15)
     return m
 
 
@@ -273,7 +267,7 @@ def plates():
     face = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
     result = []
     for name, (_, _, w, h) in LAYOUT.items():
-        if name.startswith("shaft"):
+        if name.startswith("shaft") or name == "danev":
             continue
         width = {"map": 70, "bow": 30, "stern": 30}.get(name, 48)
         height = width * h / w

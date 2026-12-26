@@ -12,7 +12,7 @@ from passage_layout import LAYOUT, SECTIONS, SIZE, TEXTS
 
 BLACK, WHITE, YELLOW, RED = (24, 24, 24), (222, 220, 210), (206, 158, 28), (150, 26, 20)
 COLORS = {"reactor": (YELLOW, BLACK), "sealed": (RED, WHITE), "console": (RED, WHITE), "port": (WHITE, BLACK), "starboard": (WHITE, BLACK),
-          "bow": (WHITE, BLACK), "stern": (WHITE, BLACK)}
+          "danev": (WHITE, BLACK), "bow": (WHITE, BLACK), "stern": (WHITE, BLACK)}
 
 
 def main(font_path):

@@ -1,5 +1,7 @@
 #include "Puzzles/PuzzleBase.h"
 
+#include "Core/StorySubsystem.h"
+#include "Engine/World.h"
 #include "Nerey.h"
 
 void APuzzleBase::ReportResult(EPuzzleResult Result)
@@ -19,4 +21,8 @@ void APuzzleBase::ReportResult(EPuzzleResult Result)
 		}
 	}
 	OnResult.Broadcast(Result);
+	if (UStorySubsystem* Story = bSolved ? GetWorld()->GetSubsystem<UStorySubsystem>() : nullptr)
+	{
+		Story->CompletePuzzle(PuzzleNumber);
+	}
 }

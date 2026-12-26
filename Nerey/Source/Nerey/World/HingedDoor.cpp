@@ -1,6 +1,9 @@
 #include "World/HingedDoor.h"
 
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/StorySubsystem.h"
+#include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,6 +25,38 @@ AHingedDoor::AHingedDoor()
 	Leaf->SetMobility(EComponentMobility::Movable);
 
 	LockedText = LOCTEXT("DoorLocked", "Заключена. Няма ток.");
+}
+
+void AHingedDoor::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStorySubsystem* Story = OpensAfterPuzzle > 0 ? GetWorld()->GetSubsystem<UStorySubsystem>() : nullptr)
+	{
+		Story->OnProgress.AddUObject(this, &AHingedDoor::HandleProgress);
+		HandleProgress(Story->GetProgress());
+	}
+}
+
+void AHingedDoor::HandleProgress(int32 Progress)
+{
+	// Само отключва: играчът я отваря сам.
+	if (Progress >= OpensAfterPuzzle)
+	{
+		bLocked = false;
+	}
+}
+
+bool AHingedDoor::TouchesPlayer() const
+{
+	const ACharacter* Player = UGameplayStatics::GetPlayerCharacter(this, 0);
+	if (!bBlocksPlayer || !Player || !Leaf->GetStaticMesh())
+	{
+		return false;
+	}
+	const UCapsuleComponent* Body = Player->GetCapsuleComponent();
+	// Малко по-тясно от играча: допир без натиск не спира вратата.
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Body->GetScaledCapsuleRadius() - 1.5f, Body->GetScaledCapsuleHalfHeight() - 1.5f);
+	return Leaf->OverlapComponent(Body->GetComponentLocation(), Body->GetComponentQuat(), Shape);
 }
 
 bool AHingedDoor::CanUnlock(const ANereyCharacter& Player) const
@@ -107,8 +142,14 @@ void AHingedDoor::Tick(float DeltaTime)
 	const float Target = bOpen ? 1.f : 0.f;
 	if (OpenAlpha != Target)
 	{
+		const float Before = OpenAlpha;
 		OpenAlpha = FMath::FInterpConstantTo(OpenAlpha, Target, DeltaTime, 1.f / FMath::Max(OpenDuration, 0.01f));
 		ApplyOpen();
+		if (TouchesPlayer())
+		{
+			OpenAlpha = Before;
+			ApplyOpen();
+		}
 	}
 }
 

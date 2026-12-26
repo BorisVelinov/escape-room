@@ -42,10 +42,21 @@ void ANereyGameMode::FinishPrototype()
 	}
 }
 
+void ANereyGameMode::Escape(double DistanceKm)
+{
+	if (Phase == EGamePhase::Playing && GetWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() >= FStoryRules::PuzzleCount)
+	{
+		GetWorld()->GetSubsystem<UCountdownSubsystem>()->StopCountdown();
+		Ending = FStoryRules::ChooseEscapeEnding(DistanceKm);
+		SetPhase(EGamePhase::Escaped);
+	}
+}
+
 void ANereyGameMode::HandleTimeExpired()
 {
 	if (Phase == EGamePhase::Playing)
 	{
+		Ending = EEnding::Bad;
 		SetPhase(EGamePhase::Lost);
 	}
 }

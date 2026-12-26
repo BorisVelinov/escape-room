@@ -12,6 +12,7 @@ namespace
 ACodeSafe::ACodeSafe()
 {
 	Code = TEXT("1409");
+	PuzzleNumber = 2;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
 	// Сейфът гледа по +X, а нулата е средата на гърба му. Само корпусът спира играча.

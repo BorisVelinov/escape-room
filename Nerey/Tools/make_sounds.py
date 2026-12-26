@@ -1,8 +1,10 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
+Само интрото, от вече готовите звуци: добави intro накрая.
 """
 import io
+import sys
 import zipfile
 from pathlib import Path
 
@@ -108,7 +110,54 @@ def alarm():
     return loop(band(body, 180, 7000), overlap)
 
 
+def intro():
+    """Звукът на интрото от готовите звуци на играта. Времената са като на текстовете в IntroWidget.cpp."""
+    length = 46.0
+    out = np.zeros(int((length + 1) * RATE))
+    ready = lambda name: mono(OUT / f"{name}.wav")
+
+    def lay(name, at, volume, seconds=None, start=0.02, end=0.05, low=None, high=None):
+        x = ready(name)
+        if seconds:
+            x = np.tile(x, int(seconds * RATE / len(x)) + 1)[:int(seconds * RATE)]
+        if low or high:
+            x = band(x, low, high)
+        x = fade(x, start, min(end, len(x) / RATE * 0.9)) * volume
+        k = int(at * RATE)
+        x = x[:len(out) - k]
+        out[k:k + len(x)] += x
+
+    # Живият кораб
+    lay("S_Hum", 0, 0.20, 33.5, 2.5, 3.5)
+    lay("S_Rumble", 0, 0.30, 46, 1.5, 2.0)
+    lay("S_Door", 6.2, 0.16, high=1400)
+    for k in range(5):
+        lay(f"S_Step_{k + 1}", 8.8 + k * 0.62, 0.10 + 0.02 * k, high=2500)
+    # ЦЕРБЕР
+    for at in (18.2, 18.5, 18.95):
+        lay("S_Terminal_Key", at, 0.35)
+    lay("S_Terminal_Ok", 19.8, 0.45)
+    # Ремонтът
+    lay("S_Knob", 24.4, 0.35)
+    lay("S_Fuse", 25.6, 0.35)
+    lay("S_Knob", 27.0, 0.3)
+    # Пожарът: искра, тътен и алармата през стената
+    lay("S_Spark", 28.9, 0.8)
+    lay("S_Rumble", 29.0, 0.7, 10.5, 0.4, 0.6)
+    for at, k in ((29.9, 1), (30.6, 3), (31.2, 2), (32.1, 1), (32.7, 3), (33.5, 2)):
+        lay(f"S_Crackle_{k}", at, 0.4)
+    lay("S_Alarm", 29.8, 0.30, 9.8, 0.3, 0.5, high=2200)
+    # Газът
+    lay("S_Steam_Burst", 33.8, 0.32, high=5000)
+    lay("S_Steam", 34.2, 0.42, 5.3, 0.6, 0.9)
+    # Тишината
+    lay("S_Creak_2", 41.0, 0.35)
+    save("S_Intro", fade(out[:int(length * RATE)], 0.5, 1.5), 0.75)
+
+
 def main():
+    if sys.argv[1:] == ["intro"]:
+        return intro()
     OUT.mkdir(parents=True, exist_ok=True)
     save("S_Alarm", alarm())
 
@@ -210,6 +259,7 @@ def main():
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
+    intro()
 
 
 if __name__ == "__main__":
