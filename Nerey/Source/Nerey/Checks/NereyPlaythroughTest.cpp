@@ -40,6 +40,7 @@
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/ReactorConsole.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
@@ -168,6 +169,11 @@ namespace
 		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1683.0, 10.0); });
 	}
 
+	AReactorConsole* GetReactor()
+	{
+		return FindActor<AReactorConsole>([](AReactorConsole&) { return true; });
+	}
+
 	/** Средното чекмедже на бюрото в радиорубката. */
 	AHingedDoor* GetTapeDrawer()
 	{
@@ -206,7 +212,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, IntroOnly, SystemsOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -252,6 +258,7 @@ public:
 		case ERoute::SteamOnly: BuildSteamSteps(); break;
 		case ERoute::RadioOnly: BuildRadioSteps(); break;
 		case ERoute::BypassOnly: BuildBypassSteps(); break;
+		case ERoute::ReactorOnly: BuildReactorSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
 		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
 		default: BuildSteps(); break;
@@ -266,6 +273,7 @@ public:
 			ReportFrameTime(TEXT("Steam corridor"), SteamTimes);
 			ReportFrameTime(TEXT("Radio room"), RadioTimes);
 			ReportFrameTime(TEXT("Bypass and missile room"), BypassTimes);
+			ReportFrameTime(TEXT("Reactor"), ReactorTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -277,6 +285,10 @@ public:
 		if (bBypassPart)
 		{
 			BypassTimes.Add(FApp::GetDeltaTime());
+		}
+		if (bReactorPart)
+		{
+			ReactorTimes.Add(FApp::GetDeltaTime());
 		}
 		if (bMeasure)
 		{
@@ -836,8 +848,8 @@ private:
 		Do(TEXT("край на радиорубката"), [this] { bRadioPart = false; });
 	}
 
-	/** От радиорубката по обходния проход и през ракетния отсек до вратата на реактора. */
-	void WalkToTheEnd()
+	/** От радиорубката по обходния проход и през ракетния отсек до пътеката към реактора. */
+	void WalkToMissileRoom()
 	{
 		Do(TEXT("начало на прохода"), [this] { bBypassPart = true; });
 		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
@@ -890,7 +902,7 @@ private:
 			int32 Red = 0;
 			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
 			{
-				Red += Lamp->GetActorLocation().X < -464.0 && Lamp->GetActorLocation().Z > 0.0 && Lamp->IsEmergency() && Lamp->GetBrightness() == 1.f ? 1 : 0;
+				Red += Lamp->GetActorLocation().X < -464.0 && Lamp->GetActorLocation().X > -1660.0 && Lamp->GetActorLocation().Z > 0.0 && Lamp->IsEmergency() && Lamp->GetBrightness() == 1.f ? 1 : 0;
 			}
 			return Red == 5;
 		});
@@ -900,36 +912,214 @@ private:
 		TakeShot(TEXT("75b_officer"));
 		WalkTo(TEXT("мястото пред решетката"), [] { return FVector(-1000.0, -225.0, 100.0); }, 10.f);
 		WalkTo(TEXT("пътеката"), [] { return FVector(-1000.0, 0.0, 100.0); }, 15.f);
+	}
+
+	/** От ракетния отсек през вратата на реактора до пулта. */
+	void EnterReactor()
+	{
 		WalkTo(TEXT("края на пътеката"), [] { return FVector(-1400.0, 0.0, 100.0); }, 15.f);
 		Do(TEXT("поглед към реактора"), [] { AimAt(FVector(-1660.0, 0.0, 130.0)); });
 		Wait(0.6);
 		TakeShot(TEXT("76_reactor_door"));
-		Check(TEXT("Вратата на реактора е заключена"), [] { return GetReactorDoor() && GetReactorDoor()->IsLocked() && GetPhase() == EGamePhase::Playing; });
+		Check(TEXT("Кодът 725 е отключил вратата на реактора, а прототипът продължава"), [] { return GetReactorDoor() && !GetReactorDoor()->IsLocked() && GetPhase() == EGamePhase::Playing; });
 		Do(TEXT("край на прохода"), [this] { bBypassPart = false; });
-		Do(TEXT("тръгва към вратата"), [] { AimAt(FVector(-1660.0, 0.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+		WalkTo(TEXT("вратата на реактора"), [] { return FVector(-1665.0, 0.0, 100.0); }, 80.f);
+		Use(TEXT("вратата на реактора"), [] { return FVector(-1672.0, 0.0, 130.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetReactorDoor(); });
+		Wait(3.2);
+		Check(TEXT("Вратата на реактора се отваря"), [] { return GetReactorDoor()->IsFullyOpen(); });
+	}
+
+	void Lever(const FString& Name, bool bUp, int32 Expected)
+	{
+		const int32 Index = Name == TEXT("А") ? 0 : Name == TEXT("Б") ? 1 : 2;
+		const auto Grip = [Index, bUp] { return GetReactor()->GetGripPart(Index, bUp); };
+		Use(FString::Printf(TEXT("лост %s %s"), *Name, bUp ? TEXT("нагоре") : TEXT("надолу")), [Grip] { return Grip()->Bounds.Origin; }, [Grip](UPrimitiveComponent* Part) { return Part == Grip(); });
+		Check(FString::Printf(TEXT("Лост %s е на %d"), *Name, Expected), [Index, Expected] { return GetReactor()->GetLever(Index) == Expected; });
+	}
+
+	void LookAtConsole()
+	{
+		Do(TEXT("поглед към уредите"), [] { AimAt(FVector(-2085.0, 0.0, 118.0)); });
+		Wait(0.4);
+	}
+
+	/** Загадка 5 с E върху лостовете. bHints: чете и трите подсказки от часовника. */
+	void PlayPuzzle5(bool bHints)
+	{
+		const auto Says = [](const TCHAR* Text) { return [Text] { return GetReactor()->GetShownText().ToString().Contains(Text); }; };
+		Do(TEXT("начало на реактора"), [this] { bReactorPart = true; });
+		WalkTo(TEXT("контролната зала"), [] { return FVector(-1800.0, 0.0, 100.0); }, 15.f);
+		Check(TEXT("В контролната зала играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning() && !GetPlayer()->GetScreen(); });
+		Do(TEXT("поглед към прозореца"), [] { AimAt(FVector(-2100.0, 0.0, 135.0)); });
+		Wait(0.8);
+		TakeShot(TEXT("80_reactor_room"));
+		Check(TEXT("При реактора свети само аварийно"), []
+		{
+			int32 Red = 0;
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
+			{
+				if (Lamp->GetActorLocation().X < -1690.0)
+				{
+					if (Lamp->GetBrightness() != (Lamp->IsEmergency() ? 1.f : 0.f))
+					{
+						return false;
+					}
+					Red += Lamp->IsEmergency() ? 1 : 0;
+				}
+			}
+			return Red == 3;
+		});
+		WalkTo(TEXT("пулта"), [] { return FVector(-2100.0, 0.0, 100.0); }, 60.f);
+		Check(TEXT("Пултът спира играча"), [] { return GetHero()->GetActorLocation().X > -2005.0 && GetHero()->GetActorLocation().X < -1990.0; });
+		LookAtConsole();
+		Wait(0.6);
+		TakeShot(TEXT("81_console"));
+		Check(TEXT("Екранът казва, че няма захранване"), Says(TEXT("РЕАКТОРЪТ Е В АВАРИЕН РЕЖИМ")));
+		Do(TEXT("поглед към лостовете"), [] { AimAt(FVector(-2060.0, 0.0, 88.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("82_levers"));
+		if (bHints)
+		{
+			Do(TEXT("минават 7 минути"), [] { GetCountdown()->AdvanceBy(421.0); });
+			for (const TCHAR* Text : { TEXT("Първо нагласи мощността"), TEXT("Пръти на 4, охлаждане на 4"), TEXT("В на 3") })
+			{
+				Tap(EKeys::H);
+				Wait(1.0);
+				Check(FString(TEXT("Подсказката се чете: ")) + Text, [Text] { return GetHero()->GetWatch()->GetShownMessage().ToString().Contains(Text) && GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit(); });
+			}
+			TakeShot(TEXT("83_hint"));
+			Tap(EKeys::Tab);
+			Wait(1.0);
+		}
+
+		// Прегряване: А 4, Б 0.
+		Lever(TEXT("Б"), false, 0);
+		Lever(TEXT("А"), true, 2);
+		Lever(TEXT("А"), true, 3);
+		Lever(TEXT("А"), true, 4);
+		LookAtConsole();
+		Add(TEXT("аварийно спиране"), [](double) { return GetReactor()->IsBlocked(); }, 5.0);
+		Wait(0.8);
+		TakeShot(TEXT("84_shutdown"));
+		Check(TEXT("Лостовете са в началото, играчът е жив"), [] { return GetReactor()->GetLever(0) == 1 && GetReactor()->GetLever(1) == 1 && GetReactor()->GetLever(2) == 0 && GetPhase() == EGamePhase::Playing; });
+		Use(TEXT("блокиран лост"), [] { return GetReactor()->GetGripPart(0, true)->Bounds.Origin; }, [](UPrimitiveComponent* Part) { return Part == GetReactor()->GetGripPart(0, true); });
+		Check(TEXT("Блокираният лост не мърда"), [] { return GetReactor()->IsBlocked() && GetReactor()->GetLever(0) == 1; });
+		Add(TEXT("лостовете се освобождават"), [](double) { return !GetReactor()->IsBlocked(); }, 12.0);
+
+		for (int32 Position = 2; Position <= 4; ++Position)
+		{
+			Lever(TEXT("Б"), true, Position);
+			Lever(TEXT("А"), true, Position);
+		}
+		for (int32 Position = 1; Position <= 3; ++Position)
+		{
+			Lever(TEXT("В"), true, Position);
+		}
+		LookAtConsole();
+		Add(TEXT("всичко е в зелено"), [](double) { return GetReactor()->IsGreen() && GetReactor()->GetHold().Held > 5.f; }, 12.0);
+		TakeShot(TEXT("85_holding"));
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("броенето при пауза"), [this] { Farthest = GetReactor()->GetHold().Held; });
+		Wait(1.5);
+		Check(TEXT("Паузата на играта спира и броенето"), [this] { return GetPlayer()->GetScreen() && GetReactor()->GetHold().Held == static_cast<float>(Farthest); });
+		Do(TEXT("Esc затваря паузата"), [] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0)); });
+		Wait(0.3);
+		Add(TEXT("клапанът отказва"), [](double) { return GetReactor()->GetHold().bFault; }, 16.0);
+		Check(TEXT("Отказът е на 15-ата секунда"), [] { return FMath::IsNearlyEqual(GetReactor()->GetHold().Held, 15.f, 0.2f); });
+		Wait(2.0);
+		Check(TEXT("Броенето е на пауза, а екранът казва отказа"), [] { const FString Text = GetReactor()->GetShownText().ToString(); return Text.Contains(TEXT("ОТКАЗ НА КЛАПАН: НАЛЯГАНЕ +20")) && Text.Contains(TEXT("ПАУЗА")); });
+		TakeShot(TEXT("86_valve_fault"));
+		Lever(TEXT("В"), true, 4);
+		Lever(TEXT("В"), true, 5);
+		LookAtConsole();
+		Add(TEXT("пак е в зелено"), [](double) { return GetReactor()->IsGreen(); }, 5.0);
+		Check(TEXT("Броенето продължава от 15, без нулиране"), [] { return GetReactor()->GetHold().Held > 14.9f && !GetReactor()->IsSolved() && GetGrilleDoor()->IsLocked(); });
+		Add(TEXT("реакторът тръгва"), [](double) { return GetReactor()->IsSolved(); }, 18.0);
+		Do(TEXT("проверка на реда"), [this] { SavedClock = FPlatformTime::Seconds(); });
+		Check(TEXT("Историята е на загадка 5 и има запис"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 5 && GetSaves()->GetLastSlot().EndsWith(TEXT("_5")) && GetSaves()->GetSecondsSinceSave() < 2.0; });
+		Wait(2.0);
+		TakeShot(TEXT("87_power_near"));
+		Check(TEXT("Светва се поред: тук вече да, в ракетния отсек още не"), []
+		{
+			const ANereyLamp* Far = FindActor<ANereyLamp>([](ANereyLamp& L) { return !L.IsEmergency() && L.GetActorLocation().Z > 0.0 && L.GetActorLocation().X > -1600.0 && L.GetActorLocation().X < -464.0 && L.GetBrightness() > 0.f; });
+			const ANereyLamp* Near = FindActor<ANereyLamp>([](ANereyLamp& L) { return !L.IsEmergency() && L.GetActorLocation().X < -1690.0 && L.GetBrightness() > 0.f; });
+			return Near && !Far;
+		});
+		Add(TEXT("съобщението на ЦЕРБЕР"), [](double) { return GetHero()->GetWatch()->IsRaised() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ОТКРИТА НЕРАЗРЕШЕНА ДЕЙНОСТ")); }, 8.0);
+		Wait(1.2);
+		Check(TEXT("Съобщението се побира"), [] { return GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit(); });
+		TakeShot(TEXT("88_cerberus_message"));
+		Tap(EKeys::Tab);
+		Wait(3.0);
+		LookAtConsole();
+		TakeShot(TEXT("89_solved"));
+		CheckReactorPower();
+		Do(TEXT("край на реактора"), [this] { bReactorPart = false; });
+	}
+
+	/** След загадка 5: светло е, решетката е отворена. */
+	void CheckReactorPower()
+	{
+		Check(TEXT("При реактора и в ракетния отсек има ток, а червените лампи са угасени"), []
+		{
+			return !FindActor<ANereyLamp>([](ANereyLamp& L) { return L.GetActorLocation().X < -464.0 && L.GetActorLocation().Z > 0.0 && L.GetBrightness() != (L.IsEmergency() ? 0.f : 1.f); });
+		});
+		Check(TEXT("Решетката към ракетния пулт се е отворила"), [] { return !GetGrilleDoor()->IsLocked() && GetGrilleDoor()->IsFullyOpen(); });
+	}
+
+	/** Обратно в осветения ракетен отсек и през решетката до пулта. */
+	void WalkToTheConsole()
+	{
+		WalkTo(TEXT("изхода на реактора"), [] { return FVector(-1800.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("ракетния отсек"), [] { return FVector(-1560.0, 0.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към шахтите"), [] { AimAt(FVector(-900.0, 60.0, 120.0)); });
+		Wait(1.0);
+		TakeShot(TEXT("90_missile_lit"));
+		WalkTo(TEXT("пътеката"), [] { return FVector(-1000.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("мястото пред решетката"), [] { return FVector(-1000.0, -200.0, 100.0); }, 12.f);
+		Do(TEXT("поглед към пулта"), [] { AimAt(FVector(-1000.0, -470.0, 110.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("91_grille_open"));
+		Check(TEXT("Пред решетката играта още върви"), [] { return GetPhase() == EGamePhase::Playing; });
+		Do(TEXT("тръгва към пулта"), [] { AimAt(FVector(-1000.0, -470.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
+		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
 		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
-		Check(TEXT("Краят е пред вратата на реактора"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.X < -1450.0 && Place.X > -1660.0; });
+		Check(TEXT("Краят е зад решетката, пред ракетния пулт"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.Y < -310.0 && Place.Y > -438.0 && FMath::Abs(Place.X + 1000.0) < 60.0; });
 	}
 
-	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. */
-	void SkipTo(const FVector& Place)
+	void WalkToTheEnd()
+	{
+		WalkToMissileRoom();
+		EnterReactor();
+		PlayPuzzle5(false);
+		WalkToTheConsole();
+	}
+
+	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. Solved: колко загадки са зад него. */
+	void SkipTo(const FVector& Place, int32 Solved)
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
 		WaitUntilAwake();
 		Tap(EKeys::Tab);
-		Do(TEXT("направо на мястото, с ток"), [Place]
+		Do(TEXT("направо на мястото, с ток"), [Place, Solved]
 		{
 			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
 			{
-				if (!Lamp->IsEmergency())
+				// Реакторът и ракетният отсек чакат загадка 5.
+				if (!Lamp->IsEmergency() && (Lamp->GetActorLocation().X > -434.0 || Lamp->GetActorLocation().Z < 0.0))
 				{
 					Lamp->OnPuzzleResult(EPuzzleResult::Solved);
 				}
 			}
 			GetHero()->SetActorLocation(Place, false, nullptr, ETeleportType::TeleportPhysics);
+			for (int32 Number = 1; Number <= Solved; ++Number)
+			{
+				GetGameWorld()->GetSubsystem<UStorySubsystem>()->CompletePuzzle(Number);
+			}
 		});
 		Wait(1.5);
 		Do(TEXT("ниво на графиката"), [] { ApplyGraphicsParam(*GetPlayer()); });
@@ -939,7 +1129,7 @@ private:
 
 	void BuildSteamSteps()
 	{
-		SkipTo(FVector(1090.0, 0.0, 92.0));
+		SkipTo(FVector(1090.0, 0.0, 92.0), 2);
 		// Другият верен ред. Цялата игра я решава с А-Б-А-Б.
 		PlayPuzzle3(TEXT("АББА"));
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
@@ -949,7 +1139,7 @@ private:
 	{
 		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
 		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 110.f); });
-		SkipTo(FVector(2180.0, 0.0, 92.0));
+		SkipTo(FVector(2180.0, 0.0, 92.0), 3);
 		PlayPuzzle4();
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 		StopRecording(TEXT("Radio"));
@@ -958,8 +1148,16 @@ private:
 
 	void BuildBypassSteps()
 	{
-		SkipTo(FVector(2560.0, -60.0, 92.0));
+		SkipTo(FVector(2560.0, -60.0, 92.0), 4);
 		WalkToTheEnd();
+	}
+
+	void BuildReactorSteps()
+	{
+		SkipTo(FVector(-1300.0, 0.0, 92.0), 4);
+		EnterReactor();
+		PlayPuzzle5(true);
+		WalkToTheConsole();
 	}
 
 	/** Цялото интро без прескачане, екраните за трите края и важните предмети. */
@@ -1287,6 +1485,39 @@ private:
 		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
 		Check(TEXT("Пътят след записа е свободен"), [] { return GetHero()->GetActorLocation().X > 2540.0; });
 
+		// Загадка 5 и записът след нея.
+		Do(TEXT("при реактора"), [] { GetHero()->SetActorLocation(FVector(-1950.0, 0.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics); });
+		Wait(0.5);
+		Do(TEXT("лостовете на А4 Б4 В3"), []
+		{
+			for (int32 Step = 0; Step < 3; ++Step)
+			{
+				GetReactor()->MoveLever(1, true);
+				GetReactor()->MoveLever(0, true);
+				GetReactor()->MoveLever(2, true);
+			}
+		});
+		Add(TEXT("клапанът отказва"), [](double) { return GetReactor()->GetHold().bFault; }, 25.0);
+		Do(TEXT("В на 5"), [] { GetReactor()->MoveLever(2, true); GetReactor()->MoveLever(2, true); });
+		Add(TEXT("загадка 5"), [](double) { return GetReactor()->IsSolved(); }, 25.0);
+		Do(TEXT("записът след реактора"), [this] { SecondSlot = GetSaves()->GetLastSlot(); SavedPlace = GetHero()->GetActorLocation(); });
+		Check(TEXT("Има запис след загадка 5"), [this] { return SecondSlot.EndsWith(TEXT("_5")); });
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("От записа реакторът работи и героят е пред пулта"), [this]
+		{
+			return GetReactor()->IsSolved() && GetReactor()->IsGreen() && GetReactor()->GetLever(2) == 5 && FVector::Dist(GetHero()->GetActorLocation(), SavedPlace) < 5.0
+				&& GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 5;
+		});
+		Check(TEXT("Вратата на реактора се отключва и от запис"), [] { return !GetReactorDoor()->IsLocked(); });
+		CheckReactorPower();
+		Do(TEXT("поглед към уредите"), [] { AimAt(FVector(-2085.0, 0.0, 118.0)); });
+		Wait(0.7);
+		TakeShot(TEXT("s15_restored_reactor"));
+
 		// Последните 10 минути.
 		Do(TEXT("последните минути"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 60.0); });
 		Wait(3.0);
@@ -1514,10 +1745,11 @@ private:
 			// Червената лампа в коридора с пара чака загадка 3.
 			return FindActor<ANereyLamp>([](ANereyLamp& L)
 			{
-				// Ракетният отсек чака загадка 5.
+				// Ракетният отсек и реакторът чакат загадка 5: там свети само аварийното.
 				const FVector Place = L.GetActorLocation();
-				const bool bOwnPower = Place.X > 1034.0 || (Place.X < -434.0 && Place.Z > 0.0);
-				return L.GetBrightness() != (L.IsEmergency() && !bOwnPower ? 0.f : 1.f);
+				const bool bReactor = Place.X < -434.0 && Place.Z > 0.0;
+				const bool bWaiting = L.IsEmergency() && Place.X > 1034.0;
+				return L.GetBrightness() != (bWaiting || L.IsEmergency() == bReactor ? 1.f : 0.f);
 			}) == nullptr;
 		});
 		Do(TEXT("поглед към вратата"), [] { AimAt(Electrical(700.0, 0.0, 120.0)); });
@@ -1540,6 +1772,7 @@ private:
 		Check(TEXT("Историята е стигнала до загадка 4"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 4; });
 		StopRecording(TEXT("Playthrough"));
 		WalkToTheEnd();
+		Check(TEXT("Загадки 1 до 5 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 5; });
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 
 		// Рестарт и загуба.
@@ -1581,6 +1814,7 @@ private:
 	TArray<double> SteamTimes;
 	TArray<double> RadioTimes;
 	TArray<double> BypassTimes;
+	TArray<double> ReactorTimes;
 	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
@@ -1601,6 +1835,7 @@ private:
 	bool bSteamPart = false;
 	bool bRadioPart = false;
 	bool bBypassPart = false;
+	bool bReactorPart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -1635,6 +1870,15 @@ bool FBypassPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BypassOnly));
+	return true;
+}
+
+/** Само загадка 5, от ракетния отсек до края на прототипа. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FReactorPlayTest, "Nerey.Reactor", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FReactorPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::ReactorOnly));
 	return true;
 }
 

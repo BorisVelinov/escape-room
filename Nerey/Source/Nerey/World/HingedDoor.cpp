@@ -123,7 +123,9 @@ void AHingedDoor::OnPuzzleRestored()
 
 void AHingedDoor::SaveState(FActorRecord& Record) const
 {
-	Record.Numbers = { bLocked ? 1 : 0, bOpen ? 1 : 0 };
+	// Ако тъкмо чака да се отвори сама, в записа остава заключена: решената загадка я отваря при връщането.
+	const bool bOpening = GetWorldTimerManager().IsTimerActive(UnlockTimer);
+	Record.Numbers = { bLocked || bOpening ? 1 : 0, bOpen ? 1 : 0 };
 }
 
 void AHingedDoor::LoadState(const FActorRecord& Record)

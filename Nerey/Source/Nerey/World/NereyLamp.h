@@ -48,6 +48,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Lamp")
 	float GlassGlow = 12.f;
 
+	/** Колко секунди след решението се включва или угасва: така лампите светват една след друга. */
+	UPROPERTY(EditAnywhere, Category = "Lamp")
+	float SolvedDelay = 0.f;
+
 	/** Сила на въртящия се лъч в кандели. 0: няма лъч. */
 	UPROPERTY(EditAnywhere, Category = "Beacon")
 	float BeamIntensity = 0.f;
@@ -77,11 +81,13 @@ private:
 	enum class EMode : uint8 { Steady, FlickerOut, FlashOut, TurnOn };
 
 	void SetMode(EMode NewMode);
+	void HandleSolved();
 	void ApplyBrightness(float NewBrightness);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> GlassMaterial;
 
+	FTimerHandle SolvedTimer;
 	EMode Mode = EMode::Steady;
 	float ModeTime = 0.f;
 	float NextFlickerTime = 0.f;

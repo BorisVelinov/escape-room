@@ -11,7 +11,7 @@
 <rect x="1230.4" y="145.0" width="4.8" height="190.0" fill="#555" stroke="none" />
 <rect x="136.0" y="209.6" width="236.8" height="86.4" fill="#d3d3d3" stroke="#333" />
 <text x="254.4" y="257.1" font-size="12" text-anchor="middle" fill="#111" >Турбинен</text>
-<rect x="377.6" y="209.6" width="144.0" height="38.4" fill="#e6e0f3" stroke="#333" />
+<rect x="377.6" y="209.6" width="144.0" height="38.4" fill="#a9cdf5" stroke="#333" />
 <text x="449.6" y="233.1" font-size="12" text-anchor="middle" fill="#111" >5 Реактор</text>
 <rect x="526.4" y="209.6" width="191.4" height="38.4" fill="#a9cdf5" stroke="#333" />
 <rect x="526.4" y="257.6" width="191.4" height="38.4" fill="#e6e0f3" stroke="#333" />

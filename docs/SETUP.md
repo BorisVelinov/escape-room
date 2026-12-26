@@ -159,6 +159,17 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Загадките в Shipping | на 27.12.2026, 00:10 до 00:14, загадки 1 до 4 са решени в готовата игра, пусната от терминала на автора: 59, 41, 27 и 18 секунди, без подсказки. Има четири записа и `PuzzleTimes.csv`, играта е затворена нормално |
 | Не е проверено | мнението на автора, трудността (по времената решенията вероятно са били познати), друг компютър, цели 60 минути, връщане от запис в Shipping (в Development минава) |
 
+Загадка 5, етап А (27.12.2026), през Unreal, без билд:
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 23 от 23, вкл. всички 216 комбинации: само А4 Б4 В3 преди отказа и само А4 Б4 В5 след него |
+| Броене, пауза, нулиране, прегряване, запис, решетка | `Nerey.Puzzle5`, `Nerey.Reactor` и `Nerey.Menu` |
+| Цялата игра | `Nerey.Playthrough` от менюто до ракетния пулт, после рестарт и загуба: 92 FPS средно, 66 за най-бавния 1%; коридорът с пара 70 и 62 |
+| Загадки 1 до 4 | `Nerey.Cabinets`, `Nerey.Intro`, `Nerey.Steam`, `Nerey.Watch`, `Nerey.Radio` и `Nerey.Bypass` минават |
+| Врати и предмети | `check_layout.py`: 0 проблема |
+| Скорост, 1920x1080, „Висока“ | реакторът 98 FPS средно, 81 за най-бавния 1% |
+| Не е проверено | игра от човек, билд (той е в етап Б), звукът: засега е от другите загадки |
+
 ### Място в Git LFS
 Безплатният лимит на GitHub е 10 GB място и 10 GB трафик на месец ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
 | Какво | Колко |
@@ -202,6 +213,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/Tools/models/steam.py`, `steam_signs.py`, `steam_layout.py` | коридорът с пара: модели, табели, скала, капки, облаче пара |
 | `Nerey/Tools/models/radio.py`, `radio_signs.py`, `radio_layout.py` | радиорубката: апарати, мебели, надписи |
 | `Nerey/Tools/models/passage.py`, `passage_signs.py`, `passage_layout.py` | стълбището, тамбурът, обходният проход, ракетният отсек, табелите на отсеците |
+| `Nerey/Tools/models/reactor.py`, `reactor_signs.py`, `reactor_layout.py` | реакторният отсек: зала, стъкло, реактор, пулт, скали |
 | `Nerey/Tools/models/story.py` | дихателният апарат, помощник-капитанът, люковете |
 | `Nerey/Tools/make_layout.py` | схемите в docs/layout и проверка дали всичко се побира в корпуса |
 | `Nerey/Tools/make_voice.py` | гласът на капитана |
@@ -234,6 +246,24 @@ Unreal Editor се отваря, C++ проектът се компилира и
 3. Вентили А, Б, А, Б (или А, Б, Б, А).
 4. Лентата е в средното чекмедже на бюрото в радиорубката. Филтърът е ясен на 4. Кодът за ЦЕРБЕР е 725.
 
+### Бързо стигане до загадка 5
+Първо загадки 1 до 4 (горе), после обходния проход, вратата на ракетния отсек и вратата на реактора срещу шахтите. Всеки запис след загадка 4 от същата подредба стига дотам направо: „Продължи“ в менюто.
+
+Решението е Б на 4, А на 4, В на 3. Щом клапанът откаже, В на 5.
+
+### Как се настройва реакторът
+| Какво | Стойност | Къде |
+|---|---|---|
+| Формули, зелени зони, прегряване, отказ | виж GDD.md | `FReactorRule` и `GreenZones` в `Puzzles/ReactorConsole` |
+| Броене 30 сек, отказ на 15, нулиране след 10 | `HoldTime`, `FaultTime`, `GraceTime` | `FReactorHold` в `ReactorConsole.h` |
+| Стрелките стигат за 3 сек | `GaugeTravelTime` | `ReactorConsole.cpp` |
+| Блокиране след прегряване 10 сек | `BlockDuration` | `ReactorConsole.h` |
+| Скалите (от 0 до 120) | `GaugeMaximum` и `DIAL_MAXIMUM` трябва да са еднакви | `ReactorConsole.cpp`, `reactor_layout.py` |
+| Кога светва всяка лампа | `solved_delay` | `build_reactor()` и `build_missile_room()` в `build_prototype.py` |
+| Кога се отваря решетката | `unlock_delay` 5 сек | `Grille_Door` в `build_missile_room()` |
+| Кога идва съобщението на ЦЕРБЕР | `MessageDelay` 6 сек | `ReactorConsole.h` |
+| Какво отваря вратата на реактора | `opens_after_puzzle` 4 | `Reactor_Door` в `build_missile_room()` |
+
 ### Как се настройва магнетофонът
 | Какво | Стойност | Къде |
 |---|---|---|
@@ -251,9 +281,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" NereyEditor Win64 Development -Project="$PWD\Nerey\Nerey.uproject" -WaitMutex
 ```
 
-Бързи тестове (подсказки, аларма, намалено мигане, връщане от запис, комбинации, табло, сейф, врата с карта, налягане и вентили, морзов ритъм, филтър, магнетофон, терминал, инвентар, таймер, загуба):
+Бързи тестове (216-те комбинации на реактора, броенето и пултът му, подсказки, аларма, намалено мигане, връщане от запис, комбинации, табло, сейф, врата с карта, налягане и вентили, морзов ритъм, филтър, магнетофон, терминал, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Puzzle5+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -266,10 +296,11 @@ Unreal Editor се отваря, C++ проектът се компилира и
 |---|---|---|
 | `Nerey.Cabinets` | отваря всички шкафове и проверява, че всеки предмет се стига | `Cabinets` |
 | `Nerey.Steam` | само загадка 3, решена с А-Б-Б-А (цялата игра я решава с А-Б-А-Б) | `Playthrough` |
-| `Nerey.Radio` | загадка 4 и пътят до края на прототипа. Чете кода по лампичката и таблицата | `Playthrough` |
-| `Nerey.Bypass` | само тамбурът, обходният проход и ракетният отсек, около 1 минута | `Playthrough` |
+| `Nerey.Radio` | загадка 4, загадка 5 и пътят до края на прототипа. Чете кода по лампичката и таблицата | `Playthrough` |
+| `Nerey.Bypass` | от тамбура през прохода, ракетния отсек и загадка 5 до края | `Playthrough` |
+| `Nerey.Reactor` | само загадка 5, от ракетния отсек до края на прототипа, с трите подсказки. Около 2 минути. В лога излиза `Reactor FPS` | `Playthrough` |
 | `Nerey.Playthrough` | цялата игра. Пуска се сам или пръв: предупреждението за мигащи светлини е само веднъж на пускане | `Playthrough` |
-| `Nerey.Menu` | менюто, настройките, подсказките, записите, връщането към по-стар запис и алармата, около 75 секунди. Снимките са `s01` до `s14` | `Playthrough` |
+| `Nerey.Menu` | менюто, настройките, подсказките, записите (и след загадка 5), връщането към по-стар запис и алармата, около 2 минути. Снимките са `s01` до `s15` | `Playthrough` |
 | `Nerey.Intro` | цялото интро без прескачане, трите края, важните предмети. Звукът е в `Intro.wav` | `Playthrough` |
 | `Nerey.Watch` | ръката на червена и нормална светлина и с фенер, подсказка, код, последните минути, средата на движението. Проверява, че текстът се побира и ръката не минава през стени. В лога излиза `Watch FPS` | `Watch` |
 | `Nerey.Turn` | поредни кадри при въртене на камерата | `Turn` |
@@ -350,6 +381,9 @@ uv run --with pillow --with numpy python Nerey\Tools\models\radio_signs.py "C:\P
 uv run --with pillow --with numpy python Nerey\Tools\models\passage_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\reactor_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
 ```powershell
@@ -382,7 +416,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -424,10 +458,12 @@ Claude Code вече чете записа, но се свързва само п
 - [ ] Авторът казва за загадка 4: чува ли се капитанът, ясен ли е кодът на позиция 4, лампичката, трудността.
 - [ ] Само ако авторът каже, че кодът още е труден: по-бавен код или знаците да се изписват на магнетофона. Това сменя дизайна и иска неговото „да“.
 - [ ] При следваща промяна по нивото: пак `check_layout.py` и `Nerey.Cabinets`.
-- [ ] Авторът да отговори на въпроси 3, 7, 8 и 9 в [GDD.md](GDD.md). За загадка 5 са нужни 3 (грешка в реактора) и 8 (какво отваря вратата му).
+- [ ] Авторът да отговори на въпроси 3, 7, 8, 9 и 10 в [GDD.md](GDD.md). За загадка 5 са важни 8 (какво отваря вратата му) и 10 (мощност 60 е на ръба).
 - [ ] Авторът да каже за: името си в „Автори“, клавиша H, силата на алармата според времето, текстовете на интрото и краищата, камуфлаж и за помощник-капитана, червената лампа зад парата.
 - [ ] По желание: точното място в Git LFS за целия профил, в GitHub > Settings > Billing.
-- [ ] Загадка 5: само след изрична задача.
+- [x] Загадка 5, етап А: с прости форми.
+- [ ] Авторът пробва загадка 5 и казва „да“ за етап Б.
+- [ ] Загадка 5, етап Б: вид, звук, ръка върху лостовете, обходният проход, билд.
 
 ## Известни проблеми
 - **Бутоните Install Engine и + в Epic Launcher не реагират:** познат проблем. Помогна пълно затваряне и ново пускане на Launcher-а.

@@ -3,7 +3,7 @@
 #include "Engine/TriggerBox.h"
 #include "EndZone.generated.h"
 
-/** Стои пред вратата на реактора. Влезе ли играчът тук, прототипът свършва. */
+/** Стои зад решетката, пред ракетния пулт. Влезе ли играчът тук, прототипът свършва. */
 UCLASS()
 class NEREY_API AEndZone : public ATriggerBox
 {

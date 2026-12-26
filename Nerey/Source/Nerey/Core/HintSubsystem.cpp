@@ -144,6 +144,16 @@ bool UHintSubsystem::IsDone(EStep Which) const
 		}
 		return Progress >= 4;
 	case EStep::Morse: return Progress >= 4;
+	case EStep::ReachReactor:
+		for (const AHingedDoor* Door : TActorRange<AHingedDoor>(GetWorld()))
+		{
+			if (Door->GetOpensAfterPuzzle() == 4 && Door->IsOpen())
+			{
+				return true;
+			}
+		}
+		return Progress >= 5;
+	case EStep::HoldReactor: return Progress >= 5;
 	default: return false;
 	}
 }
@@ -190,10 +200,18 @@ FText UHintSubsystem::GetHint(int32 Level) const
 		LOCTEXT("Hint4b1", "След гласа има код. Филтърът чисти шума, а лампичката мига с кода."),
 		LOCTEXT("Hint4b2", "Филтърът е ясен на 4. Сравни знаците с таблицата на стената: три цифри."),
 		LOCTEXT("Hint4b3", "Кодът за терминала на ЦЕРБЕР е 725."));
-	default: return Pick(
+	case EStep::ReachReactor: return Pick(
 		LOCTEXT("Hint5a1", "Кодът отвори вратата в края на радиорубката."),
 		LOCTEXT("Hint5a2", "Обходният проход води назад, към ракетния отсек."),
 		LOCTEXT("Hint5a3", "Мини по прохода и през ракетния отсек до вратата на реактора."));
+	case EStep::HoldReactor: return Pick(
+		LOCTEXT("Hint5b1", "Първо нагласи мощността и температурата, после налягането."),
+		LOCTEXT("Hint5b2", "Пръти на 4, охлаждане на 4."),
+		LOCTEXT("Hint5b3", "А на 4, Б на 4, В на 3, а след отказа на клапана В на 5."));
+	default: return Pick(
+		LOCTEXT("Hint6a1", "Токът се върна и в ракетния отсек."),
+		LOCTEXT("Hint6a2", "Решетката към ракетния пулт вече е отворена."),
+		LOCTEXT("Hint6a3", "Върни се в ракетния отсек и мини през решетката до пулта."));
 	}
 }
 
@@ -206,7 +224,7 @@ void UHintSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const EStep Before = Step;
-	while (Step != EStep::Reactor && IsDone(Step))
+	while (Step != EStep::MissileRoom && IsDone(Step))
 	{
 		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
 	}

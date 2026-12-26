@@ -55,17 +55,21 @@ def door_wall(m, frame, a0, a1, top, at, thick=THICK, back=True, swing=False):
     if back:
         faces.append(Frame(local.point((0, 0, -thick)), local.a, local.b, -local.c))
     for face in faces:
-        for low, high in ((a0 - at, -61), (61, a1 - at)):
-            if high - low > 2:
-                m.box(((low + high) / 2, 52, 0.2), (high - low, 104, 0.4), "PaintLower", face, bevel=0.05, wear=0)
-                m.box(((low + high) / 2, 105.5, 0.25), (high - low, 3, 0.5), "PaintStripe", face, bevel=0.05, wear=0.3)
-        thin = swing and face is local
-        m.plate(DOOR_FRAME, 1.5 if thin else 2.5, "PaintDoor", face, DOOR_WALL_HOLE, bevel=0.4 if thin else 0.6, margin=1.2)
-        if thin:
-            continue
-        for a in (-56, 56):
-            for b in (30, 105, 180):
-                m.bolt(face.at(a, b, 2.5), 1.2)
+        door_face(m, face, a0 - at, a1 - at, thin=swing and face is local)
+
+
+def door_face(m, face, a0, a1, thin=False, hole=DOOR_WALL_HOLE):
+    """Боята и рамката около вратата от едната страна на преграда. Нулата по a е средата на вратата."""
+    for low, high in ((a0, -61), (61, a1)):
+        if high - low > 2:
+            m.box(((low + high) / 2, 52, 0.2), (high - low, 104, 0.4), "PaintLower", face, bevel=0.05, wear=0)
+            m.box(((low + high) / 2, 105.5, 0.25), (high - low, 3, 0.5), "PaintStripe", face, bevel=0.05, wear=0.3)
+    m.plate(DOOR_FRAME, 1.5 if thin else 2.5, "PaintDoor", face, hole, bevel=0.4 if thin else 0.6, margin=1.2)
+    if thin:
+        return
+    for a in (-56, 56):
+        for b in (30, 105, 180):
+            m.bolt(face.at(a, b, 2.5), 1.2)
 
 
 def deck(m, x0, x1, y0, y1, z=0.0, mat="Floor"):

@@ -18,6 +18,7 @@
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
 #include "Puzzles/MorseCode.h"
+#include "Puzzles/ReactorConsole.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
@@ -562,6 +563,216 @@ bool FTerminalTest::RunTest(const FString&)
 	return true;
 }
 
+/** Всички 216 комбинации, преди и след отказа на клапана, и числата от дизайна. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FReactorRuleTest, "Nerey.Puzzle5.Rule", UnitFlags)
+bool FReactorRuleTest::RunTest(const FString&)
+{
+	const FReactorRule::FReadings Start = FReactorRule::Evaluate(FReactorRule::GetStart(), false);
+	TestTrue(TEXT("В началото: мощност 15, температура 30, налягане 25"), Start[0] == 15 && Start[1] == 30 && Start[2] == 25);
+	for (const bool bFault : { false, true })
+	{
+		TArray<FString> Right;
+		int32 Count = 0;
+		for (int32 A = 0; A <= 5; ++A)
+		{
+			for (int32 B = 0; B <= 5; ++B)
+			{
+				for (int32 V = 0; V <= 5; ++V)
+				{
+					FReactorRule::FLevers Levers;
+					Levers[0] = A;
+					Levers[1] = B;
+					Levers[2] = V;
+					const FReactorRule::FReadings Now = FReactorRule::Evaluate(Levers, bFault);
+					// Формулите от GDD.md, написани тук отделно.
+					const int32 Power = FMath::Max(0, 20 * A - 5 * B), Heat = 20 + 20 * A - 10 * B, Pressure = 10 + 15 * A - 10 * V + (bFault ? 20 : 0);
+					const bool bRight = Power >= 60 && Power <= 70 && Heat >= 50 && Heat <= 65 && Pressure >= 35 && Pressure <= 45;
+					const FString Name = FString::Printf(TEXT("А%d Б%d В%d"), A, B, V);
+					TestTrue(Name + TEXT(": уредите"), Now[0] == Power && Now[1] == Heat && Now[2] == Pressure);
+					TestEqual(Name + TEXT(": зеленото"), FReactorRule::AreAllGreen(Now), bRight);
+					if (FReactorRule::AreAllGreen(Now))
+					{
+						Right.Add(Name);
+					}
+					++Count;
+				}
+			}
+		}
+		TestEqual(TEXT("Проверени комбинации"), Count, 216);
+		TestTrue(bFault ? TEXT("След отказа е вярна само А4 Б4 В5") : TEXT("Преди отказа е вярна само А4 Б4 В3"),
+			Right.Num() == 1 && Right[0] == (bFault ? TEXT("А4 Б4 В5") : TEXT("А4 Б4 В3")));
+	}
+	return true;
+}
+
+/** Броенето само: пауза, нулиране, отказът е веднъж. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FReactorHoldTest, "Nerey.Puzzle5.Hold", UnitFlags)
+bool FReactorHoldTest::RunTest(const FString&)
+{
+	constexpr float Step = 0.25f;
+	FReactorHold Hold;
+	int32 Faults = 0, Resets = 0, Done = 0;
+	const auto Run = [&](bool bGreen, float Seconds)
+	{
+		for (float Time = 0.f; Time < Seconds; Time += Step)
+		{
+			const EReactorEvent Event = Hold.Advance(bGreen, Step);
+			Faults += Event == EReactorEvent::Fault ? 1 : 0;
+			Resets += Event == EReactorEvent::Reset ? 1 : 0;
+			Done += Event == EReactorEvent::Done ? 1 : 0;
+		}
+	};
+	Run(false, 60.f);
+	TestTrue(TEXT("Извън зеленото не се брои и няма какво да се нулира"), Hold.Held == 0.f && Resets == 0);
+	Run(true, 10.f);
+	TestEqual(TEXT("10 секунди"), Hold.Held, 10.f);
+	Run(false, 9.75f);
+	TestTrue(TEXT("Почти 10 секунди навън: само пауза"), Hold.Held == 10.f && Resets == 0);
+	Run(true, 4.75f);
+	TestTrue(TEXT("Продължава оттам, а отказът още не е дошъл"), Hold.Held == 14.75f && Hold.Outside == 0.f && Faults == 0);
+	Run(true, 0.25f);
+	TestTrue(TEXT("На 15-ата секунда клапанът отказва"), Faults == 1 && Hold.bFault && Hold.Held == 15.f);
+	Run(false, 10.f);
+	TestTrue(TEXT("10 секунди навън нулират, но отказът остава"), Resets == 1 && Hold.Held == 0.f && Hold.bFault);
+	Run(true, 29.75f);
+	TestTrue(TEXT("Вторият път няма нов отказ"), Faults == 1 && Done == 0);
+	Run(true, 0.25f);
+	TestTrue(TEXT("30 секунди: готово"), Done == 1);
+	return true;
+}
+
+/** Целият пулт с истинско време: стрелки, отказ, пауза, нулиране, прегряване, лампи, решетка, часовник. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FReactorConsoleTest, "Nerey.Puzzle5.Console", UnitFlags)
+bool FReactorConsoleTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	AReactorConsole* Console = World->SpawnActor<AReactorConsole>();
+	const FTransform Place(FVector(900.0, 0.0, 0.0));
+	AHingedDoor* Grille = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Place);
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Grille, true);
+	FindFProperty<FIntProperty>(AHingedDoor::StaticClass(), TEXT("OpensAfterPuzzle"))->SetPropertyValue_InContainer(Grille, 5);
+	Grille->FinishSpawning(Place);
+	ANereyLamp* Lamp = World->SpawnActor<ANereyLamp>(FVector(1200.0, 0.0, 0.0), FRotator::ZeroRotator);
+	FindFProperty<FFloatProperty>(ANereyLamp::StaticClass(), TEXT("SolvedDelay"))->SetPropertyValue_InContainer(Lamp, 1.5f);
+	Console->AddReceiver(Grille);
+	Console->AddReceiver(Lamp);
+
+	const auto Says = [&](const TCHAR* Text) { return Console->GetShownText().ToString().Contains(Text); };
+	const auto Set = [&](int32 A, int32 B, int32 V)
+	{
+		// Охлаждането е първо, за да не прегрее по пътя.
+		const int32 Wanted[] = { A, B, V };
+		for (const int32 Lever : { 1, 0, 2 })
+		{
+			while (Console->GetLever(Lever) != Wanted[Lever] && Console->MoveLever(Lever, Console->GetLever(Lever) < Wanted[Lever])) {}
+			TestEqual(TEXT("Лостът е на мястото си"), Console->GetLever(Lever), Wanted[Lever]);
+		}
+	};
+	TickFor(Wrapper, 0.1f);
+	TestTrue(TEXT("Начало: А1 Б1 В0"), Console->GetLever(0) == 1 && Console->GetLever(1) == 1 && Console->GetLever(2) == 0);
+	TestTrue(TEXT("Екранът казва, че няма захранване"), Says(TEXT("РЕАКТОРЪТ Е В АВАРИЕН РЕЖИМ")) && Says(TEXT("РАКЕТЕН ОТСЕК И ДВИГАТЕЛИ:\nБЕЗ ЗАХРАНВАНЕ")));
+	TestFalse(TEXT("Под 0 лостът не слиза"), Console->MoveLever(2, false));
+
+	// Стрелките: плавно, за около 3 секунди.
+	Console->MoveLever(0, true);
+	TickFor(Wrapper, 0.3f);
+	TestTrue(TEXT("Мощността тръгва плавно"), Console->GetShown(0) > 15.5f && Console->GetShown(0) < 25.f);
+	TickFor(Wrapper, 2.f);
+	TestTrue(TEXT("След 2.3 секунди още не е стигнала"), Console->GetShown(0) < 35.f);
+	TickFor(Wrapper, 0.8f);
+	TestTrue(TEXT("След 3 секунди е 35, 50 и 40"), Console->GetShown(0) == 35.f && Console->GetShown(1) == 50.f && Console->GetShown(2) == 40.f);
+
+	// Прегряване: А4 Б0 дава 100 градуса.
+	Set(4, 0, 0);
+	TickFor(Wrapper, 3.2f);
+	TestTrue(TEXT("Прегряване: лостовете са в началото и са блокирани"), Console->IsBlocked() && Console->GetLever(0) == 1 && Console->GetLever(1) == 1 && Console->GetLever(2) == 0);
+	TestTrue(TEXT("Екранът го казва"), Says(TEXT("АВАРИЙНО СПИРАНЕ")));
+	TestFalse(TEXT("Блокираният лост не мърда"), Console->MoveLever(0, true));
+	float Blocked = 0.f;
+	while (Console->IsBlocked() && Blocked < 12.f)
+	{
+		TickFor(Wrapper, 0.1f);
+		Blocked += 0.1f;
+	}
+	TestTrue(TEXT("Освобождават се до 10 секунди и не спира пак"), Blocked > 6.f && Blocked < 10.2f);
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("Играта продължава"), !Console->IsBlocked() && Console->GetShown(1) == 30.f && !Console->IsSolved());
+	// 90 градуса още не е прегряване.
+	Set(4, 1, 0);
+	TickFor(Wrapper, 3.5f);
+	TestTrue(TEXT("90 градуса не спират реактора"), !Console->IsBlocked() && Console->GetShown(1) == 90.f);
+
+	// Вярното положение, пауза и продължаване.
+	Set(4, 4, 3);
+	TickFor(Wrapper, 3.2f);
+	TestTrue(TEXT("А4 Б4 В3 е в зелено и броенето тръгва"), Console->IsGreen() && Console->GetHold().Held > 0.f && Says(TEXT("ЗАДРЪЖ ОЩЕ")));
+	TickFor(Wrapper, 5.f);
+	Set(4, 4, 1);
+	TickFor(Wrapper, 3.f);
+	const float Held = Console->GetHold().Held;
+	TestTrue(TEXT("Извън зеленото е пауза"), Held > 4.f && Says(TEXT("ПАУЗА")));
+	TickFor(Wrapper, 2.f);
+	TestEqual(TEXT("На пауза числото стои"), Console->GetHold().Held, Held);
+	Set(4, 4, 3);
+	TickFor(Wrapper, 3.5f);
+	TestTrue(TEXT("После продължава оттам"), Console->IsGreen() && Console->GetHold().Held >= Held && !Console->GetHold().bFault);
+
+	// Отказът на клапана.
+	while (!Console->GetHold().bFault && Console->GetHold().Held < 20.f && Console->IsGreen())
+	{
+		TickFor(Wrapper, 0.1f);
+	}
+	TestTrue(TEXT("Отказът е на 15-ата секунда"), Console->GetHold().bFault && FMath::IsNearlyEqual(Console->GetHold().Held, 15.f, 0.2f));
+	TickFor(Wrapper, 3.2f);
+	TestTrue(TEXT("Налягането е +20 и вече не е в зелено"), Console->GetShown(2) == 60.f && !Console->IsGreen());
+	TestTrue(TEXT("Екранът казва отказа"), Says(TEXT("ОТКАЗ НА КЛАПАН: НАЛЯГАНЕ +20")));
+	TickFor(Wrapper, 9.f);
+	TestTrue(TEXT("След 10 секунди броенето е от начало, а отказът остава"), Console->GetHold().Held == 0.f && Console->GetHold().bFault && !Console->IsBlocked());
+
+	// И прегряването не поправя клапана.
+	Set(4, 0, 5);
+	TickFor(Wrapper, 14.f);
+	TestTrue(TEXT("След аварийно спиране клапанът още е отказал"), !Console->IsBlocked() && Console->GetHold().bFault && Console->GetShown(2) == 45.f);
+
+	Set(4, 4, 3);
+	TickFor(Wrapper, 5.f);
+	TestTrue(TEXT("Старото решение вече не е вярно"), !Console->IsGreen());
+	Set(4, 4, 5);
+	TickFor(Wrapper, 25.f);
+	TestTrue(TEXT("Преди 30 секунди още не е решена"), Console->IsGreen() && !Console->IsSolved() && Grille->IsLocked() && Lamp->GetBrightness() == 0.f);
+	while (!Console->IsSolved() && Console->IsGreen() && Console->GetHold().Held < 32.f)
+	{
+		TickFor(Wrapper, 0.1f);
+	}
+	TestTrue(TEXT("30 секунди в зелено я решават"), Console->IsSolved() && Console->GetHold().Held >= 30.f && Console->GetHold().Held < 30.3f);
+	TestTrue(TEXT("Екранът казва, че има захранване"), Says(TEXT("РЕАКТОРЪТ РАБОТИ")) && Says(TEXT("ДВИГАТЕЛИ: ЗАРЕЖДАТ")));
+	TestTrue(TEXT("Лампата чака реда си"), Lamp->GetBrightness() == 0.f);
+	TestFalse(TEXT("После лостовете не мърдат"), Console->MoveLever(0, true));
+
+	// Запис точно сега, преди решетката да е тръгнала.
+	FActorRecord Record;
+	Grille->SaveState(Record);
+	TickFor(Wrapper, 4.f);
+	TestTrue(TEXT("Лампата свети, решетката се отваря"), Lamp->GetBrightness() == 1.f && Grille->IsFullyOpen());
+
+	AReactorConsole* Restored = World->SpawnActor<AReactorConsole>(FVector(3000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Grille->LoadState(Record);
+	TestTrue(TEXT("Записът помни още затворената решетка"), Grille->IsFullyClosed());
+	Restored->AddReceiver(Grille);
+	Restored->RestoreSolved();
+	TickFor(Wrapper, 0.5f);
+	TestTrue(TEXT("От запис: решена, в зелено, А4 Б4 В5"), Restored->IsSolved() && Restored->IsGreen() && Restored->GetLever(0) == 4 && Restored->GetLever(1) == 4 && Restored->GetLever(2) == 5);
+	TestTrue(TEXT("От запис решетката е отворена"), Grille->IsFullyOpen() && !Grille->IsLocked());
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInventoryTest, "Nerey.Systems.Inventory", UnitFlags)
 bool FInventoryTest::RunTest(const FString&)
 {
@@ -724,7 +935,27 @@ bool FHintTest::RunTest(const FString&)
 	Story->CompletePuzzle(3);
 	Story->CompletePuzzle(4);
 	Hints->Tick(0.f);
-	TestTrue(TEXT("Накрая е пътят към реактора"), Hints->GetStep() == UHintSubsystem::EStep::Reactor);
+	TestTrue(TEXT("После е пътят към реактора"), Hints->GetStep() == UHintSubsystem::EStep::ReachReactor);
+	const FTransform Place(FVector(500.0, 0.0, 0.0));
+	AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Place);
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+	FindFProperty<FIntProperty>(AHingedDoor::StaticClass(), TEXT("OpensAfterPuzzle"))->SetPropertyValue_InContainer(Door, 4);
+	Door->FinishSpawning(Place);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Код 725 отключва вратата на реактора, но не я отваря"), !Door->IsLocked() && !Door->IsOpen() && Hints->GetStep() == UHintSubsystem::EStep::ReachReactor);
+	Door->Interact(*World->SpawnActor<ANereyCharacter>(), nullptr);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("При отворена врата идват подсказките за реактора"), Hints->GetStep() == UHintSubsystem::EStep::HoldReactor && Hints->GetShown() == 0);
+	Pass(421.0);
+	const TCHAR* Texts[] = { TEXT("Първо нагласи мощността и температурата, после налягането"), TEXT("Пръти на 4, охлаждане на 4"), TEXT("В на 3, а след отказа на клапана В на 5") };
+	for (const TCHAR* Text : Texts)
+	{
+		Hints->Ask(true);
+		TestTrue(FString(TEXT("Подсказка: ")) + Text, Hints->GetText().ToString().Contains(Text));
+	}
+	Story->CompletePuzzle(5);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Накрая е пътят към ракетния пулт"), Hints->GetStep() == UHintSubsystem::EStep::MissileRoom);
 	Wrapper.ForwardErrorMessages(this);
 	return true;
 }

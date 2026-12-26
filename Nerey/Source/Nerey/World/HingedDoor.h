@@ -32,6 +32,7 @@ public:
 	bool IsLocked() const { return bLocked; }
 	const UItemDefinition* GetRequiredItem() const { return RequiredItem; }
 	bool IsOpen() const { return bOpen; }
+	int32 GetOpensAfterPuzzle() const { return OpensAfterPuzzle; }
 	UStaticMeshComponent* GetLeaf() const { return Leaf; }
 	bool IsFullyOpen() const { return OpenAlpha >= 1.f; }
 	bool IsFullyClosed() const { return OpenAlpha <= 0.f; }

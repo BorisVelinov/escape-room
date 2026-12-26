@@ -1,4 +1,4 @@
-"""Сглобява загадки от 1 до 4: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
+"""Сглобява загадки от 1 до 5: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
 
 ВНИМАНИЕ: пренаписва L_Electrical и WBP_*. Ръчните промени в тях се губят.
 Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
 import passage_layout as passage  # noqa: E402
+import reactor_layout as reactor  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, RADIO_DESK  # noqa: E402
 
 
@@ -110,7 +111,7 @@ def build_textures():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
-                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm"):
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -551,6 +552,11 @@ def build_passage_materials():
     instance("MI_Passage", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Passage", "ARM": "Textures/T_Passage_arm"})
 
 
+def build_reactor_materials():
+    """Скалите на загадка 5."""
+    instance("MI_Reactor", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Reactor", "ARM": "Textures/T_Reactor_arm"})
+
+
 def smoke_material():
     """Меко облаче дим, осветено от лампите. Плътността и шарката идват от всяко облаче."""
     g = Graph("M_Smoke")
@@ -659,6 +665,7 @@ def build_materials():
     build_steam_materials()
     build_radio_materials()
     build_passage_materials()
+    build_reactor_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
     instance("MI_WarmGlow", asset("Materials/M_Glow"), None, {"Color": (1.0, 0.68, 0.36)}, {"Glow": 6.0})
@@ -689,7 +696,7 @@ def slot_material(slot):
     return asset(f"Materials/MI_{slot}")
 
 
-EXACT = ("SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille")
+EXACT = ("SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
 
 
 def build_models():
@@ -1253,6 +1260,25 @@ def build_radio_blueprints():
     finish_blueprint(bp)
 
 
+def build_reactor_blueprint():
+    """Загадка 5: модели от reactor.py върху частите от C++."""
+    bp, cdo = blueprint("BP_ReactorConsole", unreal.ReactorConsole)
+    # Етап А: звуците са от другите загадки.
+    cdo.set_editor_properties({"lever_sound": asset("Audio/S_Lever"), "warning_sound": asset("Audio/S_Wrong"), "power_sound": asset("Audio/S_PowerUp")})
+    shape_up(cdo.get_editor_property("body"), "SM_Reactor_Console", (0, 0, 0))
+    for part, name in zip(cdo.get_editor_property("dials"), reactor.DIALS):
+        shape_up(part, f"SM_Reactor_Dial_{name.title()}")
+    for part in cdo.get_editor_property("needles"):
+        shape_up(part, "SM_Reactor_Needle")
+    for part in cdo.get_editor_property("lamps"):
+        shape_up(part, "SM_Pilot_Glass")
+    for part in cdo.get_editor_property("lever_arms"):
+        shape_up(part, "SM_Reactor_Lever", (0, 0, 0))
+    for screen in [cdo.get_editor_property("display"), *cdo.get_editor_property("counters")]:
+        screen.set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+
 def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
@@ -1305,6 +1331,7 @@ def build_blueprints():
     finish_blueprint(bp)
 
     build_radio_blueprints()
+    build_reactor_blueprint()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1647,22 +1674,57 @@ def build_vestibule():
     return lamps
 
 
+def red_lamp(label, location, intensity, reach, delay):
+    """Аварийна лампа, която загадка 5 гаси."""
+    one = lamp("BP_Lamp", label, location, emergency=True, color=color(1.0, 0.05, 0.025), intensity=intensity, glass_glow=10.0, solved_delay=delay)
+    one.get_editor_property("light").set_editor_property("attenuation_radius", reach)
+    return one
+
+
+def late_lamp(label, location, intensity, reach, delay, yaw=0):
+    """Обикновена лампа, която загадка 5 включва след толкова секунди."""
+    one = lamp("BP_Lamp", label, location, (0, yaw, 0), intensity=intensity, solved_delay=delay)
+    one.get_editor_property("light").set_editor_property("attenuation_radius", reach)
+    return one
+
+
+def build_reactor(waiting):
+    """Загадка 5: контролната зала и реакторът зад дебелото стъкло. waiting: какво още чака тока ѝ."""
+    x0, x1, half = reactor.ROOM
+    for name in ("Walls", "Floor", "Glass", "Vessel"):
+        model(f"SM_Reactor_{name}", folder="Reactor")
+    console = place(bp_class("BP_ReactorConsole"), "Reactor_Console", (reactor.WINDOW["x"], 0, 0), folder="Reactor")
+    plate("missile", (x1 - 0.6, 0, 228), 180)
+    for y, yaw, arrow in ((half, -90, "starboard"), (-half, 90, "port")):
+        side = 0.1 if y < 0 else -0.1
+        plate("reactor", (-1890, y + side, 166), yaw)
+        plate(arrow, (-1890, y + side, 154), yaw)
+    lamps = [red_lamp("Lamp_Reactor_Red_0", (-1800, 0, 239.5), 8.0, 520, 0.8), red_lamp("Lamp_Reactor_Red_1", (-2010, 150, 239.5), 5.0, 420, 1.6),
+             red_lamp("Lamp_Reactor_Red_2", (-2200, -170, 239.5), 14.0, 520, 2.4),
+             late_lamp("Lamp_Reactor_0", (-1800, -120, 239.5), 11.0, 480, 0.8), late_lamp("Lamp_Reactor_1", (-1975, 60, 239.5), 11.0, 480, 1.6, 90),
+             late_lamp("Lamp_Reactor_2", (-2200, 170, 239.5), 14.0, 520, 2.4), late_lamp("Lamp_Reactor_3", (-2515, -120, 239.5), 14.0, 520, 3.0)]
+    console.set_editor_property("receivers", lamps + waiting)
+
+
 def build_missile_room():
-    """Ракетният отсек е без ток до загадка 5: светят само аварийните лампи. Екранът за край е пред вратата на реактора."""
+    """Ракетният отсек е без ток до загадка 5: светят само аварийните лампи. Екранът за край е пред ракетния пулт.
+
+    Връща това, което чака загадка 5.
+    """
     x0, x1, half = passage.MISSILE
     for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Console"):
         model(f"SM_{name}", folder="Missile")
     heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
-    heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, locked_text="Заключена. Няма ток.")
-    door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=-90.0, open_duration=1.4,
+    heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, opens_after_puzzle=4, locked_text="Заключена. Няма ток.")
+    grille = door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=-90.0, open_duration=1.4, unlock_delay=5.0,
          open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
     hatch("Ballast_Hatch", (-1370, -400, 0), 0, 6, "Люкът към баласта е заключен.")
     # Помощник-капитанът: завит през глава с противопожарно одеяло, до пулта. Ключ 2 ще е при него в загадка 6.
     for name in ("First_Officer", "Fire_Blanket"):
         model(f"SM_{name}", (-1225, -425, 0), (0, 180, 0), "Missile")
     model("SM_Officer_Cap", (-1156, -352, 0), (0, 130, 0), "Missile")
-    zone = place(unreal.EndZone, "End_Zone", (x0 + 70, 0, 100))
-    zone.set_actor_scale3d(unreal.Vector(1.5, 2.0, 2.4))
+    zone = place(unreal.EndZone, "End_Zone", (-1000, -405, 100))
+    zone.set_actor_scale3d(unreal.Vector(2.0, 0.5, 2.4))
     plate("missile", (x1 - 0.1, 270, 160), 180)
     plate("bypass", (x1 - 0.1, 430, 228), 180)
     plate("missile", (-663, half - 0.1, 160), -90)
@@ -1673,11 +1735,13 @@ def build_missile_room():
     plate("reactor", (x0 + 0.6, 100, 150), 0)
     plate("console", (sum(passage.GRILLE_DOOR) / 2, passage.GRILLE[2] + 2.6, 222), 90)
     plate("ballast", (-1392, -half + 0.1, 160), 90)
-    # Никой не ги гаси: чакат загадка 5.
-    lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 239.5), intensity=6.0)
-    for i, (x, y, power) in enumerate(((-620, 400, 9.0), (-1420, 330, 8.0), (-1190, -375, 14.0), (-1540, 0, 7.0))):
-        one = lamp("BP_Lamp", f"Lamp_Missile_Red_{i}", (x, y, 239.5), emergency=True, color=color(1.0, 0.05, 0.025), intensity=power, glass_glow=10.0)
-        one.get_editor_property("light").set_editor_property("attenuation_radius", 650)
+    # Гаси ги загадка 5, а белите светват една след друга от реактора към носа.
+    waiting = [grille, lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 239.5), intensity=6.0, solved_delay=4.4)]
+    waiting += [red_lamp(f"Lamp_Missile_Red_{i}", (x, y, 239.5), power, 650, delay)
+                for i, (x, y, power, delay) in enumerate(((-620, 400, 9.0, 5.0), (-1420, 330, 8.0, 3.8), (-1190, -375, 14.0, 4.4), (-1540, 0, 7.0, 3.4)))]
+    waiting += [late_lamp(f"Lamp_Missile_{i}", (x, y, 239.5), power, 560, delay)
+                for i, (x, y, power, delay) in enumerate(((-1540, -60, 13.0, 3.4), (-1420, 420, 13.0, 3.8), (-900, 0, 16.0, 4.4), (-1000, -400, 11.0, 4.7), (-640, 320, 13.0, 5.0), (-620, -300, 13.0, 5.4)))]
+    return waiting
 
 
 def build_next_rooms():
@@ -1697,7 +1761,7 @@ def build_next_rooms():
     door("Steam_Door", (713 + NEXT_DOOR + COLLAR, -50, 0), "SM_Door_Leaf", leaf=(-7, 0, 0), locked=True, open_angle=-90.0, open_duration=2.8,
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
     far_lamps = build_steam_hall() + build_radio_room() + build_vestibule()
-    build_missile_room()
+    build_reactor(build_missile_room())
     plate("starboard", (964, 99.9, 161), -90)
     cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
@@ -1894,7 +1958,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

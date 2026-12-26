@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/NereyUserSettings.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -88,21 +89,33 @@ void ANereyLamp::SetMode(EMode NewMode)
 
 void ANereyLamp::OnPuzzleResult(EPuzzleResult Result)
 {
+	if (Result == EPuzzleResult::Solved)
+	{
+		if (SolvedDelay > 0.f)
+		{
+			GetWorldTimerManager().SetTimer(SolvedTimer, this, &ANereyLamp::HandleSolved, SolvedDelay, false);
+		}
+		else
+		{
+			HandleSolved();
+		}
+		return;
+	}
 	if (bEmergency)
 	{
-		if (Result == EPuzzleResult::Solved)
-		{
-			SetMode(EMode::FlashOut);
-		}
 		return;
 	}
 	switch (Result)
 	{
 	case EPuzzleResult::TooLow: SetMode(EMode::FlickerOut); break;
 	case EPuzzleResult::TooHigh: SetMode(EMode::FlashOut); break;
-	case EPuzzleResult::Solved: SetMode(EMode::TurnOn); break;
-	case EPuzzleResult::Wrong: break;
+	default: break;
 	}
+}
+
+void ANereyLamp::HandleSolved()
+{
+	SetMode(bEmergency ? EMode::FlashOut : EMode::TurnOn);
 }
 
 void ANereyLamp::OnPuzzleRestored()
