@@ -137,6 +137,17 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Пускане | едно замръзване на първия кадър при тестовете, после 0 от 8 с `check_launch.py` |
 | Не е проверено | игра от човек, истински слаб компютър, лекарска оценка на намаленото мигане, билд Shipping |
 
+Ръка, униформа и часовник (етап 4 от голямата поправка, 26.12.2026), през Unreal, без билд:
+| Какво | Проверка |
+|---|---|
+| Снимки | червена светлина, ток, каюта, столова, фенер и пълен мрак, на „Висока“ и „Ниска“ графика |
+| Стени и врати | ръката не минава през терминала, стената на прохода, вратата към парата и таблото, когато играчът е опрян в тях |
+| Екранът | всички показани текстове се побират; в последните 10 минути е червен |
+| Скорост с вдигната ръка, 1920x1080 | 98 FPS на „Висока“, 178 на „Ниска“, в столовата |
+| Тестове | бързите са 20 от 20; `Nerey.Playthrough`, `Nerey.Menu` и `Nerey.Intro` минават |
+| Скорост на цялата игра, през Unreal | 89 FPS средно, 64 за най-бавния 1%; коридорът с пара 68 и 61 |
+| Не е проверено | мнението на автора, готов билд |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -238,7 +249,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey.Playthrough` | цялата игра. Пуска се сам или пръв: предупреждението за мигащи светлини е само веднъж на пускане | `Playthrough` |
 | `Nerey.Menu` | менюто, настройките, подсказките, записите, връщането към по-стар запис и алармата, около 75 секунди. Снимките са `s01` до `s14` | `Playthrough` |
 | `Nerey.Intro` | цялото интро без прескачане, трите края, важните предмети. Звукът е в `Intro.wav` | `Playthrough` |
-| `Nerey.Watch` | ръката с часовника на различна светлина | `Watch` |
+| `Nerey.Watch` | ръката на червена и нормална светлина и с фенер, подсказка, код, последните минути, средата на движението. Проверява, че текстът се побира и ръката не минава през стени. В лога излиза `Watch FPS` | `Watch` |
 | `Nerey.Turn` | поредни кадри при въртене на камерата | `Turn` |
 | `Nerey.Icons` | предметите за инвентара | `Icons` |
 
@@ -318,7 +329,10 @@ uv run --with pillow --with numpy python Nerey\Tools\models\passage_signs.py "C:
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
 
-Ръката с часовника е отделно (около 45 секунди):
+Ръката с часовника е отделно: първо камуфлажът, драскотините и каишката, после моделът и кожата (около 1 минута, от които 15 секунди е симулацията на ръкава):
+```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
+```
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py
 ```
@@ -341,7 +355,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -418,7 +432,9 @@ Claude Code вече чете записа, но се свързва само п
 - **Образът се къса хоризонтално при въртене:** VSync е изключен. Включва се в `DefaultGameUserSettings.ini`. На снимка не се вижда.
 - **SizeBox не спазва размера:** от Python свойството `width_override` не стига, трябва функцията `set_width_override`.
 - **Парата изглежда като черен дим на ниска графика:** облачетата не се осветяват. Нужни са `EffectsQuality` поне 1 и `r.VolumetricFog` 1 (`Core/NereyUserSettings.cpp`).
-- **Кожата прегаря:** Subsurface Profile пропуска светлина през ръката, защото тя не хвърля сянка. Затова `M_Skin` е Preintegrated Skin.
+- **Кожата прегаря:** Subsurface Profile пропуска светлина през ръката, защото тя не хвърля сянка. Затова в `SSP_Skin` пропускането е спряно (`transmission_tint_color` и `extinction_scale`).
+- **Платът в Blender пропада през тялото или прилепва като чорап:** стените на тялото гледат навътре. Виж `draped()` в `make_arm.py`.
+- **Черният часовник изглежда сив:** екранът го огрява отпред. Рамката и ръката са с отделни светлини (`Glow` и `CaseGlow` в `WristWatchComponent.cpp`).
 - **Димът с материал Volume върху куб** се рисуваше гъст, каквото и число да се зададе. Вместо него има равномерна мъгла и облачета (`SmokeComponent`).
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.

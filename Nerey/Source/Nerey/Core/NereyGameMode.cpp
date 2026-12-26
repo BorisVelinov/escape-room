@@ -18,7 +18,7 @@ ANereyGameMode::ANereyGameMode()
 
 FText ANereyGameMode::GetCerberusMessage()
 {
-	return FText::Format(LOCTEXT("Cerberus", "ЦЕРБЕР: ИЗСТРЕЛВАНЕ СЛЕД {0} МИН.\nСАМОУНИЩОЖЕНИЕ АКТИВИРАНО"),
+	return FText::Format(LOCTEXT("Cerberus", "ЦЕРБЕР: ИЗСТРЕЛВАНЕ СЛЕД {0} МИН.\nСАМОУНИЩОЖЕНИЕ АКТИВИРАНО"),
 		UNereySettings::GetGameDurationMinutes());
 }
 

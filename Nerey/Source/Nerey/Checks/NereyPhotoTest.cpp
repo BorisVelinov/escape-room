@@ -1,6 +1,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Core/HintSubsystem.h"
+#include "Core/CountdownSubsystem.h"
 #include "Checks/GraphicsParam.h"
+#include "Nerey.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -204,32 +207,71 @@ bool FPhotoTest::RunTest(const FString&)
 	return true;
 }
 
-/** Снима ръката с часовника на червена и на обикновена светлина в Saved/Screenshots/Watch. */
+/**
+ * Снима ръката с часовника на различна светлина в Saved/Screenshots/Watch и проверява,
+ * че текстът се побира, а ръката не минава през стени и врати.
+ */
 class FWatchPhotoCommand : public IAutomationLatentCommand
 {
 public:
+	explicit FWatchPhotoCommand(FAutomationTestBase* InTest) : Test(InTest) {}
+
 	virtual bool Update() override
 	{
 		UWorld* World = GetPhotoWorld();
-		APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+		ANereyPlayerController* Player = World ? Cast<ANereyPlayerController>(World->GetFirstPlayerController()) : nullptr;
 		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
 		SkipPhotoIntro(Player);
 		if (!Hero || !Hero->IsAwake())
 		{
 			return false;
 		}
-		static const struct { const TCHAR* Name; FVector Place; double Yaw; } Shots[] =
+		enum EAct { None = 0, Power = 1, Torch = 2, Late = 4, Hint = 8, Code = 16, Moving = 32 };
+		static const struct { const TCHAR* Name; FVector Place; double Yaw; int32 Act; } Shots[] =
 		{
-			{ TEXT("1_red"), FVector(-120.0, 0.0, -210.0), 0.0 }, { TEXT("2_power"), FVector(-120.0, 0.0, -210.0), 0.0 },
-			{ TEXT("3_cabin"), FVector(872.0, 215.0, 90.0), 90.0 }, { TEXT("4_canteen"), FVector(905.0, -200.0, 90.0), -90.0 },
+			{ TEXT("01_red"), FVector(-120.0, 0.0, -210.0), 0.0, None },
+			{ TEXT("02_red_torch"), FVector(-120.0, 0.0, -210.0), 0.0, Torch },
+			{ TEXT("03_power"), FVector(-120.0, 0.0, -210.0), 0.0, Power },
+			{ TEXT("04_cabin"), FVector(872.0, 215.0, 90.0), 90.0, None },
+			{ TEXT("05_canteen"), FVector(905.0, -200.0, 90.0), -90.0, None },
+			{ TEXT("06_missile_torch"), FVector(-1000.0, -100.0, 90.0), 180.0, Torch },
+			{ TEXT("07_moving_1"), FVector(905.0, -200.0, 90.0), -90.0, Moving },
+			{ TEXT("08_moving_2"), FVector(905.0, -200.0, 90.0), -90.0, Moving },
+			{ TEXT("09_hint"), FVector(872.0, 215.0, 90.0), 90.0, Hint },
+			{ TEXT("10_code"), FVector(2340.0, 0.0, 90.0), -90.0, Code },
+			{ TEXT("11_wall_radio"), FVector(2340.0, -70.0, 90.0), -90.0, None },
+			{ TEXT("12_wall_bypass"), FVector(1250.0, 470.0, 90.0), 90.0, None },
+			{ TEXT("13_wall_door"), FVector(985.0, 0.0, 90.0), 0.0, None },
+			{ TEXT("14_wall_power"), FVector(-300.0, 160.0, -210.0), 90.0, None },
+			{ TEXT("15_last_minutes"), FVector(905.0, -200.0, 90.0), -90.0, Late },
+			{ TEXT("16_last_dark"), FVector(-1000.0, -100.0, 90.0), 180.0, None },
+			{ TEXT("17_idle_1"), FVector(905.0, -200.0, 90.0), -90.0, None },
+			{ TEXT("18_idle_2"), FVector(905.0, -200.0, 90.0), -90.0, None },
 		};
+		UWristWatchComponent* Watch = Hero->GetWatch();
 		const double Now = FPlatformTime::Seconds();
+		if (!bGraphics)
+		{
+			bGraphics = true;
+			ApplyGraphicsParam(*Player);
+		}
 		if (Now < NextTime)
 		{
+			// Скоростта с вдигната ръка в столовата, след като картината се е успокоила.
+			if (Index == 4 && bPlaced && NextTime - Now < 1.2)
+			{
+				FrameSum += FApp::GetDeltaTime();
+				++FrameCount;
+			}
 			return false;
 		}
 		if (bPlaced)
 		{
+			if (!(Shots[Index].Act & Moving))
+			{
+				Test->TestTrue(FString(Shots[Index].Name) + TEXT(": текстът се побира на екрана"), Watch->GetScreenWidget() && Watch->GetScreenWidget()->DoesMessageFit());
+				CheckWalls(*Hero, Shots[Index].Name);
+			}
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/Watch/%s.png"), Shots[Index].Name), false, false);
 			bPlaced = false;
 			++Index;
@@ -238,37 +280,114 @@ public:
 		}
 		if (Index >= UE_ARRAY_COUNT(Shots))
 		{
+			UE_LOG(LogNerey, Display, TEXT("Watch FPS: %.1f"), FrameCount / FMath::Max(FrameSum, 0.001));
 			return true;
 		}
-		if (Index == 1)
+		const int32 Act = Shots[Index].Act;
+		if (Act & Power)
 		{
 			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(World))
 			{
 				Lamp->OnPuzzleResult(EPuzzleResult::Solved);
 			}
 		}
-		if (!Hero->GetWatch()->IsRaised())
+		if (Act & Torch && !Hero->HasFlashlight())
 		{
-			Hero->GetWatch()->Toggle();
+			Hero->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Flashlight.DA_Flashlight")));
+		}
+		if (Hero->HasFlashlight() && Hero->IsFlashlightOn() != ((Act & Torch) != 0))
+		{
+			Player->InputKey(FInputKeyEventArgs(GEngine->GameViewport->Viewport, FInputDeviceId::CreateFromInternalId(0), EKeys::F, IE_Pressed, 1.f, false, FPlatformTime::Cycles64()));
+			bTorchKey = true;
+			NextTime = Now + 0.1;
+			return false;
+		}
+		if (bTorchKey)
+		{
+			Player->InputKey(FInputKeyEventArgs(GEngine->GameViewport->Viewport, FInputDeviceId::CreateFromInternalId(0), EKeys::F, IE_Released, 0.f, false, FPlatformTime::Cycles64()));
+			bTorchKey = false;
+		}
+		if (Act & Late)
+		{
+			UCountdownSubsystem* Countdown = World->GetSubsystem<UCountdownSubsystem>();
+			Countdown->AdvanceBy(Countdown->GetRemainingSeconds() - 547.0);
+		}
+		if (Act & Code)
+		{
+			Hero->RememberCode(TEXT("725"));
 		}
 		Hero->SetActorLocation(Shots[Index].Place, false, nullptr, ETeleportType::TeleportPhysics);
 		Player->SetControlRotation(FRotator(0.0, Shots[Index].Yaw, 0.0));
+		if (Act & Moving)
+		{
+			// Кадър от самото вдигане.
+			if (Watch->GetRaise() > 0.f)
+			{
+				if (Watch->IsRaised())
+				{
+					Watch->Toggle();
+				}
+				return false;
+			}
+			Watch->Toggle();
+			bPlaced = true;
+			NextTime = Now + (Index % 2 ? 0.42 : 0.25);
+			return false;
+		}
+		if (Act & Hint)
+		{
+			World->GetSubsystem<UCountdownSubsystem>()->AdvanceBy(425.0);
+			for (int32 Press = 0; Press < 3; ++Press)
+			{
+				World->GetSubsystem<UHintSubsystem>()->Ask(true);
+			}
+			Watch->ShowHint();
+		}
+		else if (Watch->IsRaised())
+		{
+			// Без автоматичното сваляне: Toggle го спира.
+			Watch->Toggle();
+			Watch->Toggle();
+		}
+		else
+		{
+			Watch->Toggle();
+		}
 		bPlaced = true;
 		NextTime = Now + 2.5;
 		return false;
 	}
 
 private:
+	/** От окото до всяко видимо място по ръката не бива да има нищо от нивото. */
+	void CheckWalls(const ANereyCharacter& Hero, const TCHAR* Name) const
+	{
+		const FVector Eyes = Hero.GetCamera()->GetComponentLocation();
+		const FTransform Arm = Hero.GetWatch()->GetComponentTransform();
+		const FCollisionQueryParams Params(NAME_None, true, &Hero);
+		for (const FVector& Point : { FVector(1.7, 17.0, 0.0), FVector(2.0, 16.0, 4.0), FVector(2.0, 12.0, -6.0), FVector(-1.0, 0.0, 3.0), FVector(3.0, 0.0, -3.5), FVector(0.0, -9.0, 4.0), FVector(3.0, -9.0, -5.0), FVector(4.0, -16.0, 3.0) })
+		{
+			FHitResult Hit;
+			const bool bBlocked = Hero.GetWorld()->LineTraceSingleByChannel(Hit, Eyes, Arm.TransformPosition(Point), ECC_Visibility, Params);
+			Test->TestFalse(FString::Printf(TEXT("%s: ръката не минава през %s"), Name, *GetNameSafe(Hit.GetActor())), bBlocked);
+		}
+	}
+
+	FAutomationTestBase* Test;
 	double NextTime = 0.0;
 	int32 Index = 0;
 	bool bPlaced = false;
+	bool bTorchKey = false;
+	bool bGraphics = false;
+	double FrameSum = 0.0;
+	int32 FrameCount = 0;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchPhotoTest, "Nerey.Watch", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FWatchPhotoTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
-	ADD_LATENT_AUTOMATION_COMMAND(FWatchPhotoCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FWatchPhotoCommand(this));
 	return true;
 }
 

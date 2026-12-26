@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "WristWatchComponent.generated.h"
 
+class UPointLightComponent;
 class UStaticMesh;
 class UTextBlock;
 class UWidgetComponent;
@@ -15,7 +16,11 @@ class NEREY_API UWatchWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void SetContent(const FText& Time, const FText& Message);
+	/** bUrgent: последните минути, всичко е червено. */
+	void SetContent(const FText& Time, const FText& Message, bool bUrgent);
+
+	/** true: и последният ред се побира на екрана. */
+	bool DoesMessageFit() const;
 
 protected:
 	UPROPERTY(meta = (BindWidget))
@@ -23,6 +28,11 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> MessageText;
+
+private:
+	FText ShownMessage;
+	bool bShownUrgent = false;
+	bool bReady = false;
 };
 
 /** Лявата ръка с часовника. Вдига се с Tab или сама, когато ЦЕРБЕР прати съобщение. */
@@ -59,7 +69,12 @@ public:
 	bool IsRaised() const { return bRaised; }
 
 	/** 0: ръката е свалена, 1: часовникът е пред очите. */
-	float GetRaise() const { return FMath::SmoothStep(0.f, 1.f, RaiseAlpha); }
+	float GetRaise() const;
+
+	/** Последните 10 минути: екранът свети червено. */
+	bool IsUrgent() const;
+
+	UWatchWidget* GetScreenWidget() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -76,17 +91,24 @@ protected:
 
 	/** Спрямо камерата. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FVector RaisedLocation = FVector(25.0, -3.6, -0.6);
+	FVector RaisedLocation = FVector(30.5, -0.4, -0.2);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FVector LoweredLocation = FVector(20.0, -17.0, -30.0);
+	FVector LoweredLocation = FVector(19.0, -21.0, -33.0);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	float GlowIntensity = 0.004f;
+	float GlowIntensity = 0.010f;
 
 	/** Естествен наклон на ръката пред очите. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FRotator RaisedRotation = FRotator(3.0, -5.0, -7.0);
+	FRotator RaisedRotation = FRotator(3.0, -5.0, -10.0);
+
+	/**
+	 * Ръката е смалена и приближена към окото със същото число: на екрана изглежда еднакво,
+	 * но цялата се побира пред играча и не може да мине през стена.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	float ViewShare = 0.72f;
 
 	/** Ръката и корпусът на часовника. Нулата им е средата на екрана. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
@@ -95,6 +117,20 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UWidgetComponent> Screen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> Glow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> CaseGlow;
+
+	UPointLightComponent* MakeGlow(float Intensity);
+	void UpdatePose(float DeltaTime);
+
+	/** Ръката леко изостава, когато погледът се обръща. */
+	FVector2D Lag = FVector2D::ZeroVector;
+	FRotator LastView = FRotator::ZeroRotator;
+	float StepTime = 0.f;
 
 	void SetPartsVisible(bool bShow);
 

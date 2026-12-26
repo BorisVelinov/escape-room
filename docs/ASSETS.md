@@ -16,7 +16,7 @@
 | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) | прах, мръсотия, мокри петна |
 | [metal_plate](https://polyhaven.com/a/metal_plate) | под |
 | [scuffed_cement](https://polyhaven.com/a/scuffed_cement) | гума, керамика, бакелит |
-| [denim_fabric_05](https://polyhaven.com/a/denim_fabric_05) | ръкав |
+| [denim_fabric_05](https://polyhaven.com/a/denim_fabric_05) | тъканта на ръкава под камуфлажа, дрехите на помощник-капитана |
 | [walnut_veneer](https://polyhaven.com/a/walnut_veneer) | ламперия и вратички в каютата |
 | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | тъмно дърво: бюро, легло, рамки |
 | [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | одеяло, завеса, килимче, плат в сейфа |
@@ -123,5 +123,6 @@
 | Менюто, предупреждението и екраните | `build_menu()` и `build_ui()` в `Nerey/Tools/build_prototype.py`. Зад менюто е самото ниво |
 | Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
+| Пикселният камуфлаж (собствена шарка), драскотините и тъканата каишка | `Nerey/Tools/models/arm_textures.py`. Снимките на автора са само за цветовете, нищо не е копирано от тях |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |

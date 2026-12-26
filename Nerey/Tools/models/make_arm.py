@@ -1,13 +1,15 @@
-"""Прави лявата ръка с ръкава, часовника и текстурите на кожата.
+"""Прави лявата ръка с униформения ръкав, часовника и текстурите на кожата.
 
 Китката е от Human Base Meshes на Blender Studio (CC0, по сканирана истинска ръка). Тук тя се обръща в лява, пръстите се отпускат,
 а цветът, порите, бръчките, вените и ноктите се рисуват върху нея.
+Гънките на ръкава са от симулация на плат. Камуфлажът, драскотините и каишката са от arm_textures.py: пусни го първо.
 Координатите са на Unreal: екранът на часовника е на x = 0 и гледа към -X, дланта сочи към +Y, а палецът надолу.
 
 Пускане: blender -b --factory-startup -P Tools/models/make_arm.py [-- --preview папка]
 """
 import math
 import sys
+import time
 from pathlib import Path
 
 import bpy
@@ -29,9 +31,9 @@ SCALE = 0.95
 WRIST = 0.030      # височина в модела, на която стои часовникът
 # Пръстите: номера на частите в модела от основата към върха и колко се сгъва всяка става в градуси, и колко се прибира пръстът към средния.
 FINGERS = {
-    "index": ((19,), (16,), (3,), (10, 18, 10), 6), "middle": ((18,), (15, 10), (4,), (14, 22, 12), 0),
-    "ring": ((17,), (14,), (5,), (18, 25, 14), -5), "pinky": ((13,), (12,), (11,), (20, 24, 14), -12),
-    "thumb": ((23,), (22,), (21,), (4, 12, 16), 9),
+    "index": ((19,), (16,), (3,), (15, 27, 14), 3), "middle": ((18,), (15, 10), (4,), (21, 32, 17), 0),
+    "ring": ((17,), (14,), (5,), (26, 36, 19), -3), "pinky": ((13,), (12,), (11,), (29, 34, 19), -8),
+    "thumb": ((23,), (22,), (21,), (6, 15, 20), 13),
 }
 
 
@@ -179,7 +181,7 @@ def paint_skin(hand, points, normals, chains):
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
     back = np.clip(-n[:, 1] * 1.6 + 0.1, 0, 1)    # гръб на ръката
     height = np.zeros(len(p), np.float32)         # милиметри
-    red, nail, nail_rim, moon = (np.zeros(len(p), np.float32) for _ in range(4))
+    red, nail, nail_rim, moon, nail_end = (np.zeros(len(p), np.float32) for _ in range(5))
     finger_zone = np.zeros(len(p), np.float32)
     for name, chain in chains.items():
         joints = [np.array(c) * 100 for c in chain[:4]]
@@ -219,21 +221,31 @@ def paint_skin(hand, points, normals, chains):
         nail = np.maximum(nail, np.clip((1.0 - shape) * 9, 0, 1) * on)
         nail_rim = np.maximum(nail_rim, np.exp(-((shape - 1.12) / 0.16) ** 2) * on)
         moon = np.maximum(moon, np.clip(1.4 - np.hypot(s / (wide * 0.7), (t - start) / 0.30) * 1.4, 0, 1) * on)
+        nail_end = np.maximum(nail_end, np.clip((1.0 - shape) * 9, 0, 1) * on * np.clip((t - stop + 0.16 + (s / wide) ** 2 * 0.1) / 0.03, 0, 1))
         tip = np.clip((t - length + 0.9) / 0.7, 0, 1) * (np.linalg.norm(q - t[:, None] * along, axis=1) < 1.3)
         red += tip * 0.35
 
     # Вени по гърба на дланта: разклонени линии от изкривен шум.
     warped = p + np.stack([value_noise(p, 0.45, 21), value_noise(p, 0.45, 22), value_noise(p, 0.45, 23)], 1) * 0.9
     vein = np.exp(-(np.abs(value_noise(warped * [1, 0.4, 0.42], 0.62, 5)) / 0.055) ** 2)
-    vein *= back * (1 - np.clip(finger_zone, 0, 1)) * np.clip(0.55 + value_noise(p, 0.4, 8), 0, 1)
-    height += vein * 0.35
+    vein *= back * (1 - np.clip(finger_zone, 0, 1)) * np.clip(0.75 + value_noise(p, 0.4, 8), 0, 1)
+    height += vein * 0.62
+    # Сухожилията тръгват от китката и се разтварят към кокалчетата.
+    root = np.array([0.0, -1.2, 2.4])
+    for name in ("index", "middle", "ring", "pinky"):
+        knuckle = np.array(chains[name][0]) * 100
+        along = (knuckle - root) / np.linalg.norm(knuckle - root)
+        t = (p - root) @ along
+        aside = np.abs((p - root - t[:, None] * along)[:, 0])
+        share = t / np.linalg.norm(knuckle - root)
+        height += 0.55 * np.exp(-(aside / 0.24) ** 2) * back * np.clip((share - 0.3) * 2.2, 0, 1) * np.clip((1.02 - share) * 6, 0, 1)
     # Сухожилия, пори и фини кръстосани линии.
     height += 0.05 * value_noise(p, 3.0, 31) + 0.030 * value_noise(p, 9.0, 32)
     for k, stretch in enumerate(((1, 1, 0.45), (0.5, 1, 1.0))):
         ridge = 1 - np.abs(value_noise(p * stretch, 15.0, 40 + k)) * 2.4
-        height -= np.clip(ridge, 0, 1) ** 2 * 0.055 * (0.45 + 0.55 * back)
-    pores = np.clip(value_noise(p, 24.0, 50) - 0.52, 0, 1) * 2
-    height -= pores * 0.05
+        height -= np.clip(ridge, 0, 1) ** 2 * 0.08 * (0.45 + 0.55 * back)
+    pores = np.clip(value_noise(p, 22.0, 50) - 0.45, 0, 1) * 2
+    height -= pores * 0.085
     # Китката откъм дланта има две дълбоки гънки.
     for z, depth in ((0.6, 0.3), (0.1, 0.22)):
         height -= depth * np.exp(-((p[:, 2] - z - value_noise(p, 1.2, 60) * 0.12) / 0.05) ** 2) * (1 - back)
@@ -241,27 +253,36 @@ def paint_skin(hand, points, normals, chains):
     height -= nail_rim * 0.22
 
     large, medium = value_noise(p, 0.8, 70), value_noise(p, 2.6, 71)
-    tone = np.array([0.52, 0.29, 0.19]) * (1 + 0.07 * large + 0.06 * medium)[:, None]
+    tone = np.array([0.50, 0.295, 0.215]) * (1 + 0.11 * large + 0.08 * medium)[:, None]
+    # Някъде кожата е по-жълта, другаде по-розова.
+    tone *= 1 + (value_noise(p, 0.55, 75) * 0.10)[:, None] * np.array([0.2, 0.9, -0.6])
     tone = tone * (1 - 0.10 * (1 - back)[:, None] * np.array([-0.6, 0.6, 0.9]))
     blush = np.clip(red, 0, 1)[:, None]
-    tone = tone * (1 - blush) + tone * np.array([1.06, 0.72, 0.68]) * blush
+    tone = tone * (1 - blush) + tone * np.array([1.04, 0.62, 0.60]) * blush
     mottled = np.clip(value_noise(p, 5.0, 72), 0, 1)[:, None]
     tone *= 1 - mottled * np.array([0.0, 0.10, 0.10])
-    tone = tone * (1 - vein[:, None] * 0.34) + np.array([0.30, 0.27, 0.27]) * vein[:, None] * 0.34
+    tone = tone * (1 - vein[:, None] * 0.5) + np.array([0.25, 0.245, 0.27]) * vein[:, None] * 0.5
     spots = np.clip(value_noise(p, 4.6, 73) * 0.7 + value_noise(p, 11.0, 74) * 0.4 - 0.52, 0, 1)[:, None] * 2.6 * back[:, None]
     tone = tone * (1 - np.clip(spots, 0, 0.5)) + np.array([0.27, 0.135, 0.08]) * np.clip(spots, 0, 0.5)
     crease = np.clip(-height * 1.7, 0, 0.6)[:, None]
     tone *= 1 - crease * np.array([0.42, 0.62, 0.66])
     # Машинно масло и прах от ремонта, най-много в гънките и по пръстите.
     dirt = np.clip(value_noise(p, 1.1, 80) * 0.9 + value_noise(p, 4.0, 81) * 0.5 - 0.22, 0, 1) * (0.35 + 0.65 * finger_zone)
-    dirt = np.clip(dirt * 0.55 + crease[:, 0] * 0.35 * (0.4 + finger_zone), 0, 0.55)[:, None]
+    dirt = np.clip(dirt * 0.36 + crease[:, 0] * 0.35 * (0.4 + finger_zone), 0, 0.55)[:, None]
     tone = tone * (1 - dirt) + np.array([0.075, 0.062, 0.05]) * dirt
     plate = np.array([0.63, 0.40, 0.33]) * (1 + 0.04 * medium)[:, None]
     plate = plate * (1 - moon[:, None] * 0.35) + np.array([0.74, 0.58, 0.52]) * moon[:, None] * 0.35
     tone = tone * (1 - nail[:, None]) + plate * nail[:, None]
-    tone *= 1 - (np.clip(nail_rim, 0, 1) * 0.42)[:, None] * np.array([0.7, 1, 1])
+    # Свободният край на нокътя е по-светъл, а под него има мръсотия.
+    tone = tone * (1 - nail_end[:, None] * 0.75) + np.array([0.42, 0.37, 0.29]) * nail_end[:, None] * 0.75
+    tone *= 1 - (np.clip(nail_rim, 0, 1) * 0.55)[:, None] * np.array([0.7, 1, 1])
     rough = 0.50 + 0.06 * medium + 0.10 * dirt[:, 0] - 0.05 * blush[:, 0] + pores * 0.1
-    rough = rough * (1 - nail) + 0.27 * nail
+    # Пот: лъскави места по гърба на дланта и дребни капчици.
+    sweat = np.clip(value_noise(p, 0.9, 90) * 0.9 + value_noise(p, 3.4, 91) * 0.35 + 0.12, 0, 1)
+    beads = np.clip(value_noise(p, 11.0, 92) - 0.66, 0, 1) * 4 * np.clip(sweat * 2 - 0.5, 0, 1) * (1 - nail)
+    height += np.clip(beads, 0, 1) * 0.10
+    rough = rough - 0.15 * sweat - 0.2 * np.clip(beads, 0, 1)
+    rough = rough * (1 - nail) + 0.30 * nail
 
     def image(values, empty):
         full = np.full((SIZE, SIZE) + values.shape[1:], empty, np.float32)
@@ -288,6 +309,7 @@ def paint_skin(hand, points, normals, chains):
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     srgb = np.where(color <= 0.0031308, color * 12.92, 1.055 * np.clip(color, 0.0031308, 1) ** (1 / 2.4) - 0.055)
     occlusion = np.clip(1 + np.minimum(height_map, 0) * 1.1, 0.35, 1)
+    np.save(Path(bpy.app.tempdir) / "relief.npy", height_map)
     save("T_Skin_diffuse", srgb)
     save("T_Skin_nor_dx", normal * 0.5 + 0.5)
     save("T_Skin_arm", np.stack([occlusion, np.clip(rough_map, 0, 1), np.zeros_like(occlusion)], -1))
@@ -297,7 +319,7 @@ def draw_hair(color, height, where, facing, filled):
     """Къси тъмни косъмчета по предмишницата и гърба на дланта."""
     rng = np.random.default_rng(12)
     rows, columns = np.nonzero(filled)
-    pick = rng.integers(0, len(rows), 26000)
+    pick = rng.integers(0, len(rows), 30000)
     for r, c in zip(rows[pick], columns[pick]):
         p, n = where[r, c], facing[r, c]
         if n[1] > -0.15 or p[2] < -9.5 or rng.random() > np.clip(0.25 + (p[2] + 7) * 0.09, 0.05, 1):
@@ -310,7 +332,7 @@ def draw_hair(color, height, where, facing, filled):
         direction = -gradient / np.linalg.norm(gradient)
         angle = rng.normal(0.35, 0.3)
         direction = np.array([direction[0] * math.cos(angle) - direction[1] * math.sin(angle), direction[0] * math.sin(angle) + direction[1] * math.cos(angle)])
-        length, bend, dark = rng.uniform(14, 44), rng.normal(0, 0.012), rng.uniform(0.25, 0.7)
+        length, bend, dark = rng.uniform(16, 58), rng.normal(0, 0.014), rng.uniform(0.28, 0.7)
         x, y = float(c), float(r)
         for k in range(int(length)):
             i, j = int(y), int(x)
@@ -334,117 +356,328 @@ def save(name, data):
     image.save()
 
 
+def raise_relief(hand, points, normals):
+    """Вените, сухожилията и ноктите са истинска форма, а не само светлина: точките се вдигат по същия релеф."""
+    height = np.load(Path(bpy.app.tempdir) / "relief.npy")
+    for _ in range(3):
+        for axis in (0, 1):
+            height = (np.roll(height, 2, axis) + 2 * height + np.roll(height, -2, axis)) / 4
+    mesh = hand.data
+    corner = np.zeros(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", corner)
+    uv = np.zeros(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers[0].data.foreach_get("uv", uv)
+    uv = np.clip(uv.reshape(-1, 2) * SIZE, 0, SIZE - 1).astype(int)
+    total, count = np.zeros(len(points)), np.zeros(len(points))
+    np.add.at(total, corner, height[SIZE - 1 - uv[:, 1], uv[:, 0]])
+    np.add.at(count, corner, 1)
+    return points + normals * (total / np.maximum(count, 1))[:, None] * 0.001
+
+
 # ------------------------------------------------------------------ Ръкавът и часовникът
 
+CUFF, SEAM, ELBOW = -4.7, -10.2, -44.0      # ръб на маншета, шевът му с ръкава и докъде стига ръкавът
+
+
+def sleeve_axis(y):
+    """Предмишницата леко слиза към лакътя."""
+    return 0.02 * -y, -0.10 * (-y + CUFF)
+
+
+def draped(center):
+    """Ръкавът е по-дълъг и по-широк от ръката и е набран в маншета. Излишният плат сам пада на гънки."""
+    cx, cz = center
+    around, rows = 88, 100
+    unit = 0.1                                  # симулацията е в дециметри, за да е стабилна
+    slack = 1.42                                # с толкова е по-дълъг платът от мястото му
+    start, pushed = [], []
+    for k in range(rows + 1):
+        v = k / rows
+        y = SEAM + (ELBOW - SEAM) * v
+        ax, az = sleeve_axis(y)
+        # Плисетата се отпускат бързо след маншета.
+        open_ = 1 - math.exp(-v * 7)
+        for i in range(around):
+            a = 2 * math.pi * i / around
+            wave = 0.10 * math.sin(a * 17 + 2.1 * math.sin(a * 3)) * math.exp(-v * 9) + 0.12 * noise.noise(V((math.cos(a) * 2, math.sin(a) * 2, v * 14)))
+            rx, rz = 3.95 + 1.75 * open_ + 0.7 * v + wave, 4.25 + 1.7 * open_ + 0.6 * v + wave
+            place = V((cx + ax + math.cos(a) * rx, -y, cz + az + math.sin(a) * rz))
+            pushed.append(place * unit)
+            start.append(V((place.x, -(SEAM + (ELBOW - SEAM) * slack * v), place.z)) * unit)
+    faces = [[k * around + i, k * around + (i + 1) % around, (k + 1) * around + (i + 1) % around, (k + 1) * around + i] for k in range(rows) for i in range(around)]
+    mesh = bpy.data.meshes.new("cloth")
+    mesh.from_pydata(start, [], faces)
+    cloth = bpy.data.objects.new("cloth", mesh)
+    bpy.context.collection.objects.link(cloth)
+    cloth.shape_key_add(name="Basis")
+    key = cloth.shape_key_add(name="Pushed")
+    for i, q in enumerate(pushed):
+        key.data[i].co = q
+    # Горният край се избутва към китката и ръкавът се набира.
+    for frame, value in ((1, 0.0), (34, 1.0)):
+        key.value = value
+        key.keyframe_insert("value", frame=frame)
+    pin = cloth.vertex_groups.new(name="pin")
+    pin.add(list(range(around)) + list(range(rows * around, (rows + 1) * around)), 1.0, "REPLACE")
+
+    # Ръката отвътре.
+    arm = Model("arm_inside")
+    path = []
+    for k in range(30):
+        y = SEAM + 3 + (ELBOW * slack - SEAM - 8) * k / 29
+        ax, az = sleeve_axis(y)
+        path.append((y, cx + ax, cz + az, 2.9 + 1.0 * min(1, k / 10)))
+    points = [V((x + math.cos(a) * size * 0.95, -y, z + math.sin(a) * size)) * unit for y, x, z, size in path for a in (2 * math.pi * i / 40 for i in range(40))]
+    inside = bpy.data.meshes.new("inside")
+    inside.from_pydata(points, [], [[k * 40 + i, k * 40 + (i + 1) % 40, (k + 1) * 40 + (i + 1) % 40, (k + 1) * 40 + i] for k in range(29) for i in range(40)])
+    inside.update()
+    middle = sum((V(q) for q in points[:40]), V()) / 40
+    if inside.polygons[0].normal.dot(inside.polygons[0].center - middle) < 0:
+        # Стените трябва да гледат навън, иначе платът пропада през ръката.
+        inside.flip_normals()
+    body = bpy.data.objects.new("inside", inside)
+    bpy.context.collection.objects.link(body)
+    body.modifiers.new("hit", "COLLISION")
+    body.collision.thickness_outer = 0.02
+    body.collision.cloth_friction = 6
+
+    settings = cloth.modifiers.new("cloth", "CLOTH")
+    settings.settings.quality = 6
+    settings.settings.mass = 0.25
+    settings.settings.tension_stiffness = settings.settings.compression_stiffness = 30
+    settings.settings.shear_stiffness = 12
+    settings.settings.bending_stiffness = 3.0
+    settings.settings.air_damping = 2
+    settings.settings.vertex_group_mass = "pin"
+    settings.settings.rest_shape_key = cloth.data.shape_keys.key_blocks["Basis"]
+    settings.collision_settings.distance_min = 0.03
+    settings.collision_settings.use_self_collision = True
+    settings.collision_settings.self_distance_min = 0.02
+    last = 48
+    scene = bpy.context.scene
+    scene.frame_start, scene.frame_end = 1, last
+    settings.point_cache.frame_start, settings.point_cache.frame_end = 1, last
+    began = time.time()
+    for frame in range(1, last + 1):
+        scene.frame_set(frame)
+    smooth = cloth.modifiers.new("smooth", "SUBSURF")
+    smooth.levels = 1
+    done = cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    P = [V((q.co.x, -q.co.y, q.co.z)) / unit for q in done.vertices]
+    N = [V((q.normal.x, -q.normal.y, q.normal.z)) for q in done.vertices]
+    print("sleeve", round(time.time() - began, 1), "s", len(P), "points, x", round(min(q.x for q in P), 1), round(max(q.x for q in P), 1), "z", round(min(q.z for q in P), 1), round(max(q.z for q in P), 1))
+    # UV от плоския плат: шарката се гъне заедно с него. Шевът е отзад, където играчът не гледа.
+    F, U, points, normals, seen = [], [], [], [], {}
+    count = rows + 1
+    base = len(cloth.data.vertices)
+    flat = {}
+    for i in range(base):
+        flat[i] = ((i % around) / around, (i // around) / rows)
+    for face in done.polygons:
+        corners = list(face.vertices)
+        # Първият връх на всяко парче е от началната мрежа, останалите са средни точки между съседи.
+        F.append(corners)
+    owners = [[] for _ in P]
+    edges = [e.vertices[:] for e in cloth.data.edges]
+    for e, (a, b) in enumerate(edges):
+        ua, ub = flat[a], flat[b]
+        du = ub[0] - ua[0]
+        du -= round(du)
+        flat[base + e] = ((ua[0] + du / 2) % 1, (ua[1] + ub[1]) / 2)
+    for f, face in enumerate(cloth.data.polygons):
+        ring = [flat[v] for v in face.vertices]
+        us = [ring[0][0] + ((q[0] - ring[0][0]) - round(q[0] - ring[0][0])) for q in ring]
+        flat[base + len(edges) + f] = (sum(us) / 4 % 1, sum(q[1] for q in ring) / 4)
+    result = []
+    for corners in F:
+        first = flat[corners[0]][0]
+        face = []
+        for v in corners:
+            u = first + (flat[v][0] - first) - round(flat[v][0] - first)
+            tag = (v, round(u, 4))
+            if tag not in seen:
+                seen[tag] = len(points)
+                points.append(P[v])
+                normals.append(N[v])
+                U.append((u * 0.335, 0.055 + flat[v][1] * 0.453))
+            face.append(seen[tag])
+        result.append(face)
+    bpy.data.objects.remove(cloth)
+    bpy.data.objects.remove(body)
+    scene.frame_set(1)
+    return points, normals, result, U
+
+
 def sleeve(center):
-    """Работно яке: набран ръкав, маншет с два шева и копче."""
+    """Униформен ръкав: набран плат, маншет от два пласта с припокриване, шевове и копче."""
     m = Model("Sleeve")
     cx, cz = center
+    P, N, F, U = draped(center)
+    middle = V((cx, 0, cz))
+    if sum(n.dot(V((q.x - cx, 0, q.z - cz))) for q, n in zip(P[::50], N[::50])) < 0:
+        N = [-n for n in N]
+    # Изпъкналото е леко протрито: червеният канал е колко е избеляло.
+    reach = [math.hypot(q.x - cx - sleeve_axis(q.y)[0], q.z - cz - sleeve_axis(q.y)[1]) for q in P]
+    order = sorted(reach)
+    low, high = order[len(order) // 3], order[int(len(order) * 0.97)]
+    m.add(P, N, F, U, "Camo", [min(1, max(0, (q - low) / (high - low))) ** 2 * 0.7 for q in reach])
 
-    def cloth(u, v):
-        a, y = 2 * math.pi * u, -4.6 - 40 * v
-        rx, rz = 3.75 + 1.7 * v, 4.05 + 1.5 * v
-        q = V((math.cos(a) * 1.5, math.sin(a) * 1.5, y * 0.34))
-        gather = 1 - math.exp(-max(0, -y - 9.4) / 2.2)
-        folds = 0.62 * noise.noise(V((q.x * 0.8, q.y * 0.8, q.z * 2.3))) + 0.34 * noise.noise(V((q.x * 1.9 + 7, q.y * 1.9, q.z * 3.6))) + 0.10 * noise.noise(q * 5)
-        ridge = 0.55 * (1 - abs(noise.noise(V((q.x * 0.9 + 3, q.y * 0.9, q.z * 1.6)))) * 3.2)
-        out = gather * (folds + max(0, ridge) * 0.7 + 0.35) + 0.05 * noise.noise(q * 9)
-        return cx + 0.02 * -y + math.cos(a) * (rx + out), y, cz - 0.10 * (-y - 4.6) + math.sin(a) * (rz + out)
-    middle = lambda p: V((p.x - cx, 0, p.z - cz))
-    surface(m, "Sleeve", 160, 220, cloth, middle, (28, 40))
+    # Маншетът се застъпва под копчето: горният край е крачка над долния.
+    turn, begin = 1.13, math.radians(236)
+    def ring(u, y, lift=0.0):
+        a = begin - 2 * math.pi * turn * u
+        ax, az = sleeve_axis(y)
+        soft = 0.10 * noise.noise(V((math.cos(a) * 1.4, math.sin(a) * 1.4, y * 0.5 + 4))) + 0.05 * noise.noise(V((math.cos(a) * 4, math.sin(a) * 4, y * 1.6)))
+        # Горният пласт (u около 0) е отвън.
+        layer = 0.20 * max(0.0, 1 - u / 0.16) ** 0.7 if u < 0.16 else 0.0
+        grow = 3.72 + 0.18 * (CUFF - y) / 5.5 + soft + layer + lift
+        slant = 0.16 * math.sin(a + 0.6)
+        return V((cx + ax + math.cos(a) * grow, y + slant, cz + az + math.sin(a) * (grow + 0.3)))
+    def band(u, v):
+        # Ръбът е закръглен: платът се обръща навътре.
+        edge = min(v, 1 - v) / 0.035
+        return ring(u, CUFF + (SEAM - 0.25 - CUFF) * v, -0.14 * (1 - min(1, edge)) ** 2)
+    hint = lambda q: V((q.x - cx, 0, q.z - cz))
+    surface(m, "Camo", 260, 60, band, hint, (27, 5.7))
+    surface(m, "Camo", 160, 12, lambda u, v: ring(u, CUFF - 4.6 * v, -0.30 - 0.05 * math.sin(math.pi * v)), lambda q: -hint(q), (27, 4.6))
+    surface(m, "Camo", 160, 4, lambda u, v: ring(u, CUFF + 0.02 * math.sin(v * math.pi), -0.14 - 0.16 * v), lambda q: V((0, 1, 0)), (27, 0.3))
+    # Свободният край на горния пласт.
+    surface(m, "Camo", 4, 60, lambda u, v: band(0.0, v) - hint(band(0.0, v)).normalized() * 0.2 * u, lambda q: V((math.sin(begin), 0, -math.cos(begin))), (0.3, 5.7))
 
-    def lining(u, v):
-        a = 2 * math.pi * u
-        y = -4.6 - 4 * v
-        return cx + math.cos(a) * (3.55 - 0.25 * v), y, cz + math.sin(a) * (3.85 - 0.25 * v)
-    surface(m, "Sleeve", 96, 6, lining, lambda p: -middle(p), (24, 4))
-    ring = lambda y, grow: [(cx + 0.02 * -y + math.cos(k * math.pi / 48) * (3.75 + grow + 1.7 * (-y - 4.6) / 40), y,
-                             cz - 0.10 * (-y - 4.6) + math.sin(k * math.pi / 48) * (4.05 + grow + 1.5 * (-y - 4.6) / 40)) for k in range(96)]
-    m.tube(ring(-4.62, -0.08), 0.17, "Sleeve", sides=10, closed=True)
-    m.tube(ring(-9.5, 0.10), 0.13, "Sleeve", sides=8, closed=True)
-    for y in (-5.0, -5.35, -9.15):
-        points = ring(y, 0.035)
-        for k in range(0, 96):
-            a, b = V(points[k]), V(points[(k + 1) % 96])
-            m.tube([a.lerp(b, 0.12), a.lerp(b, 0.88)], 0.028, "Thread", sides=5, wear=0)
-    # Копчето е от страната на палеца, леко към гледащия.
-    a = math.radians(222)
-    out = V((math.cos(a), 0, math.sin(a)))
-    button = Frame(V((cx, -7.2, cz)) + V((math.cos(a) * 3.88, 0, math.sin(a) * 4.18)), (0, 1, 0), out.cross(V((0, 1, 0))), out)
-    m.lathe([(0.72, 0), (0.74, 0.12), (0.66, 0.2), (0.5, 0.15), (0, 0.15)], "Bakelite", button, 28, 0)
-    for x, y in ((-0.16, -0.16), (0.16, -0.16), (-0.16, 0.16), (0.16, 0.16)):
-        m.lathe([(0.07, 0.16), (0, 0.17)], "Thread", button.at(x, y), 8, 0)
+    def stitch(points, size=0.024):
+        """Бод през бод, малко хлътнал в плата."""
+        length, last = 0.0, points[0]
+        for a, b in zip(points, points[1:]):
+            m.tube([a.lerp(b, 0.14), (a + b) / 2 + (a - middle).normalized() * 0.006, a.lerp(b, 0.86)], size, "SleeveThread", sides=5, wear=0)
+    steps = 150
+    for y in (CUFF - 0.42, CUFF - 0.72, SEAM + 0.42, SEAM + 0.12):
+        stitch([ring(u / steps, y, 0.012) for u in range(steps + 1)])
+    for u in (0.013, 0.024):
+        stitch([ring(u, CUFF - 0.75 - k * 0.19, 0.012) for k in range(24)])
+    # Копче с илик в горния пласт.
+    spot_u = 0.062
+    at = ring(spot_u, (CUFF + SEAM) / 2 + 0.2, 0.0)
+    out = hint(at).normalized()
+    button = Frame(at + out * 0.02, (0, 1, 0), out.cross(V((0, 1, 0))), out)
+    m.lathe([(0.60, 0), (0.64, 0.07), (0.62, 0.17), (0.54, 0.21), (0.44, 0.15), (0, 0.14)], "ButtonPlastic", button, 36, 0)
+    for x, y in ((-0.12, -0.12), (0.12, -0.12), (-0.12, 0.12), (0.12, 0.12)):
+        m.lathe([(0.055, 0.145), (0, 0.15)], "SleeveThread", button.at(x, y), 8, 0)
+    for a, b in (((-0.12, -0.12), (0.12, 0.12)), ((0.12, -0.12), (-0.12, 0.12))):
+        m.tube([button.point((*a, 0.15)), button.point((0, 0, 0.19)), button.point((*b, 0.15))], 0.035, "SleeveThread", sides=6, wear=0)
+    for side in (-1, 1):
+        stitch([button.point((side * 0.09, -0.95 + 0.11 * k, 0.03)) for k in range(18)], 0.03)
     return m
 
 
-def watch(center, radii):
-    """Служебен часовник: гумиран корпус, стоманен безел с болтове, бутони, стъкло и каишка."""
+def chamfered(width, height, cut, soft=0.18):
+    """Правоъгълник с отрязани ъгли. Връща функция shrink -> точки, както rounded."""
+    def shape(shrink=0.0):
+        w, h = width / 2 - shrink, height / 2 - shrink
+        c = max(0.05, cut - shrink * 0.586)
+        corners = [V((w, -h + c)), V((w, h - c)), V((w - c, h)), V((-w + c, h)), V((-w, h - c)), V((-w, -h + c)), V((-w + c, -h)), V((w - c, -h))]
+        result = []
+        for k, q in enumerate(corners):
+            before, after = corners[k - 1], corners[(k + 1) % 8]
+            reach = min(soft, (before - q).length * 0.4, (after - q).length * 0.4)
+            a, b = q + (before - q).normalized() * reach, q + (after - q).normalized() * reach
+            for t in (0, 0.25, 0.5, 0.75, 1):
+                p = a.lerp(q, t).lerp(q.lerp(b, t), t)
+                result.append((p.x, p.y))
+        return result
+    return shape
+
+
+def watch(center, section):
+    """Служебен часовник, собствен модел: матов черен корпус, четири болта, бутони с предпазители, стъкло и тъкана каишка."""
     m = Model("SM_Watch")
     face = Frame((0, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0))
-    outline = rounded(6.9, 5.7, 1.5)
-    m.plate(rounded(6.3, 5.0, 1.3), 1.3, "WatchBody", face.at(c=-2.0), bevel=0.3, margin=0.2, wear=0)
-    m.plate(outline, 1.25, "WatchBody", face.at(c=-1.45), bevel=0.32, margin=0.3, wear=0)
-    # Предпазни ръбове около бутоните.
-    for a in (-3.35, 3.35):
-        for b in (-2.05, 0, 2.05):
-            m.box((a, b, -0.75), (0.75, 0.62, 1.15), "WatchBody", face, bevel=0.22, wear=0)
-        for b in (-1.05, 1.05):
-            push = Frame(face.point((a * 0.98, b, -0.72)), face.b, face.c, face.a * math.copysign(1, a))
-            m.lathe([(0.36, -0.2), (0.36, 0.42), (0.31, 0.5), (0, 0.5)], "Steel", push, 28, 0.35)
-            for k in range(14):
-                t = 2 * math.pi * k / 14
-                m.box((math.cos(t) * 0.36, math.sin(t) * 0.36, 0.2), (0.045, 0.045, 0.34), "Steel", push.at(), bevel=0.012, wear=0.5)
-    # Безел от две стъпала с матова и лъскава част.
-    m.plate(rounded(6.35, 5.15, 1.25), 0.34, "Steel", face.at(c=-0.22), rounded(5.5, 3.72, 0.42), bevel=0.09, margin=0.06, wear=0.12)
-    m.plate(rounded(5.95, 4.75, 1.05), 0.52, "Gunmetal", face.at(c=-0.22), rounded(5.36, 3.36, 0.36), bevel=0.12, margin=0.05, wear=0.18)
+    m.plate(chamfered(6.1, 4.8, 0.95), 1.2, "WatchCase", face.at(c=-2.0), bevel=0.25, margin=0.2, wear=0.35)
+    m.plate(chamfered(6.75, 5.5, 1.15), 1.05, "WatchCase", face.at(c=-1.3), bevel=0.3, margin=0.25, wear=0.8)
+    # Горната част: широка рамка, после по-тясна с наклон към стъклото.
+    hole = rounded(5.42, 3.40, 0.36)
+    m.plate(chamfered(6.45, 5.2, 1.05), 0.30, "WatchCase", face.at(c=-0.27), hole, bevel=0.11, margin=0.06, wear=1.0)
+    m.plate(chamfered(6.05, 4.8, 0.95), 0.50, "WatchCase", face.at(c=-0.27), rounded(5.30, 3.28, 0.32), bevel=0.15, margin=0.05, wear=1.0)
     m.plate(rounded(5.42, 3.44, 0.36), 0.24, "WatchBody", face.at(c=-0.22), rounded(4.94, 2.86, 0.12), bevel=0.1, margin=0.03, wear=0)
-    for a in (-2.62, 2.62):
+    # Насечки за хващане отгоре и отдолу по рамката.
+    for b in (-1, 1):
+        for k in range(-3, 4):
+            m.box((k * 0.42, b * 2.56, -0.12), (0.22, 0.12, 0.26), "WatchCase", face, bevel=0.04, wear=0.9)
+    # Болтове с вътрешен шестостен, всеки завит различно.
+    for a in (-2.58, 2.58):
         for b in (-1.98, 1.98):
-            screw = face.at(a, b, 0.29, spin=a * 31 + b * 17)
-            m.lathe([(0.23, -0.05), (0.23, 0.05), (0.19, 0.09), (0.115, 0.09), (0.1, 0.0), (0, 0.0)], "Steel", screw, 24, 0.4)
-    m.picture(3.9, 0.36, spot("watch"), "Cabin", face.at(0, 2.02, 0.405))
-    m.picture(4.9, 0.30, spot("keys"), "Cabin", face.at(0, -2.03, 0.405))
-    m.plate(rounded(5.4, 3.4, 0.34), 0.05, "Watch_glass", face.at(c=0.13), bevel=0.012, margin=0.02, wear=0)
+            screw = face.at(a, b, 0.21, spin=a * 31 + b * 17)
+            m.lathe([(0.30, -0.02), (0.30, 0.03), (0.27, 0.035)], "WatchCase", screw, 28, 0.3)
+            m.lathe([(0.245, -0.05), (0.245, 0.06), (0.205, 0.10), (0.13, 0.10)], "WatchBolt", screw, 28, 0.7)
+            m.lathe([(0.13, 0.10), (0.12, 0.0), (0, 0.0)], "WatchBolt", screw, 6, 0.0, smooth=1)
+    # Бутоните са между предпазни зъби.
+    for a in (-1, 1):
+        for b in (-1.52, 0.0, 1.52):
+            m.box((a * 3.22, b, -0.80), (0.86, 0.46 if b else 0.40, 0.86), "WatchCase", face, bevel=0.15, wear=0.9)
+        for b in (-0.76, 0.76):
+            m.box((a * 3.28, b, -0.78), (0.80, 0.86, 0.58), "WatchBody", face, bevel=0.14, wear=0)
+            for k in range(-3, 4):
+                m.box((a * 3.70, b + k * 0.115, -0.76), (0.07, 0.05, 0.42), "WatchBody", face, bevel=0.015, wear=0)
+    m.picture(3.5, 0.33, spot("watch"), "Cabin", face.at(0, 1.99, 0.235))
+    m.picture(4.2, 0.26, spot("keys"), "Cabin", face.at(0, -1.99, 0.235))
+    m.plate(rounded(5.32, 3.30, 0.32), 0.05, "Watch_glass", face.at(c=0.10), bevel=0.012, margin=0.02, wear=0)
 
-    # Каишка: обхваща китката от горния до долния край на корпуса.
+    # Каишката следва истинската форма на китката, затова не виси и не потъва.
     cx, cz = center
-    rx, rz = radii
-    path = []
-    start = math.radians(118)
-    for k in range(73):
-        t = start - (2 * start) * k / 72
-        path.append((cx + math.cos(t) * (rx + 0.24), cz + math.sin(t) * (rz + 0.24)))
-    path = [(-0.75 + 1.45, 2.75)] + path + [(0.7, -2.75)]
-    width = lambda k: 2.35 - 0.45 * min(1, min(k, len(path) - 1 - k) / 14)
-    P, N, U, F = [], [], [], []
-    profile = [(-1, -1), (-1, 0.55), (-0.86, 1), (0.86, 1), (1, 0.55), (1, -1)]
-    length = 0
-    for k, (x, z) in enumerate(path):
-        before, after = path[max(k - 1, 0)], path[min(k + 1, len(path) - 1)]
-        tangent = V((after[0] - before[0], 0, after[1] - before[1])).normalized()
-        out = V((tangent.z, 0, -tangent.x))
-        out = out if out.dot(V((x - cx, 0, z - cz))) > 0 else -out
-        if k:
-            length += math.dist(path[k - 1], path[k])
-        # Напречни ребра по гумата.
-        rise = 0.17 + (0.06 if int(length / 0.42) % 2 else 0)
-        for j, (s, h) in enumerate(profile):
-            P.append(V((x, 0, z)) + V((0, 1, 0)) * s * width(k) / 2 + out * (h * rise if h > 0 else h * 0.12))
-            N.append((V((0, s if abs(s) == 1 else 0, 0)) + out * max(h, 0)).normalized())
-            U.append((j * 0.006, length / 100))
-    for k in range(len(path) - 1):
-        for j in range(len(profile) - 1):
-            a = k * len(profile) + j
-            F.append([a, a + 1, a + len(profile) + 1, a + len(profile)])
-    m.add(P, N, F, U, "Strap", 0.0)
-    for z in (2.72, -2.72):
-        m.tube([(0.72, -1.5, z), (0.72, 1.5, z)], 0.17, "Steel", sides=14, wear=0.3)
-    # Гайка на каишката
-    for t in (math.radians(-88), math.radians(-72)):
-        x, z = cx + math.cos(t) * (rx + 0.36), cz + math.sin(t) * (rz + 0.36)
+    lug = 2.62
+    path = [(1.05, lug)]
+    begin = math.atan2(lug + 0.1, 1.35 - cx)
+    begin = begin if begin > 0 else begin + 2 * math.pi
+    for k in range(97):
+        t = begin - 2 * begin * k / 96
+        radius = section(t) + 0.10
+        path.append((cx + math.cos(t) * radius, cz + math.sin(t) * radius))
+    path.append((1.05, -lug))
+
+    def strap(path, width, rise, first=0.0):
+        P, N, U, F = [], [], [], []
+        profile = [(-1, 0), (-0.99, 0.6), (-0.94, 1), (-0.5, 1.06), (0, 1.08), (0.5, 1.06), (0.94, 1), (0.99, 0.6), (1, 0)]
+        length = first
+        for k, (x, z) in enumerate(path):
+            before, after = path[max(k - 1, 0)], path[min(k + 1, len(path) - 1)]
+            tangent = V((after[0] - before[0], 0, after[1] - before[1])).normalized()
+            out = V((tangent.z, 0, -tangent.x))
+            out = out if out.dot(V((x - cx, 0, z - cz))) > 0 else -out
+            if k:
+                length += math.dist(path[k - 1], path[k])
+            for j, (side, h) in enumerate(profile):
+                P.append(V((x, side * width / 2, z)) + out * h * rise)
+                N.append((V((0, side * max(0, abs(side) - 0.9) * 10, 0)) + out * (0.15 + h)).normalized())
+                U.append((side * width / 200, length / 100))
+        n = len(profile)
+        for k in range(len(path) - 1):
+            for j in range(n - 1):
+                a = k * n + j
+                F.append([a, a + 1, a + n + 1, a + n])
+        m.add(P, N, F, U, "Webbing", 0.0)
+    strap(path, 2.35, 0.15)
+    # Свободният край минава отгоре и влиза в гайките.
+    strap([(cx + (x - cx) * 1.045, cz + (z - cz) * 1.045) for x, z in path[34:72]], 2.30, 0.14, 0.4)
+    for z in (lug, -lug):
+        m.tube([(0.95, -1.5, z), (0.95, 1.5, z)], 0.15, "WatchBolt", sides=14, wear=0.6)
+        for y in (-1.42, 1.42):
+            m.box((0.95, y, z), (0.95, 0.42, 0.62), "WatchCase", bevel=0.14, wear=0.9)
+    for t in (math.radians(-64), math.radians(-40)):
+        radius = section(t) + 0.36
         out = V((math.cos(t), 0, math.sin(t)))
-        m.box((0, 0, 0.05), (2.25, 0.5, 0.26), "Strap", Frame((x, 0, z), (0, 1, 0), out.cross(V((0, 1, 0))), out), bevel=0.09, wear=0)
+        m.box((0, 0, 0.06), (2.62, 0.42, 0.13), "WatchCase", Frame((cx + out.x * radius, 0, cz + out.z * radius), (0, 1, 0), out.cross(V((0, 1, 0))), out), bevel=0.05, wear=0.9)
     return m
+
+
+def wrist_section(points, center):
+    """Колко е далеч кожата от средата на китката под всеки ъгъл. Каишката стяга малко, затова малките вдлъбнатини се прескачат."""
+    cx, cz = center
+    near = points[np.abs(points[:, 1]) < 1.25]
+    x, z = near[:, 0] - cx, near[:, 2] - cz
+    bins = np.linspace(-math.pi, math.pi, 181)[:-1]
+    support = np.array([(x * math.cos(b) + z * math.sin(b)).max() for b in bins])
+    # От допирателните към точка: най-близкото пресичане на лъча с тях.
+    radius = np.array([min(support[k] / math.cos(b - c) for k, c in enumerate(bins) if math.cos(b - c) > 0.2) for b in bins])
+    return lambda t: float(np.interp((t + math.pi) % (2 * math.pi) - math.pi, np.r_[bins, math.pi], np.r_[radius, radius[0]]))
 
 
 # ------------------------------------------------------------------ Сглобяване
@@ -466,6 +699,7 @@ def main():
     points, normals = np.array([v.co for v in mesh.vertices]), np.array([v.normal for v in mesh.vertices])
     if "--shape-only" not in sys.argv:
         paint_skin(hand, points, normals, chains)
+        points = raise_relief(hand, points, normals)
     bent = curl(points, names, weights, chains)
     # Къде е китката под часовника.
     band = np.abs(points[:, 2] - WRIST) < 0.006
@@ -475,8 +709,7 @@ def main():
     to_unreal = lambda p: np.stack([(p[:, 1] - back_y) * 100 * SCALE + lift, -(p[:, 2] - WRIST) * 100 * SCALE, -(p[:, 0] - center_x) * 100 * SCALE], 1)
     u = to_unreal(bent)
     center = ((center_y - back_y) * 100 * SCALE + lift, 0.0)
-    radii = ((high[1] - low[1]) * 50 * SCALE, (high[0] - low[0]) * 50 * SCALE)
-    print("wrist center", center, "radii", radii)
+    print("wrist center", center)
     # Blender е с десни оси, затова Y се обръща. Огледалото прави ръката лява.
     mesh.vertices.foreach_set("co", (np.stack([u[:, 0], -u[:, 1], u[:, 2]], 1) / 100).astype(np.float32).ravel())
     mesh.flip_normals()
@@ -486,7 +719,17 @@ def main():
     for name in [a.name for a in mesh.color_attributes]:
         mesh.color_attributes.remove(mesh.color_attributes[name])
     wear = mesh.color_attributes.new("Wear", "BYTE_COLOR", "CORNER")
-    wear.data.foreach_set("color_srgb", np.tile([0, 0, 0, 1], len(mesh.loops)).astype(np.float32))
+    # Зелено: колко се движи точката, когато пръстите мърдат. Синьо: всеки пръст в свое време.
+    flex, phase = np.zeros(len(points)), np.zeros(len(points))
+    for g, name in enumerate(names):
+        finger, _, joint = name.rpartition("_")
+        if joint in "012" and finger in FINGERS:
+            flex += weights[:, g] * (0.25, 0.65, 1.0)[int(joint)] * (0.5 if finger == "thumb" else 1)
+            phase += weights[:, g] * list(FINGERS).index(finger) / 5
+    corner = np.zeros(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", corner)
+    values = np.stack([np.zeros(len(corner)), flex[corner], phase[corner], np.ones(len(corner))], 1)
+    wear.data.foreach_set("color", values.astype(np.float32).ravel())
     mesh.shade_smooth()
     mesh.update()
     hand.vertex_groups.clear()
@@ -499,7 +742,7 @@ def main():
     bpy.context.view_layer.objects.active = hand
     bpy.ops.object.join()
     hand.name = hand.data.name = "SM_Arm"
-    clock = watch(center, radii).build()
+    clock = watch(center, wrist_section(u, center)).build()
     export(hand)
     export(clock)
     if "--preview" in sys.argv:
@@ -508,15 +751,25 @@ def main():
 
 def preview(folder, hand, clock):
     """Бърза снимка само за проверка."""
-    colors = {"Sleeve": (0.028, 0.045, 0.075), "Thread": (0.2, 0.17, 0.1), "WatchBody": (0.03, 0.034, 0.03), "Strap": (0.016, 0.016, 0.016), "Bakelite": (0.03, 0.016, 0.011),
-              "Steel": (0.5, 0.5, 0.49), "Gunmetal": (0.12, 0.12, 0.125), "Cabin": (0.5, 0.5, 0.5), "Watch_glass": (0.02, 0.0, 0.0)}
+    colors = {"SleeveThread": (0.05, 0.065, 0.09), "WatchBody": (0.012, 0.012, 0.013), "WatchCase": (0.02, 0.02, 0.022), "ButtonPlastic": (0.012, 0.015, 0.025), "Webbing": (0.02, 0.022, 0.024),
+              "WatchBolt": (0.2, 0.2, 0.2), "Cabin": (0.2, 0.2, 0.2), "Watch_glass": (0.005, 0.005, 0.005)}
     for material in bpy.data.materials:
         material.use_nodes = True
         nodes, links = material.node_tree.nodes, material.node_tree.links
         shader = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
         if not shader:
             continue
-        if material.name == "Skin":
+        if material.name == "Camo":
+            node = nodes.new("ShaderNodeTexImage")
+            node.image = bpy.data.images.load(str(ASSETS / "Textures" / "T_Camo.png"))
+            scale, place = nodes.new("ShaderNodeVectorMath"), nodes.new("ShaderNodeUVMap")
+            scale.operation, scale.inputs[1].default_value = "SCALE", (0, 0, 0)
+            scale.inputs["Scale"].default_value = 1 / 0.22
+            links.new(place.outputs[0], scale.inputs[0])
+            links.new(scale.outputs[0], node.inputs[0])
+            links.new(node.outputs[0], shader.inputs["Base Color"])
+            shader.inputs["Roughness"].default_value = 0.9
+        elif material.name == "Skin":
             def picture(name, color):
                 node = nodes.new("ShaderNodeTexImage")
                 node.image = bpy.data.images.load(str(ASSETS / "Textures" / f"{name}.png"))
@@ -543,7 +796,7 @@ def preview(folder, hand, clock):
             shader.inputs["Subsurface Scale"].default_value = 0.5
         else:
             shader.inputs["Base Color"].default_value = (*colors.get(material.name, (0.5, 0, 0.5)), 1)
-            shader.inputs["Metallic"].default_value = 1.0 if material.name in ("Steel", "Gunmetal") else 0
+            shader.inputs["Metallic"].default_value = 1.0 if material.name == "WatchBolt" else 0
             shader.inputs["Roughness"].default_value = 0.4
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -560,7 +813,7 @@ def preview(folder, hand, clock):
     bpy.ops.object.camera_add()
     camera = scene.camera = bpy.context.object
     camera.data.clip_start = 0.01
-    for name, place, lens in (("arm_full", (-0.28, -0.04, 0.06), 36), ("arm_close", (-0.2, -0.13, 0.05), 42)):
+    for name, place, lens in (("arm_full", (-0.34, 0.03, 0.08), 32), ("arm_close", (-0.2, -0.13, 0.05), 42), ("arm_cuff", (-0.2, 0.10, -0.06), 36)):
         camera.location = place
         look = V((0.02, place[1], 0))
         camera.rotation_euler = (look - camera.location).to_track_quat("-Z", "Y").to_euler()

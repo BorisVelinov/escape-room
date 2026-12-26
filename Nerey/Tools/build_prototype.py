@@ -109,6 +109,7 @@ def build_textures():
         for kind, path in kinds.items():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
+                 "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
                  "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
@@ -152,8 +153,9 @@ SURFACES = {
     "Ceramic": ("scuffed_cement", (0.56, 0.51, 0.41), 0.45, 0.0, 0.0, {"Normal": 0.35, "Tiling": 4.0, "Dirt": 0.7}),
     "Bakelite": ("scuffed_cement", (0.03, 0.016, 0.011), 0.5, 0.0, 0.0, {"Normal": 0.4, "Tiling": 2.0}),
     "Burnt": ("scuffed_cement", (0.014, 0.012, 0.011), 1.1, 0.0, 0.3, {"Tiling": 4.0, "Normal": 1.4}),
-    "WatchBody": ("scuffed_cement", (0.03, 0.034, 0.03), 0.6, 0.0, 0.0, {"Normal": 0.5, "Tiling": 10.0}),
-    "Strap": ("scuffed_cement", (0.016, 0.016, 0.016), 0.85, 0.0, 0.0, {"Normal": 0.6, "Tiling": 10.0}),
+    "SleeveThread": ("scuffed_cement", (0.035, 0.045, 0.062), 0.9, 0.0, 0.0, {"Normal": 0.2}),
+    "ButtonPlastic": ("scuffed_cement", (0.012, 0.016, 0.026), 0.45, 0.0, 0.0, {"Normal": 0.1, "Tiling": 8.0}),
+    "WatchBody": ("scuffed_cement", (0.012, 0.012, 0.013), 0.75, 0.0, 0.0, {"Normal": 0.5, "Tiling": 10.0}),
     "Glove": ("scuffed_cement", (0.022, 0.021, 0.02), 0.7, 0.0, 0.0, {"Normal": 1.2, "Tiling": 6.0}),
     # Каютата и столовата. По-чисти са от електроотсека: тук се живее.
     "WoodPanel": ("walnut_veneer", (0.145, 0.078, 0.042), 0.8, 0.0, 0.0, {"Dirt": 0.35, "Tiling": 0.8}),
@@ -193,7 +195,6 @@ SURFACES = {
     "BodySkin": ("scuffed_cement", (0.36, 0.25, 0.2), 0.9, 0.0, 0.0, {"Normal": 0.1}),
     "Hair": ("poly_wool_herringbone", (0.016, 0.012, 0.01), 1.0, 0.0, 0.0, {"Tiling": 6.0}),
     "FireBlanket": ("poly_wool_herringbone", (0.2, 0.185, 0.155), 1.0, 0.0, 0.0, {"Dirt": 0.4, "Tiling": 3.0}),
-    "Sleeve": ("denim_fabric_05", (0.028, 0.045, 0.075), 1.0, 0.0, 0.0, {"Normal": 1.3, "Tiling": 6.0}),
 }
 # Същите бои и метали, но мокри: коридорът с пара. Името в моделите е с Wet_ отпред.
 WET = ("PaintUpper", "PaintLower", "PaintStripe", "PaintGrey", "DarkSteel", "Floor", "Galvanized", "Steel", "PipeGreen", "PipeBrown", "PipeBlue", "Copper", "Brass", "Red")
@@ -341,25 +342,128 @@ def prop_material():
     return g.finish(nanite=True)
 
 
+def skin_profile():
+    """Колко навътре влиза светлината в кожата. Пропускането отзад е спряно: ръката не хвърля сянка и иначе прегаря."""
+    path = f"{ROOT}/Materials/SSP_Skin"
+    profile = unreal.load_asset(path) if EAL.does_asset_exist(path) else create("Materials/SSP_Skin", unreal.SubsurfaceProfile, unreal.SubsurfaceProfileFactory())
+    settings = profile.get_editor_property("settings")
+    settings.set_editor_properties({
+        "surface_albedo": color(0.62, 0.36, 0.27), "mean_free_path_color": color(1.0, 0.45, 0.28), "mean_free_path_distance": 0.1, "world_unit_scale": 1.0,
+        "tint": color(1, 1, 1), "roughness0": 0.8, "roughness1": 1.35, "lobe_mix": 0.75, "transmission_tint_color": color(0.001, 0.001, 0.001), "extinction_scale": 100.0})
+    profile.set_editor_property("settings", settings)
+    save(profile)
+    return profile
+
+
 def skin_material():
-    """Кожа: меки сенки, които се зачервяват. Subsurface Profile не става тук, защото ръката не хвърля сянка и прегаря."""
+    """Кожа: светлината влиза вътре и сенките се зачервяват. Пръстите едва се движат, както при отпусната ръка."""
     g = Graph("M_Skin")
-    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_PREINTEGRATED_SKIN)
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+    g.material.set_editor_property("subsurface_profile", skin_profile())
     diffuse = g.texture("BaseColor", "Textures/T_Skin_diffuse")
     normal = g.texture("Normal", "Textures/T_Skin_nor_dx", None, SAMPLER.SAMPLERTYPE_NORMAL)
     arm = g.texture("ARM", "Textures/T_Skin_arm", None, SAMPLER.SAMPLERTYPE_MASKS)
     # Квадратът усилва разликите: вени, гънки и мръсотия личат и на силна светлина.
     rgb = (diffuse[0], "RGB")
     tone = g.lerp(rgb, g.mul(g.mul(rgb, rgb), 2.0), 0.35)
-    tone = g.lerp(tone, g.grey((diffuse[0], "RGB")), 0.27)
-    g.output(g.mul(tone, g.vector("Tint", 0.27, 0.26, 0.25)), "BASE_COLOR")
+    tone = g.lerp(tone, g.grey((diffuse[0], "RGB")), 0.46)
+    g.output(g.mul(tone, g.vector("Tint", 0.215, 0.212, 0.208)), "BASE_COLOR")
     g.output((normal[0], "RGB"), "NORMAL")
     g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
     g.output((arm[0], "G"), "ROUGHNESS")
     g.output(g.node("Constant", r=0.4), "SPECULAR")
-    g.output(g.node("Constant3Vector", constant=color(0.045, 0.008, 0.004)), "SUBSURFACE_COLOR")
-    g.output(g.node("Constant", r=0.8), "OPACITY")
+    g.output(g.node("Constant", r=1.0), "OPACITY")
+    # Зеленият канал на върха е колко се сгъва точката, синият е кой пръст е.
+    vertex = g.node("VertexColor")
+    turn = g.add(g.mul(g.node("Time"), 0.11), g.mul((vertex[0], "B"), 0.45))
+    bend = g.mul(g.mul(g.node("Sine", {"": turn}, period=1.0), (vertex[0], "G")), g.scalar("FingerSway", 0.16))
+    push = g.node("Transform", {"": g.mul(bend, g.node("Constant3Vector", constant=color(1, 0, 0)))},
+                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.output(push, "WORLD_POSITION_OFFSET")
     g.finish(nanite=True)
+
+
+def camo_material():
+    """Плътен памучен плат с камуфлаж: шарката е отпечатана, а тъканта отдолу се вижда."""
+    g = Graph("M_Camo")
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLOTH)
+    coordinates = g.node("TextureCoordinate")
+    weave_uv = g.mul(coordinates, g.scalar("Weave", 9.0))
+    print_ = g.texture("Print", "Textures/T_Camo", g.mul(coordinates, g.scalar("Print", 4.55)))
+    weave = g.texture("BaseColor", "Textures/T_denim_fabric_05_diffuse", weave_uv)
+    normal = g.texture("Normal", "Textures/T_denim_fabric_05_nor_dx", weave_uv, SAMPLER.SAMPLERTYPE_NORMAL)
+    arm = g.texture("ARM", "Textures/T_denim_fabric_05_arm", weave_uv, SAMPLER.SAMPLERTYPE_MASKS)
+    ink = g.mul(g.lerp((print_[0], "RGB"), g.grey(print_), 0.16), g.scalar("Ink", 0.49))
+    tone = g.mul(ink, g.clamp(g.add(g.mul(g.grey(weave), g.scalar("Threads", 5.0)), 0.35)))
+    # Изпъкналите гънки са леко избелели от носене, а прахът е на облаци.
+    faded = g.lerp(tone, g.add(g.mul(tone, 1.25), g.node("Constant3Vector", constant=color(0.012, 0.014, 0.017))), (g.node("VertexColor")[0], "R"))
+    dirt = g.clamp(g.mul(g.add(g.grey(g.texture("Clouds", "Textures/T_rust_coarse_01_diffuse", g.mul(coordinates, 1.7))), -0.05), 6.0))
+    g.output(g.mul(faded, g.lerp(1.0, 0.72, dirt)), "BASE_COLOR")
+    flat = g.node("Constant3Vector", constant=color(0, 0, 1))
+    g.output(g.lerp(flat, (normal[0], "RGB"), g.scalar("Relief", 1.5)), "NORMAL")
+    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
+    g.output(g.clamp(g.add(g.mul((arm[0], "G"), 0.2), 0.72)), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.25), "SPECULAR")
+    g.output(g.node("Constant3Vector", constant=color(0.010, 0.012, 0.016)), "SUBSURFACE_COLOR")
+    g.output(g.node("Constant", r=0.45), "CUSTOM_DATA0")
+    return g.finish(nanite=True)
+
+
+def coated_material():
+    """Матово черно покритие върху метал: по ръбовете е протрито, има и драскотини."""
+    g = Graph("M_Coated")
+    marks = g.texture("Marks", "Textures/T_Scratch_arm", g.mul(g.node("TextureCoordinate"), g.scalar("Tiling", 13.0)), SAMPLER.SAMPLERTYPE_MASKS)
+    edge = g.mul((g.node("VertexColor")[0], "R"), g.scalar("EdgeWear", 0.75))
+    bare = g.clamp(g.mul(g.add(g.add(edge, g.mul((marks[0], "G"), 0.55)), -1.08), 2.6))
+    bare = g.clamp(g.add(bare, g.mul((marks[0], "R"), g.scalar("Scratches", 0.6))))
+    g.output(g.lerp(g.vector("Color", 0.008, 0.008, 0.009), g.vector("Metal", 0.33, 0.33, 0.34), bare), "BASE_COLOR")
+    g.output(g.lerp(g.scalar("Metallic", 0.0), 1.0, bare), "METALLIC")
+    # Матовата боя почти не блести, блести само металът под нея.
+    g.output(g.lerp(0.16, 0.5, bare), "SPECULAR")
+    g.output(g.lerp(g.add(g.scalar("Roughness", 0.62), g.mul((marks[0], "G"), -0.14)), 0.36, bare), "ROUGHNESS")
+    return g.finish(nanite=True)
+
+
+def webbing_material():
+    g = Graph("M_Webbing")
+    uv = g.mul(g.node("TextureCoordinate"), 83.0)
+    normal = g.texture("Normal", "Textures/T_Webbing_nor_dx", uv, SAMPLER.SAMPLERTYPE_NORMAL)
+    arm = g.texture("ARM", "Textures/T_Webbing_arm", uv, SAMPLER.SAMPLERTYPE_MASKS)
+    g.output(g.mul(g.vector("Color", 0.014, 0.016, 0.018), (arm[0], "R")), "BASE_COLOR")
+    g.output((normal[0], "RGB"), "NORMAL")
+    g.output((arm[0], "G"), "ROUGHNESS")
+    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
+    return g.finish(nanite=True)
+
+
+def watch_glass_material():
+    """Почти невидимо стъкло: отблясъци от лампите по ръба и леки следи от пръсти."""
+    g = Graph("M_WatchGlass")
+    g.material.set_editor_properties({
+        "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
+        "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING})
+    marks = g.texture("Marks", "Textures/T_Scratch_arm", g.mul(g.node("TextureCoordinate"), 15.0), SAMPLER.SAMPLERTYPE_MASKS)
+    smudge = (marks[0], "B")
+    g.output(g.node("Constant3Vector", constant=color(0.02, 0.021, 0.022)), "BASE_COLOR")
+    g.output(g.add(0.09, g.mul(smudge, 0.25)), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.16), "SPECULAR")
+    rim = g.node("Fresnel", exponent=4.0, base_reflect_fraction=0.0)
+    veil = g.add(g.mul(smudge, 0.035), g.mul((marks[0], "R"), 0.10))
+    g.output(g.clamp(g.add(g.add(0.02, veil), g.mul(rim, 0.3))), "OPACITY")
+    return g.finish()
+
+
+def build_arm_materials():
+    """Само материалите на ръката и часовника."""
+    skin_material()
+    camo_material()
+    coated_material()
+    webbing_material()
+    watch_glass_material()
+    instance("MI_WatchCase", asset("Materials/M_Coated"))
+    instance("MI_WatchBolt", asset("Materials/M_Coated"), None, {"Color": (0.09, 0.09, 0.095)}, {"Metallic": 1.0, "Roughness": 0.42, "Scratches": 0.8})
+    for name in ("SleeveThread", "ButtonPlastic", "WatchBody"):
+        surface_instance(name)
 
 
 def glass_material():
@@ -566,7 +670,7 @@ def build_materials():
                      {"Tint": tints[name]} if name in tints else None)
     instance("MI_RedGlass", glass, None, {"Color": (0.6, 0.012, 0.008)}, {"Opacity": 0.3})
     instance("MI_ClearGlass", glass)
-    instance("MI_WatchGlass", glass, None, {"Color": (0.02, 0.02, 0.02)}, {"Opacity": 0.01})
+    build_arm_materials()
 
 
 # ---------------------------------------------------------------- Модели
@@ -576,8 +680,10 @@ def slot_material(slot):
         return asset("Materials/M_Skin")
     if slot == "Glow":
         return asset("Materials/M_Glow")
+    if slot in ("Camo", "Webbing"):
+        return asset(f"Materials/M_{slot}")
     if slot == "Watch_glass":
-        return asset("Materials/MI_WatchGlass")
+        return asset("Materials/M_WatchGlass")
     if slot.endswith("_glass"):
         return asset("Materials/MI_ClearGlass")
     return asset(f"Materials/MI_{slot}")
@@ -1788,7 +1894,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()
