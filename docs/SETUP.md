@@ -1,6 +1,6 @@
 # Инструменти и настройка
 
-Проверено на 25.12.2026, след загадка 4, етап А. Версиите и пътищата са сверени с компютъра същия ден.
+Проверено на 25.12.2026, след загадка 4. Версиите и пътищата са сверени с компютъра същия ден.
 
 Репо: https://github.com/BorisVelinov/escape-room, клон `main`. Работи се направо в него. Всички команди се пускат от корена на репото.
 
@@ -88,16 +88,16 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Билд Shipping | тръгва нормално при много поредни пускания, проверен е само до началото. От същия код е като тествания Development |
 | Не е проверено | игра от човек, друг компютър, цели 60 минути |
 
-Загадка 4, етап А (прости форми):
+Загадка 4:
 | Какво | Проверка |
 |---|---|
 | Бързи тестове | 13 от 13 минават |
-| Цялата игра | автоматичният играч минава четирите загадки през Unreal, от събуждането до края. Кода 725 прочита от лампичката и таблицата |
+| Цялата игра | автоматичният играч минава четирите загадки в билд Development, от събуждането до края. Кода 725 прочита от лампичката и таблицата |
 | Врати и предмети | `check_layout.py`: 0 проблема; всички шкафове се отварят |
-| Скорост през Unreal, 1920x1080 | цялата игра 93 FPS средно, 64 за най-бавния 1%; коридорът с пара 70 и 61; радиорубката 109 и 99 |
-| Звук | записан: на позиция 4 тонът е с около 13 dB над фона, на 1 се чува само шум. Без претоварване. Не е слушан от човек |
-| Не е проверено | билд извън Unreal (етап Б), игра от човек |
-| За етап Б | ръката с часовника прегаря от лампата в радиорубката |
+| Скорост в билда, 1920x1080 | цялата игра 90 FPS средно, 65 за най-бавния 1%; коридорът с пара 70 и 62; радиорубката 100 и 91 |
+| Звук | записан: на позиция 4 тонът е с около 15 dB над фона, на 1 се чува само шум. Без претоварване. Не е слушан от човек |
+| Билд Shipping | тръгва нормално 4 от 4 пъти, проверен е само до началото. От същия код е като тествания Development |
+| Не е проверено | игра от човек, друг компютър, цели 60 минути |
 
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
@@ -107,7 +107,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 25.12.2026, 21:35). Не иска Unreal:
+Пускане на играта (най-новият билд, 26.12.2026, 02:20). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -130,7 +130,8 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/SourceAssets` | модели (FBX), табели, снимки, звуци и картинки за инвентара, от които се прави съдържанието |
 | `Nerey/Tools/models/cabinets.py` | всички шкафове, чекмеджета и предмети за объркване |
 | `Nerey/Tools/models/steam.py`, `steam_signs.py`, `steam_layout.py` | коридорът с пара: модели, табели, скала, капки, облаче пара |
-| `Nerey/Tools/models/radio.py` | обвивката на радиорубката и входа на реактора, лентата и телеграмата |
+| `Nerey/Tools/models/radio.py`, `radio_signs.py`, `radio_layout.py` | радиорубката: апарати, мебели, надписи, входът на реактора |
+| `Nerey/Tools/make_voice.py` | гласът на капитана |
 | `Nerey/Tools/check_launch.py` | пуска готовата игра много пъти и брои замръзванията |
 | `Nerey/Saved/layout.json` | къде е всичко в нивото, за `check_layout.py` |
 | `Nerey/SourceAssets/Downloads` | свалените CC0 файлове, не са в Git |
@@ -223,6 +224,9 @@ uv run --with pillow --with numpy python Nerey\Tools\models\cabin_signs.py "C:\P
 uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\steam_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\radio_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
 ```powershell
@@ -241,14 +245,18 @@ uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\steam_s
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\check_layout.py
 ```
 
-Гласът на капитана: сложи двата истински записа върху `Nerey/SourceAssets/Audio/S_Captain_1.wav` („ЦЕРБЕР слуша гласовете ни.“) и `S_Captain_2.wav` („Затова ще го кажа на стария език.“), после пусни `build_prototype.py` с `$env:NEREY_STEPS = "sounds"` и `$env:NEREY_ONLY = "^S_Captain"`. Субтитрите и началото на морзовия код сами се нагаждат по дължината. Махни и реда за `S_Captain_` в `make_sounds.py`, за да не ги презапише с шум.
+Гласът на капитана (Piper, около 10 секунди):
+```powershell
+uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\Tools\make_voice.py
+```
+За истински запис: сложи двата файла върху `Nerey/SourceAssets/Audio/S_Captain_1.wav` („ЦЕРБЕР слуша гласовете ни.“) и `S_Captain_2.wav` („Затова ще го кажа на стария език.“), после пусни `build_prototype.py` с `$env:NEREY_STEPS = "sounds"` и `$env:NEREY_ONLY = "^S_Captain"`. Субтитрите и началото на морзовия код сами се нагаждат по дължината. След това не пускай `make_voice.py`: той ги презаписва.
 
 Нов предмет в инвентара има нужда от картинка: `build_prototype.py` със стъпка `items`, после играта с теста `Nerey.Icons`, после командата долу и пак `build_prototype.py` със стъпки `icons,items`.
 ```powershell
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -280,7 +288,8 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - [ ] Цели 60 минути игра без прекъсване.
 - [ ] По желание: коренът на замръзването след насилствено прекъсване (виж „Известни проблеми“).
 - [x] Загадка 4, етап А: с прости форми.
-- [ ] Загадка 4, етап Б: само след „да“ от автора.
+- [x] Загадка 4, етап Б: вид, звук, глас и билд.
+- [ ] Авторът да каже за загадка 4: гласа, шума на филтъра, силата на тона, трудността.
 - [ ] Загадка 5: само след изрична задача.
 
 ## Известни проблеми
@@ -322,6 +331,8 @@ uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 - **Филтър на звук не действа:** `SetLowPassFilterEnabled` работи само върху вече пуснат звук, не в конструктора.
 - **archive.org връща грешка 500:** временно е. `fetch_assets.py` пробва сам още няколко пъти.
 - **`build_prototype.py` пише „A required widget binding was not found“:** ново поле в C++ клас на интерфейса, а старият Widget още го няма. Етап `ui` го прави наново и грешката изчезва при следващото пускане.
+- **RunUAT от скрипт спира с `BUILD FAILED` за секунди:** PowerShell не замества променлива в `-clientconfig=$c`. Напиши стойността направо или сложи кавички: `"-clientconfig=$c"`.
+- **Светъл отблясък или прегоряла ръка само в пълното минаване:** фенерът е включен. Късият тест `Nerey.Radio` е без фенер, затова гледай снимките и от `Nerey.Playthrough`.
 - **Картинката на фенера се появява след `make_icons.py`:** той не влиза в инвентара. Изтрий `T_Icon_Flashlight` преди commit.
 - **В лога на билда пише „Failed to load VtuneApi.dll“ и подобни:** нормално е, това са инструменти за измерване, които ги няма.
 - **Windows може да предупреди за непознато приложение:** билдът няма цифров подпис.

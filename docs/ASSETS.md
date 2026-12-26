@@ -30,8 +30,8 @@
 | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), [retro_multimeter](https://polyhaven.com/a/retro_multimeter), [clipboard](https://polyhaven.com/a/clipboard), [binder_notebook](https://polyhaven.com/a/binder_notebook), [vintage_spacecraft_instrument](https://polyhaven.com/a/vintage_spacecraft_instrument) | върху масата |
 | [pipe_wrench](https://polyhaven.com/a/pipe_wrench), [combination_wrench](https://polyhaven.com/a/combination_wrench), [flathead_screwdriver](https://polyhaven.com/a/flathead_screwdriver) | табло с инструменти |
 | [old_gas_mask](https://polyhaven.com/a/old_gas_mask) | на пода при героя |
-| [metal_stool_02](https://polyhaven.com/a/metal_stool_02), [life_jacket](https://polyhaven.com/a/life_jacket), [metal_jerrycan](https://polyhaven.com/a/metal_jerrycan) | стая |
-| [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01), [alarm_clock_01](https://polyhaven.com/a/alarm_clock_01), [round_spectacles](https://polyhaven.com/a/round_spectacles), [seadogs_compass](https://polyhaven.com/a/seadogs_compass), [modified_thermos](https://polyhaven.com/a/modified_thermos) | бюрото на капитана |
+| [metal_stool_02](https://polyhaven.com/a/metal_stool_02) (и в радиорубката), [life_jacket](https://polyhaven.com/a/life_jacket), [metal_jerrycan](https://polyhaven.com/a/metal_jerrycan) | стая |
+| [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01) (и в радиорубката), [alarm_clock_01](https://polyhaven.com/a/alarm_clock_01), [round_spectacles](https://polyhaven.com/a/round_spectacles), [seadogs_compass](https://polyhaven.com/a/seadogs_compass), [modified_thermos](https://polyhaven.com/a/modified_thermos) | бюрото на капитана |
 | [vintage_binocular](https://polyhaven.com/a/vintage_binocular), [bronze_whale_statue](https://polyhaven.com/a/bronze_whale_statue), [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) | каютата |
 | [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01), [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), [wooden_spoon](https://polyhaven.com/a/wooden_spoon), [wooden_cutting_board](https://polyhaven.com/a/wooden_cutting_board), [lemon](https://polyhaven.com/a/lemon), [metal_jug](https://polyhaven.com/a/metal_jug), [chess_set](https://polyhaven.com/a/chess_set) | столовата |
 | [carrot_cake](https://polyhaven.com/a/carrot_cake) | само на снимката за рождения ден |
@@ -79,9 +79,17 @@
 ### Радиорубка
 | Запис | Лента | Звук в играта |
 |---|---|---|
-| COMStatic_Shortwave radio with electrical noises | [SSE Library COMMUNICATIONS](https://archive.org/details/SSE_Library_COMMUNICATIONS) | опитът да се извика помощ, пращенето в лентата, временният шум вместо глас |
+| COMStatic_Shortwave radio with electrical noises | [SSE Library COMMUNICATIONS](https://archive.org/details/SSE_Library_COMMUNICATIONS) | опитът да се извика помощ, пращенето в лентата и тихото пращене на станцията |
 
-Шумът на лентата ползва и съскането WATRStm от горната таблица, а магнетофонът и терминалът ползват звуци от електроотсека и сейфа. Тонът на морзовия код е собствена работа.
+Шумът на лентата ползва и съскането WATRStm и бръмченето G45-17 от горните таблици. Копчетата на магнетофона и терминала са от 100 CC0 metal and wood SFX. Червеният сигнал на терминала е като на сейфа. Тонът на морзовия код е собствена работа.
+
+## Глас на капитана: Piper
+| Ресурс | Къде се ползва | Лиценз |
+|---|---|---|
+| Български глас [dimitar (medium)](https://huggingface.co/rhasspy/piper-voices/tree/main/bg/bg_BG/dimitar/medium) | двете реплики в записа, S_Captain_1 и S_Captain_2 | обучен със записи CC0 върху основен модел, също със записи CC0 (по MODEL_CARD) |
+| Програмата [piper-tts](https://github.com/OHF-Voice/piper1-gpl) | само прави звука, не влиза в играта | GPL 3.0 |
+
+Гласът е избран от автора на 26.12.2026. Това е синтезиран глас, не запис на човек.
 
 ## Звуци: OpenGameArt, CC0
 | Ресурс | Звук в играта |
@@ -105,7 +113,8 @@
 | Снимки, бележка, график, морска карта и табели от загадка 2 | `Nerey/Tools/models/cabin_signs.py`, `cake_photo.py` |
 | Коридорът с пара, тръбите, решетката, манометърът и вентилите | `Nerey/Tools/models/steam.py` |
 | Скалата и табелите от загадка 3, капките конденз и облачето пара | `Nerey/Tools/models/steam_signs.py` |
-| Обвивката на радиорубката и входа на реактора, лентата и телеграмата | `Nerey/Tools/models/radio.py` |
+| Радиорубката: апарати, бюро, слушалки, микрофон, шкаф с апаратура, лента, телеграма, и входът на реактора | `Nerey/Tools/models/radio.py` |
+| Лицата на апаратите, морзовата таблица и хартиите от загадка 4 | `Nerey/Tools/models/radio_signs.py` |
 | Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
