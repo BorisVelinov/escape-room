@@ -135,7 +135,9 @@ def recorder_parts():
     spindle.lathe([(0.8, -1.6), (0.8, 1.3), (0.5, 1.7), (0, 1.7)], "Chrome", FACE, 6, 0, smooth=1)
     button.box((0, 0, 0), (7, 5, 2.4), "Red", FACE, bevel=0.5, wear=0.15)
     button.box((0, 0.4, 1.2), (5, 1.1, 0.16), "Enamel", FACE, bevel=0.05, wear=0)
-    knob(dial, FACE, 3.4, 3)
+    # Ниско копче със стрелка, която лежи върху панела и стига до чертичките: така и отгоре се вижда точно коя цифра сочи.
+    knob(dial, FACE, 2.7, 1.3)
+    dial.plate(lambda s: [(-0.95 + s, 1.5), (0.95 - s, 1.5), (0.14, 4.7 - s), (-0.14, 4.7 - s)], 0.3, "Enamel", FACE, bevel=0.05, margin=0.05, wear=0)
     return [spindle, button, dial]
 
 

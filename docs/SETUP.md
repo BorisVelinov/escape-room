@@ -107,7 +107,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 26.12.2026, 02:20). Не иска Unreal:
+Пускане на играта (най-новият билд, 26.12.2026, 02:46). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```

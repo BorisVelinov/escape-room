@@ -44,7 +44,7 @@
 
 ## Проектът
 - Unreal проектът е в `Nerey/`, C++ кодът в `Nerey/Source/Nerey`, съдържанието в `Nerey/Content/Nerey`.
-- Готовата игра е `Builds/Shipping/Windows/Nerey.exe` (последен билд: 26.12.2026, 02:20). `Builds/Development` е за автоматичните тестове. Папката `Builds` не е в Git.
+- Готовата игра е `Builds/Shipping/Windows/Nerey.exe` (последен билд: 26.12.2026, 02:46). `Builds/Development` е за автоматичните тестове. Папката `Builds` не е в Git.
 - Преди билд провери дали играта не е отворена (`Nerey-Win64-Shipping.exe`). Не я затваряй вместо автора: помоли го или направи билда в друга папка. `Play.bat` пуска последния код през Unreal, без билд.
 - Общи системи за всички загадки: `Core/CountdownSubsystem` (таймер), `Interaction` (E върху предмет), `Inventory` (предметите са Data Assets), `Puzzles/PuzzleBase` (загадка праща резултат към лампи, врати и други чрез `IPuzzleReceiver`).
 - Загадка 2: `Puzzles/CodeSafe` (сейф с код), `World/ReadableSign` (табели и бележки), `UI/DocumentWidget` (четене на екрана, R отваря избраната бележка). `HingedDoor` с `RequiredItem` се отключва с предмет. Четенето не спира таймера. Под с етикет `SoftFloor` дава меки стъпки.

@@ -144,7 +144,7 @@ private:
 	void TurnFilter();
 	/** Кое изречение е на това време или INDEX_NONE. */
 	int32 FindLine(double Time) const;
-	void UpdateSound();
+	void UpdateSound(float DeltaTime);
 	void SpinReels(float DeltaTime);
 	void SetLamp(bool bOn);
 	void ShowSubtitle(const FText& Text) const;
@@ -154,6 +154,8 @@ private:
 
 	FMorseMessage Message = FMorseMessage(FString());
 	FVector ButtonPlace = FVector::ZeroVector;
+	/** 1: капитанът говори и шумът отстъпва. */
+	float Speech = 0.f;
 	double PlayTime = 0.0;
 	double MorseStart = 0.0;
 	int32 LastLine = INDEX_NONE;

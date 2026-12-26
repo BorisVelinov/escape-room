@@ -24,6 +24,9 @@ namespace
 	constexpr float ReelSpeeds[] = { 62.f, 100.f };
 	/** Колко хлътва натиснатият клавиш, в сантиметри. */
 	constexpr double ButtonTravel = 0.8;
+	constexpr float VoiceVolume = 2.2f;
+	/** Каква част от шума остава, докато капитанът говори. */
+	constexpr float SpeechNoiseShare = 0.15f;
 	const FVector KnobPlace(22.0, -11.0, 9.5);
 	const FLinearColor TapeAmber(1.f, 0.5f, 0.08f);
 
@@ -190,7 +193,8 @@ void ATapeRecorder::SetPlaying(bool bPlay)
 	UGameplayStatics::PlaySoundAtLocation(this, ButtonSound, PlayButton->GetComponentLocation());
 	if (bPlaying)
 	{
-		UpdateSound();
+		Speech = 1.f;
+		UpdateSound(0.f);
 		Noise->Play();
 		return;
 	}
@@ -230,14 +234,16 @@ FText ATapeRecorder::GetSpokenLine() const
 	return Line == INDEX_NONE ? FText::GetEmpty() : Lines[Line].Text;
 }
 
-void ATapeRecorder::UpdateSound()
+void ATapeRecorder::UpdateSound(float DeltaTime)
 {
 	const float Clarity = FTapeFilter::GetClarity(Filter);
 	const bool bDisturbed = FTapeFilter::IsDisturbed(PlayTime, Filter);
+	// Гласът се чува на всяка позиция: филтърът крие само кода.
+	Speech = FMath::FInterpConstantTo(Speech, PlayTime < MorseStart - TapeLeadIn * 0.5 ? 1.f : 0.f, DeltaTime, 3.f);
 	// Тихото никога не е точно нула: иначе Unreal спира звука и той не се връща.
-	Voice->SetVolumeMultiplier(FMath::Lerp(0.3f, 1.f, Clarity));
+	Voice->SetVolumeMultiplier(VoiceVolume);
 	Tone->SetVolumeMultiplier(FMath::Max(0.001f, bDisturbed ? Clarity * 0.15f : Clarity));
-	Noise->SetVolumeMultiplier(FMath::Lerp(0.8f, 0.05f, Clarity) * (bDisturbed ? 1.35f : 1.f));
+	Noise->SetVolumeMultiplier(FMath::Lerp(0.8f, 0.05f, Clarity) * (bDisturbed ? 1.35f : 1.f) * FMath::Lerp(1.f, SpeechNoiseShare, Speech));
 }
 
 void ATapeRecorder::SpinReels(float DeltaTime)
@@ -277,7 +283,7 @@ void ATapeRecorder::Tick(float DeltaTime)
 		return;
 	}
 	PlayTime += DeltaTime;
-	UpdateSound();
+	UpdateSound(DeltaTime);
 	SpinReels(DeltaTime);
 
 	const int32 Line = FindLine(PlayTime);
