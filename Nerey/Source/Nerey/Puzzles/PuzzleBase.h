@@ -29,6 +29,9 @@ class NEREY_API IPuzzleReceiver
 
 public:
 	virtual void OnPuzzleResult(EPuzzleResult Result) = 0;
+
+	/** Играта е заредена от запис и загадката вече е решена: направо крайното състояние, без звук и чакане. */
+	virtual void OnPuzzleRestored() = 0;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPuzzleResultSignature, EPuzzleResult, Result);
@@ -53,9 +56,17 @@ public:
 
 	void AddReceiver(AActor* Receiver) { Receivers.Add(Receiver); }
 
+	int32 GetPuzzleNumber() const { return PuzzleNumber; }
+
+	/** От запис: загадката е решена още преди да се отвори нивото. */
+	void RestoreSolved();
+
 protected:
 	/** След решена загадка следващи резултати не се приемат. */
 	void ReportResult(EPuzzleResult Result);
+
+	/** Показва самата загадка като решена. */
+	virtual void HandleRestored() {}
 
 	/** Коя поред е в историята, от 1 до 9. 0: не движи историята. */
 	UPROPERTY(EditDefaultsOnly, Category = "Puzzle")

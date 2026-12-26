@@ -138,6 +138,13 @@ void ASteamValves::SetPhase(EPhase NewPhase)
 	PhaseTime = 0.f;
 }
 
+void ASteamValves::HandleRestored()
+{
+	Pressure = Rule.Working;
+	ShownPressure = Pressure;
+	UpdateNeedle(0.f);
+}
+
 void ASteamValves::FinishTurn()
 {
 	SetPhase(EPhase::Ready);

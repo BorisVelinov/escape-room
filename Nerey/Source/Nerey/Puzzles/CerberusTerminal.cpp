@@ -44,6 +44,12 @@ void ACerberusTerminal::HandleAccepted()
 	}
 }
 
+void ACerberusTerminal::HandleRestored()
+{
+	Display->FontSize = AcceptedFont;
+	Super::HandleRestored();
+}
+
 FText ACerberusTerminal::GetDisplayText() const
 {
 	if (IsAccepted())

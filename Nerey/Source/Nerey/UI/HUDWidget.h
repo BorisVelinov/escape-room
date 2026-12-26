@@ -72,6 +72,10 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> SubtitleText;
 
+	/** „Играта е записана“, долу вдясно. */
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> SaveText;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UHorizontalBox> ItemsBox;
 

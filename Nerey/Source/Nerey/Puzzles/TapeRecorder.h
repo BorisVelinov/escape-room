@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameFramework/Actor.h"
+#include "Core/Saveable.h"
 #include "Interaction/Interactable.h"
 #include "Puzzles/MorseCode.h"
 #include "TapeRecorder.generated.h"
@@ -35,7 +36,7 @@ struct FTapeLine
 
 /** Загадка 4: магнетофон. Слага се лента, пуска се, а филтърът чисти шума. След репликите морзовият код се повтаря. */
 UCLASS()
-class NEREY_API ATapeRecorder : public AActor, public IInteractable
+class NEREY_API ATapeRecorder : public AActor, public IInteractable, public ISaveable
 {
 	GENERATED_BODY()
 
@@ -45,6 +46,9 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
+
+	virtual void SaveState(FActorRecord& Record) const override;
+	virtual void LoadState(const FActorRecord& Record) override;
 
 	bool HasTape() const { return bHasTape; }
 	bool IsPlaying() const { return bPlaying; }
@@ -140,6 +144,7 @@ protected:
 private:
 	void AddLabel(const TCHAR* Name, const FText& Text, const FVector& Place, const FVector2D& Size, float Font);
 	void InsertTape(ANereyCharacter& Player);
+	void SetTape(bool bInserted);
 	void SetPlaying(bool bPlay);
 	void TurnFilter();
 	/** Кое изречение е на това време или INDEX_NONE. */

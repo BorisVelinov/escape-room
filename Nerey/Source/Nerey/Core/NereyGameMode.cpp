@@ -2,6 +2,7 @@
 
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereySettings.h"
+#include "Core/SaveSubsystem.h"
 #include "Engine/World.h"
 #include "Nerey.h"
 #include "Player/NereyCharacter.h"
@@ -21,7 +22,7 @@ FText ANereyGameMode::GetCerberusMessage()
 		UNereySettings::GetGameDurationMinutes());
 }
 
-void ANereyGameMode::BeginGame()
+void ANereyGameMode::BeginGame(TOptional<double> RemainingSeconds)
 {
 	if (Phase != EGamePhase::WakingUp)
 	{
@@ -29,7 +30,9 @@ void ANereyGameMode::BeginGame()
 	}
 	UCountdownSubsystem* Countdown = GetWorld()->GetSubsystem<UCountdownSubsystem>();
 	Countdown->OnExpired.AddUniqueDynamic(this, &ANereyGameMode::HandleTimeExpired);
-	Countdown->StartCountdown(UNereySettings::GetGameDurationSeconds());
+	const double Duration = RemainingSeconds.Get(UNereySettings::GetGameDurationSeconds());
+	Countdown->StartCountdown(Duration);
+	GetWorld()->GetSubsystem<USaveSubsystem>()->BeginTracking(Duration);
 	SetPhase(EGamePhase::Playing);
 }
 

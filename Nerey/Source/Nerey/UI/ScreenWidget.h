@@ -16,6 +16,9 @@ public:
 	void Setup(const FText& Title, const FText& Body, bool bInCanResume);
 
 	UButton* GetRestartButton() const { return RestartButton; }
+	UButton* GetSavesButton() const { return SavesButton; }
+	UButton* GetSettingsButton() const { return SettingsButton; }
+	UButton* GetMenuButton() const { return MenuButton; }
 	FText GetTitle() const;
 	FText GetBody() const;
 
@@ -36,6 +39,15 @@ protected:
 	TObjectPtr<UButton> RestartButton;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> SavesButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> SettingsButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> MenuButton;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> QuitButton;
 
 private:
@@ -44,6 +56,15 @@ private:
 
 	UFUNCTION()
 	void HandleRestart();
+
+	UFUNCTION()
+	void HandleSaves();
+
+	UFUNCTION()
+	void HandleSettings();
+
+	UFUNCTION()
+	void HandleMenu();
 
 	UFUNCTION()
 	void HandleQuit();

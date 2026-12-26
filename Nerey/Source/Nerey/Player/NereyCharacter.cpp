@@ -3,7 +3,10 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Core/HintSubsystem.h"
 #include "Core/NereyGameMode.h"
+#include "Core/NereySave.h"
+#include "Core/NereyUserSettings.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -157,7 +160,7 @@ void ANereyCharacter::UpdateShake(float DeltaTime)
 	}
 	ShakeTime = FMath::Max(0.f, ShakeTime - DeltaTime);
 	// Само камерата: мерникът и ходенето остават там, където ги е насочил играчът.
-	const float Power = FMath::Square(ShakeTime / ShakeDuration);
+	const float Power = FMath::Square(ShakeTime / ShakeDuration) * UNereyUserSettings::GetFlashShare();
 	const float Time = (ShakeDuration - ShakeTime) * 14.f;
 	const auto Noise = [Power, Time](float Row) { return FMath::PerlinNoise2D(FVector2D(Time, Row)) * Power; };
 	Camera->AddLocalRotation(FRotator(Noise(3.7f) * ShakeAngle * 2.f, Noise(11.3f) * ShakeAngle * 1.5f, Noise(23.9f) * ShakeAngle * 2.f));
@@ -234,16 +237,63 @@ void ANereyCharacter::FinishWakeUp()
 	UpdateGaze();
 	Interaction->SetInteractionEnabled(true);
 
-	for (AAlarmSpeaker* Alarm : TActorRange<AAlarmSpeaker>(GetWorld()))
-	{
-		Alarm->SettleDown();
-	}
 	if (ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>())
 	{
 		GameMode->BeginGame();
 		Watch->ShowMessage(ANereyGameMode::GetCerberusMessage());
 	}
+	// След таймера: силата на алармата зависи от него.
+	for (AAlarmSpeaker* Alarm : TActorRange<AAlarmSpeaker>(GetWorld()))
+	{
+		Alarm->SettleDown();
+	}
 	ShowHint(LOCTEXT("HintWatch", "Tab: часовник"), 8.f);
+}
+
+void ANereyCharacter::SaveTo(UNereySave& Save) const
+{
+	Save.Place = GetActorLocation();
+	Save.View = GetControlRotation();
+	Save.bHasFlashlight = bHasFlashlight;
+	Save.bFlashlightOn = IsFlashlightOn();
+	Save.RememberedCode = Watch->GetRememberedCode();
+	Save.SelectedItem = Inventory->GetSelectedIndex();
+	for (const UItemDefinition* Item : Inventory->GetItems())
+	{
+		Save.Items.Add(FSoftObjectPath(Item));
+	}
+}
+
+void ANereyCharacter::RestoreFrom(const UNereySave& Save)
+{
+	bAwake = true;
+	EyeOpenness = 1.f;
+	Camera->SetRelativeLocation(StandingEyes);
+	SetActorLocation(Save.Place, false, nullptr, ETeleportType::TeleportPhysics);
+	if (Controller)
+	{
+		Controller->SetControlRotation(Save.View);
+	}
+	bHasFlashlight = Save.bHasFlashlight;
+	Flashlight->SetVisibility(Save.bFlashlightOn);
+	for (const FSoftObjectPath& Path : Save.Items)
+	{
+		Inventory->Add(Cast<UItemDefinition>(Path.TryLoad()));
+	}
+	Inventory->Select(Save.SelectedItem);
+	Watch->SetMessage(ANereyGameMode::GetCerberusMessage());
+	Watch->RememberCode(Save.RememberedCode);
+	UpdateGaze();
+	Interaction->SetInteractionEnabled(true);
+}
+
+void ANereyCharacter::AskForHint()
+{
+	if (bAwake && !IsReading())
+	{
+		GetWorld()->GetSubsystem<UHintSubsystem>()->Ask(Watch->IsShowingHint());
+		Watch->ShowHint();
+	}
 }
 
 void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
@@ -334,6 +384,7 @@ void ANereyCharacter::CreateInput()
 	InputMapping->MapKey(MakeAction(TEXT("Use"), EInputActionValueType::Boolean), EKeys::E);
 	InputMapping->MapKey(MakeAction(TEXT("Flashlight"), EInputActionValueType::Boolean), EKeys::F);
 	InputMapping->MapKey(MakeAction(TEXT("Watch"), EInputActionValueType::Boolean), EKeys::Tab);
+	InputMapping->MapKey(MakeAction(TEXT("AskHint"), EInputActionValueType::Boolean), EKeys::H);
 	InputMapping->MapKey(MakeAction(TEXT("Read"), EInputActionValueType::Boolean), EKeys::R);
 }
 
@@ -355,6 +406,7 @@ void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(InputActions[TEXT("Use")], ETriggerEvent::Started, this, &ANereyCharacter::Interact);
 	Input->BindAction(InputActions[TEXT("Flashlight")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleFlashlight);
 	Input->BindAction(InputActions[TEXT("Watch")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleWatch);
+	Input->BindAction(InputActions[TEXT("AskHint")], ETriggerEvent::Started, this, &ANereyCharacter::AskForHint);
 	Input->BindAction(InputActions[TEXT("Read")], ETriggerEvent::Started, this, &ANereyCharacter::ReadSelected);
 }
 
@@ -373,7 +425,7 @@ void ANereyCharacter::Look(const FInputActionValue& Value)
 	APlayerController* PlayerController = GetController<APlayerController>();
 	if (bAwake && PlayerController && !PlayerController->IsLookInputIgnored())
 	{
-		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity;
+		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity * UNereyUserSettings::Get().MouseSpeed;
 		FRotator Rotation = PlayerController->GetControlRotation();
 		Rotation.Yaw += Delta.X;
 		Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch + Delta.Y), -80.0, 80.0);

@@ -9,6 +9,7 @@ class UInputMappingContext;
 class UInteractionComponent;
 class UInventoryComponent;
 class UItemDefinition;
+class UNereySave;
 class USoundBase;
 class USpotLightComponent;
 class UWristWatchComponent;
@@ -28,6 +29,14 @@ public:
 
 	/** Предмет от стаята: фенерът отива в ръката, останалото в инвентара. */
 	void ReceiveItem(UItemDefinition* Item);
+
+	/** Всичко за героя, което влиза в записа. */
+	void SaveTo(UNereySave& Save) const;
+	/** Направо буден, на мястото от записа и с предметите си. */
+	void RestoreFrom(const UNereySave& Save);
+
+	/** Къса подсказка горе на екрана. */
+	void ShowHint(const FText& Text, float Seconds);
 
 	/** Тресе погледа и утихва за толкова секунди. */
 	void Shake(float Seconds);
@@ -131,7 +140,7 @@ private:
 	void UpdateGaze();
 	void UpdateShake(float DeltaTime);
 	void UpdateSafePlace(float DeltaTime);
-	void ShowHint(const FText& Text, float Seconds);
+	void AskForHint();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputMapping;

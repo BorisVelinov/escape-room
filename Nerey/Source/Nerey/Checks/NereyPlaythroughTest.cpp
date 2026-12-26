@@ -2,10 +2,19 @@
 
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
+#include "Blueprint/WidgetTree.h"
+#include "Checks/GraphicsParam.h"
 #include "Checks/MorseListener.h"
+#include "Components/TextBlock.h"
+#include "Components/ScrollBox.h"
+#include "Components/Slider.h"
 #include "Core/CountdownSubsystem.h"
+#include "Core/HintSubsystem.h"
 #include "Core/NereyGameMode.h"
+#include "Core/NereyUserSettings.h"
+#include "Core/SaveSubsystem.h"
 #include "Core/StorySubsystem.h"
 #include "Effects/SparkSource.h"
 #include "Engine/Engine.h"
@@ -13,12 +22,15 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/FileManager.h"
 #include "Interaction/InteractionComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Inventory/ItemPickup.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Nerey.h"
@@ -35,6 +47,7 @@
 #include "UI/HUDWidget.h"
 #include "UI/IntroWidget.h"
 #include "UI/InventoryWidget.h"
+#include "UI/MenuWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 #include "World/AlarmSpeaker.h"
@@ -193,7 +206,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, IntroOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -240,6 +253,7 @@ public:
 		case ERoute::RadioOnly: BuildRadioSteps(); break;
 		case ERoute::BypassOnly: BuildBypassSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
+		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
 		default: BuildSteps(); break;
 		}
 	}
@@ -918,6 +932,8 @@ private:
 			GetHero()->SetActorLocation(Place, false, nullptr, ETeleportType::TeleportPhysics);
 		});
 		Wait(1.5);
+		Do(TEXT("ниво на графиката"), [] { ApplyGraphicsParam(*GetPlayer()); });
+		Wait(1.0);
 		Do(TEXT("начало на измерването"), [this] { bMeasure = true; });
 	}
 
@@ -949,7 +965,7 @@ private:
 	/** Цялото интро без прескачане, екраните за трите края и важните предмети. */
 	void BuildIntroSteps()
 	{
-		Add(TEXT("зареждане"), [](double) { return GetPlayer() && GetPlayer()->GetIntro(); }, 60.0);
+		PassMenu();
 		Do(TEXT("начало на звукозаписа"), [this] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 60.f); SavedClock = FPlatformTime::Seconds(); });
 		Check(TEXT("Интрото е до 60 секунди"), [] { return UIntroWidget::GetDuration() <= 60.f; });
 		const TCHAR* Words[] = { TEXT("84 души"), TEXT("Ден 71"), TEXT("Виктор Данев"), TEXT("ЦЕРБЕР"), TEXT("дихателен апарат"), TEXT("пожар"), TEXT("газ"), TEXT("утихна") };
@@ -1003,6 +1019,322 @@ private:
 		}
 	}
 
+	static USaveSubsystem* GetSaves() { return GetGameWorld()->GetSubsystem<USaveSubsystem>(); }
+
+	/** Натиска бутон от менюто, както мишката. */
+	void Click(const TCHAR* Name)
+	{
+		Do(FString(TEXT("бутон ")) + Name, [this, Name = FName(Name)]
+		{
+			UButton* Button = GetPlayer()->GetMenu() ? GetPlayer()->GetMenu()->FindButton(Name) : nullptr;
+			if (Test->TestTrue(FString::Printf(TEXT("Бутонът %s е на екрана и работи"), *Name.ToString()), Button && Button->GetIsEnabled()))
+			{
+				Button->OnClicked.Broadcast();
+			}
+		});
+		Wait(0.3);
+	}
+
+	static bool IsPage(EMenuPage Page) { return GetPlayer() && GetPlayer()->GetMenu() && GetPlayer()->GetMenu()->GetPage() == Page; }
+
+	/** От пускането на играта до интрото. */
+	void PassMenu(const TCHAR* WarningShot = nullptr, const TCHAR* MenuShot = nullptr)
+	{
+		Add(TEXT("менюто"), [](double) { return IsPage(EMenuPage::Warning) || IsPage(EMenuPage::Main); }, 60.0);
+		if (WarningShot)
+		{
+			Wait(1.0);
+			// Само при първия тест в едно пускане: после предупреждението с право не се повтаря.
+			Check(TEXT("Първо е предупреждението за мигащи светлини, а светът чака"), [] { return (IsPage(EMenuPage::Warning)) && GetGameWorld()->IsPaused(); });
+			TakeShot(WarningShot);
+		}
+		Do(TEXT("разбрах"), []
+		{
+			if (IsPage(EMenuPage::Warning))
+			{
+				GetPlayer()->GetMenu()->FindButton(TEXT("WarningButton"))->OnClicked.Broadcast();
+			}
+		});
+		if (MenuShot)
+		{
+			Wait(2.5);
+			TakeShot(MenuShot);
+		}
+		Click(TEXT("NewGameButton"));
+		Check(TEXT("Нова игра започва с интрото"), [] { return GetPlayer()->GetIntro() && !GetPlayer()->GetMenu(); });
+	}
+
+	void Escape()
+	{
+		// Менютата държат фокуса, затова Esc минава през Slate като от истинска клавиатура.
+		Do(TEXT("Esc в менюто"), [] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0)); });
+		Wait(0.3);
+	}
+
+	/** Записът, направен от тази игра след толкова загадки. */
+	void LoadFromList(const TFunction<FString()> GetSlot)
+	{
+		Do(TEXT("избира запис от списъка"), [this, GetSlot]
+		{
+			const FString Slot = GetSlot();
+			for (UWidget* Row : GetPlayer()->GetMenu()->GetSavesList()->GetAllChildren())
+			{
+				if (USaveRowWidget* Entry = Cast<USaveRowWidget>(Row); Entry && Entry->GetSlotName() == Slot)
+				{
+					Entry->GetButton()->OnClicked.Broadcast();
+					return;
+				}
+			}
+			Test->AddError(TEXT("Записът го няма в списъка: ") + Slot);
+		});
+		Wait(1.0);
+		Add(TEXT("зареждане на записа"), [](double) { return GetHero() && GetHero()->IsAwake() && GetPhase() == EGamePhase::Playing; }, 30.0);
+	}
+
+	/** Менюто, настройките, подсказките, алармата, записът и връщането към по-стар запис. */
+	void BuildSystemsSteps()
+	{
+		Add(TEXT("менюто"), [](double) { return IsPage(EMenuPage::Warning) || IsPage(EMenuPage::Main); }, 60.0);
+		Do(TEXT("чисти следите от предишен тест"), []
+		{
+			for (const FSaveEntry& Entry : GetSaves()->ListSaves())
+			{
+				// Само записите с Test_ отпред: другите не са в този списък.
+				check(Entry.Slot.StartsWith(TEXT("Test_")));
+				UGameplayStatics::DeleteGameInSlot(Entry.Slot, 0);
+			}
+			IFileManager::Get().Delete(*USaveSubsystem::GetTimesPath());
+		});
+		Do(TEXT("разбрах"), [] { GetPlayer()->OpenMenu(EMenuPage::Main); });
+		Wait(2.0);
+		Check(TEXT("Без записи „Продължи“ е изключен"), [] { return !GetPlayer()->GetMenu()->FindButton(TEXT("ContinueButton"))->GetIsEnabled(); });
+		TakeShot(TEXT("s01_menu"));
+		Click(TEXT("CreditsButton"));
+		TakeShot(TEXT("s02_credits"));
+		Escape();
+		Check(TEXT("Esc се връща в менюто"), [] { return IsPage(EMenuPage::Main); });
+
+		// Настройките се връщат в края: файлът с тях е общ с играта на автора.
+		Click(TEXT("SettingsButton"));
+		TakeShot(TEXT("s03_settings"));
+		Do(TEXT("помни настройките"), [this] { const UNereyUserSettings& S = UNereyUserSettings::Get(); OldLevel = S.GetGraphicsLevel(); OldVolume = S.Volume; OldMouse = S.MouseSpeed; bOldSubtitles = S.bSubtitles; bOldCalm = S.bCalm; });
+		Click(TEXT("GraphicsButton"));
+		Check(TEXT("Графиката се сменя веднага"), [this]
+		{
+			const UNereyUserSettings& S = UNereyUserSettings::Get();
+			return S.GetGraphicsLevel() != OldLevel && Scalability::GetQualityLevels().EffectsQuality == S.GetVisualEffectQuality();
+		});
+		Click(TEXT("SubtitlesButton"));
+		Click(TEXT("CalmButton"));
+		Check(TEXT("Субтитрите и мигането се сменят"), [this] { return UNereyUserSettings::Get().bSubtitles != bOldSubtitles && UNereyUserSettings::Get().bCalm != bOldCalm; });
+		Escape();
+		Check(TEXT("Настройките са във файла"), [] 
+		{
+			// Направо от диска, както при следващо пускане.
+			FString Text;
+			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::GeneratedConfigDir() / FPlatformProperties::PlatformName() / TEXT("GameUserSettings.ini"));
+			FFileHelper::LoadFileToString(Text, *Path);
+			const bool bSaved = Text.Contains(UNereyUserSettings::Get().bCalm ? TEXT("bCalm=True") : TEXT("bCalm=False")) || UNereyUserSettings::Get().bCalm == GetDefault<UNereyUserSettings>()->bCalm;
+			const bool bCalm = UNereyUserSettings::Get().bCalm;
+			UNereyUserSettings::Get().bCalm = !bCalm;
+			UNereyUserSettings::Get().LoadSettings(true);
+			UE_LOG(LogNerey, Display, TEXT("Settings file %s: %d, reloaded %d"), *Path, bSaved, UNereyUserSettings::Get().bCalm);
+			return bSaved && UNereyUserSettings::Get().bCalm == bCalm;
+		});
+		RestoreSettings();
+
+		Click(TEXT("NewGameButton"));
+		WaitUntilAwake();
+		Tap(EKeys::Tab);
+		Wait(0.8);
+
+		// Подсказки.
+		Tap(EKeys::H);
+		Wait(0.8);
+		Check(TEXT("H вдига часовника и казва кога ще има подсказка"), [] { return GetHero()->GetWatch()->IsShowingHint() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ПОДСКАЗКА СЛЕД")); });
+		Tap(EKeys::Tab);
+		Do(TEXT("минават 3 минути"), [] { GetCountdown()->AdvanceBy(181.0); });
+		Wait(0.3);
+		Add(TEXT("Казва, че има подсказка, щом другият надпис изчезне"), [](double) { return GetHero()->GetHint().ToString().Contains(TEXT("H: подсказка")); }, 10.0);
+		Tap(EKeys::H);
+		Wait(1.0);
+		Check(TEXT("Леката подсказка"), [] { return GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("Огледай целия отсек")); });
+		TakeShot(TEXT("s04_hint_light"));
+		Do(TEXT("минават още 4 минути"), [] { GetCountdown()->AdvanceBy(240.0); });
+		Tap(EKeys::H);
+		Wait(0.3);
+		TakeShot(TEXT("s05_hint_clear"));
+		Tap(EKeys::H);
+		Wait(0.3);
+		Check(TEXT("Третата подсказка е решението"), [] { return GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("35 A е в металния шкаф")); });
+		TakeShot(TEXT("s06_hint_solution"));
+		Tap(EKeys::Tab);
+		Wait(2.0);
+		Check(TEXT("Алармата е отстъпила"), [] { return FindActor<AAlarmSpeaker>([](AAlarmSpeaker& A) { return A.GetVolume() < 0.1f; }) != nullptr; });
+
+		// Загадка 1 направо, после запис.
+		Do(TEXT("бушони и лост"), [this]
+		{
+			int32 Slot = 0;
+			for (const int32 Amps : { 20, 35, 45 })
+			{
+				const FString Path = FString::Printf(TEXT("/Game/Nerey/Items/DA_Fuse_%d.DA_Fuse_%d"), Amps, Amps);
+				AItemPickup* Pickup = FindActor<AItemPickup>([&](AItemPickup& P) { return P.GetItem() && P.GetItem()->GetPathName() == Path; });
+				GetPanel()->InsertFuse(Slot++, Pickup->GetItem());
+				Pickup->Destroy();
+			}
+			AItemPickup* Torch = FindActor<AItemPickup>([](AItemPickup& P) { return GetNameSafe(P.GetItem()) == TEXT("DA_Flashlight"); });
+			Torch->Interact(*GetHero(), nullptr);
+			AItemPickup* Spare = FindActor<AItemPickup>([](AItemPickup& P) { return GetNameSafe(P.GetItem()) == TEXT("DA_Fuse_60"); });
+			Spare->Interact(*GetHero(), nullptr);
+			GetHero()->SetActorLocation(Electrical(430.0, 120.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics);
+			GetPanel()->PullLever();
+		});
+		Tap(EKeys::F);
+		Add(TEXT("решена"), [](double) { return GetPanel()->IsSolved(); }, 4.0);
+		Check(TEXT("Записът е направен веднага"), [this] { FirstSlot = GetSaves()->GetLastSlot(); return FirstSlot.StartsWith(TEXT("Test_")) && FirstSlot.EndsWith(TEXT("_1")) && GetSaves()->GetSecondsSinceSave() < 2.0; });
+		Do(TEXT("време и място на записа"), [this] { SavedTime = GetCountdown()->GetRemainingSeconds(); SavedPlace = GetHero()->GetActorLocation(); });
+		Wait(0.8);
+		TakeShot(TEXT("s07_saved"));
+		Check(TEXT("Файлът с времената има първата загадка"), []
+		{
+			FString Text;
+			TArray<FString> Lines;
+			FFileHelper::LoadFileToString(Text, *USaveSubsystem::GetTimesPath());
+			Text.ParseIntoArrayLines(Lines);
+			UE_LOG(LogNerey, Display, TEXT("Puzzle times: %s"), Lines.Num() == 2 ? *Lines[1] : TEXT("?"));
+			return Lines.Num() == 2 && Lines[1].Contains(TEXT(";1;Електроотсек;07:")) && Lines[1].Contains(TEXT(";3;"));
+		});
+
+		// Загадка 2 и втори запис.
+		Wait(1.1);
+		Do(TEXT("код 1409"), [] { GetHero()->SetActorLocation(FVector(872.0, 215.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics); for (const int32 Digit : { 1, 4, 0, 9 }) { GetSafe()->PressButton(Digit); } });
+		Add(TEXT("сейфът е отворен"), [](double) { return GetSafe()->IsSolved(); }, 4.0);
+		Do(TEXT("втори запис"), [this] { SecondSlot = GetSaves()->GetLastSlot(); });
+		Check(TEXT("Двата записа се пазят"), [this] { return SecondSlot != FirstSlot && GetSaves()->ListSaves().Num() == 2; });
+
+		// Назад към първия запис, от паузата.
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("настройки от паузата"), [] { GetPlayer()->GetScreen()->GetSettingsButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		Check(TEXT("Настройките са върху паузата"), [] { return IsPage(EMenuPage::Settings) && GetGameWorld()->IsPaused(); });
+		TakeShot(TEXT("s08_pause_settings"));
+		Escape();
+		Check(TEXT("Esc се връща в паузата, а не в играта"), [] { return !GetPlayer()->GetMenu() && GetPlayer()->GetScreen() && GetGameWorld()->IsPaused(); });
+		TakeShot(TEXT("s09_pause"));
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		TakeShot(TEXT("s10_saves"));
+		LoadFromList([this] { return FirstSlot; });
+		Check(TEXT("Времето е от записа"), [this] { return FMath::Abs(GetCountdown()->GetRemainingSeconds() - SavedTime) < 2.5 && GetCountdown()->IsRunning(); });
+		Check(TEXT("Героят е на мястото си, буден и с предметите си"), [this] { return FVector::Dist(GetHero()->GetActorLocation(), SavedPlace) < 5.0 && HasItem(TEXT("DA_Fuse_60")) && GetHero()->HasFlashlight(); });
+		Check(TEXT("Токът е върнат, вратата е отворена"), []
+		{
+			return GetPanel()->IsSolved() && FindActor<ANereyAtmosphere>([](ANereyAtmosphere& A) { return A.HasPower(); })
+				&& !FindActor<ASparkSource>([](ASparkSource& A) { return A.IsActive(); })
+				&& FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetActorLocation().Z < -150.0 && FMath::Abs(D.GetActorLocation().X - 280.0) < 30.0 && D.IsFullyOpen(); });
+		});
+		Check(TEXT("Взетото го няма, а сейфът пак е заключен"), []
+		{
+			return !FindActor<AItemPickup>([](AItemPickup& P) { return GetNameSafe(P.GetItem()) == TEXT("DA_Fuse_20") || GetNameSafe(P.GetItem()) == TEXT("DA_Fuse_60") || GetNameSafe(P.GetItem()) == TEXT("DA_Flashlight"); })
+				&& FindActor<AItemPickup>([](AItemPickup& P) { return GetNameSafe(P.GetItem()) == TEXT("DA_AccessCard"); }) && !GetSafe()->IsSolved();
+		});
+		Check(TEXT("Историята е на загадка 1, без нов запис"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 1 && GetSaves()->ListSaves().Num() == 2; });
+		Do(TEXT("поглед към вратата"), [] { AimAt(Electrical(700.0, 0.0, 120.0)); });
+		Wait(1.0);
+		TakeShot(TEXT("s11_restored"));
+		WalkTo(TEXT("стълбището"), [] { return Electrical(640.0, 0.0, 100.0); }, 30.f);
+		Check(TEXT("От записа се играе нататък"), [] { return FVector::Dist2D(GetHero()->GetActorLocation(), Electrical(640.0, 0.0, 100.0)) < 35.0; });
+
+		// Записът от всяка следваща загадка: 3 и 4 направо от състоянието им.
+		Do(TEXT("загадки 2, 3 и 4 наведнъж"), []
+		{
+			for (const int32 Digit : { 1, 4, 0, 9 }) { GetSafe()->PressButton(Digit); }
+		});
+		Add(TEXT("загадка 2"), [](double) { return GetSafe()->IsSolved(); }, 4.0);
+		for (const int32 Valve : { 0, 1, 0, 1 })
+		{
+			Add(TEXT("вентил"), [Valve](double) { return GetValves()->TurnValve(Valve); }, 4.0);
+		}
+		Add(TEXT("загадка 3"), [](double) { return GetValves()->IsSolved(); }, 4.0);
+		Do(TEXT("при терминала"), [] { GetHero()->SetActorLocation(FVector(2340.0, -15.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics); });
+		Wait(0.5);
+		EnterCode(TEXT("725"), [] { return GetTerminal(); });
+		Add(TEXT("загадка 4"), [](double) { return GetTerminal()->IsSolved(); }, 4.0);
+		Do(TEXT("последният запис"), [this] { SecondSlot = GetSaves()->GetLastSlot(); });
+		Check(TEXT("Нито един запис не е презаписан"), [] { return GetSaves()->ListSaves().Num() == 5; });
+		Do(TEXT("загуба"), [] { GetCountdown()->AdvanceBy(5000.0); });
+		Wait(0.5);
+		TakeShot(TEXT("s12_lost"));
+		Do(TEXT("към главното меню"), [] { GetPlayer()->GetScreen()->GetMenuButton()->OnClicked.Broadcast(); });
+		Wait(1.0);
+		Add(TEXT("главното меню"), [](double) { return IsPage(EMenuPage::Main); }, 20.0);
+		Check(TEXT("Предупреждението не се повтаря"), [] { return IsPage(EMenuPage::Main); });
+		Click(TEXT("ContinueButton"));
+		TakeShot(TEXT("s13_continue"));
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("След загуба се продължава от запис: терминалът, парата и часовникът са както преди"), []
+		{
+			return GetTerminal()->IsSolved() && GetTerminal()->GetShownText().ToString().Contains(TEXT("САМОУНИЩОЖЕНИЕТО")) && !GetLeak()->IsActive()
+				&& GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("725")) && GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 4;
+		});
+		Add(TEXT("вратата към прохода е отворена"), [](double) { return GetBypassDoor()->IsFullyOpen(); }, 5.0);
+		Do(TEXT("поглед към терминала"), [] { AimAt(FVector(2340.0, -105.0, 142.0)); });
+		Wait(0.7);
+		TakeShot(TEXT("s14_restored_radio"));
+		WalkTo(TEXT("средата на радиорубката"), [] { return FVector(2340.0, 0.0, 100.0); }, 10.f);
+		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
+		Check(TEXT("Пътят след записа е свободен"), [] { return GetHero()->GetActorLocation().X > 2540.0; });
+
+		// Последните 10 минути.
+		Do(TEXT("последните минути"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 60.0); });
+		Wait(3.0);
+		Check(TEXT("Алармата се усилва в последните 10 минути"), [] { return FindActor<AAlarmSpeaker>([](AAlarmSpeaker& A) { return A.GetVolume() > 0.4f; }) != nullptr; });
+
+		// Настройките действат в самата игра.
+		Do(TEXT("запис на звука: пълна сила"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 10.f); });
+		Wait(2.5);
+		Do(TEXT("звук на 10%"), [] { UNereyUserSettings::Get().Volume = 0.1f; GetPlayer()->ApplySettings(); });
+		Wait(2.5);
+		StopRecording(TEXT("Volume"));
+		Do(TEXT("мишка 100%"), [this] { SavedLook = GetPlayer()->GetControlRotation(); SendKey(EKeys::MouseX, IE_Axis, 100.f); });
+		Wait(0.2);
+		Do(TEXT("мишка 200%"), [this] { Farthest = (GetPlayer()->GetControlRotation() - SavedLook).GetNormalized().Yaw; SavedLook = GetPlayer()->GetControlRotation(); UNereyUserSettings::Get().MouseSpeed = 2.f; SendKey(EKeys::MouseX, IE_Axis, 100.f); });
+		Wait(0.2);
+		Check(TEXT("Скоростта на мишката действа"), [this] { return FMath::IsNearlyEqual((GetPlayer()->GetControlRotation() - SavedLook).GetNormalized().Yaw, Farthest * 2.0, 0.2); });
+		const auto Subtitle = []
+		{
+			TArray<UUserWidget*> Found;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetGameWorld(), Found, UHUDWidget::StaticClass(), true);
+			return Found.IsEmpty() ? FString(TEXT("?")) : Found[0]->WidgetTree->FindWidget<UTextBlock>(TEXT("SubtitleText"))->GetText().ToString();
+		};
+		Do(TEXT("реплика"), [] { GetHero()->SetSubtitle(INVTEXT("Проба")); });
+		Wait(0.2);
+		Check(TEXT("Субтитрите се виждат"), [Subtitle] { return Subtitle() == TEXT("Проба"); });
+		Do(TEXT("без субтитри"), [] { UNereyUserSettings::Get().bSubtitles = false; });
+		Wait(0.2);
+		Check(TEXT("Субтитрите са спрени"), [Subtitle] { return Subtitle().IsEmpty(); });
+		RestoreSettings();
+	}
+
+	void RestoreSettings()
+	{
+		Do(TEXT("връща настройките"), [this]
+		{
+			UNereyUserSettings& S = UNereyUserSettings::Get();
+			S.SetGraphicsLevel(OldLevel);
+			S.Volume = OldVolume;
+			S.MouseSpeed = OldMouse;
+			S.bSubtitles = bOldSubtitles;
+			S.bCalm = bOldCalm;
+			S.ApplyNonResolutionSettings();
+			S.SaveSettings();
+			GetPlayer()->ApplySettings();
+		});
+		Wait(0.5);
+	}
+
 	void StopRecording(const TCHAR* Name)
 	{
 		// Записът е в Saved/BouncedWavFiles, за да се провери силата на звука.
@@ -1036,8 +1368,8 @@ private:
 	{
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
 		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 210.f); });
+		PassMenu(TEXT("00_warning"), TEXT("01_menu"));
 		Wait(1.0);
-		TakeShot(TEXT("01_black"));
 		Check(TEXT("Играта започва с интрото, а светът чака"), [] { return GetPlayer()->GetIntro() && GetGameWorld()->IsPaused() && !GetCountdown()->IsRunning(); });
 		Do(TEXT("интервал прескача интрото"), [] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::SpaceBar, FModifierKeysState(), 0, false, 0, 0)); });
 		Wait(0.1);
@@ -1256,6 +1588,13 @@ private:
 	double Farthest = 0.0;
 	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
+	FString FirstSlot;
+	FString SecondSlot;
+	EGraphicsLevel OldLevel = EGraphicsLevel::High;
+	float OldVolume = 1.f;
+	float OldMouse = 1.f;
+	bool bOldSubtitles = true;
+	bool bOldCalm = false;
 	bool bMeasure = false;
 	bool bSteamPart = false;
 	bool bRadioPart = false;
@@ -1294,6 +1633,15 @@ bool FBypassPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BypassOnly));
+	return true;
+}
+
+/** Меню, настройки, подсказки, записи и аларма. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSystemsPlayTest, "Nerey.Menu", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FSystemsPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::SystemsOnly));
 	return true;
 }
 

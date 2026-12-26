@@ -49,6 +49,7 @@ protected:
 	void BuildPad(USceneComponent* Parent, const FPadLayout& Layout);
 
 	virtual void BeginPlay() override;
+	virtual void HandleRestored() override;
 
 	/** Верният код е приет. Резултатът за другите актьори се праща отделно. */
 	virtual void HandleAccepted() {}

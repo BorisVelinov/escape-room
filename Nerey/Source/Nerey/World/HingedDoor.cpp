@@ -2,6 +2,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/NereySave.h"
 #include "Core/StorySubsystem.h"
 #include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
@@ -94,6 +95,43 @@ void AHingedDoor::OnPuzzleResult(EPuzzleResult Result)
 			bLocked = false;
 			SetOpen(true);
 		}), FMath::Max(UnlockDelay, 0.01f), false);
+	}
+}
+
+void AHingedDoor::PlaceOpen(bool bNewOpen)
+{
+	bOpen = bNewOpen;
+	OpenAlpha = bOpen ? 1.f : 0.f;
+	ApplyOpen();
+	if (bOpen && TouchesPlayer())
+	{
+		// Ако играчът е на пътя ѝ, отваря се като всяка друга и го чака.
+		OpenAlpha = 0.f;
+		ApplyOpen();
+	}
+}
+
+void AHingedDoor::OnPuzzleRestored()
+{
+	// Записът е от мига на решението, а вратата се отваря малко след него.
+	if (bLocked)
+	{
+		bLocked = false;
+		PlaceOpen(true);
+	}
+}
+
+void AHingedDoor::SaveState(FActorRecord& Record) const
+{
+	Record.Numbers = { bLocked ? 1 : 0, bOpen ? 1 : 0 };
+}
+
+void AHingedDoor::LoadState(const FActorRecord& Record)
+{
+	if (Record.Numbers.Num() == 2)
+	{
+		bLocked = Record.Numbers[0] != 0;
+		PlaceOpen(Record.Numbers[1] != 0);
 	}
 }
 

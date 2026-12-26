@@ -5,6 +5,7 @@
 #include "Components/TextBlock.h"
 #include "Components/WidgetComponent.h"
 #include "Core/CountdownSubsystem.h"
+#include "Core/HintSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 
@@ -77,13 +78,22 @@ void UWristWatchComponent::Toggle()
 {
 	bRaised = !bRaised;
 	AutoLowerTime = 0.f;
+	bHint = false;
 }
 
 void UWristWatchComponent::ShowMessage(const FText& NewMessage)
 {
 	Message = NewMessage;
 	bRaised = true;
+	bHint = false;
 	AutoLowerTime = MessageDuration;
+}
+
+void UWristWatchComponent::ShowHint()
+{
+	bRaised = true;
+	bHint = true;
+	AutoLowerTime = HintDuration;
 }
 
 void UWristWatchComponent::RememberCode(const FString& Code)
@@ -93,8 +103,14 @@ void UWristWatchComponent::RememberCode(const FString& Code)
 
 FText UWristWatchComponent::GetShownMessage() const
 {
+	const UHintSubsystem* Hints = GetWorld()->GetSubsystem<UHintSubsystem>();
+	if (bHint && Hints)
+	{
+		return Hints->GetText();
+	}
 	// Ново съобщение се вижда, докато ръката е вдигната заради него. После пак се чете кодът.
-	return RememberedCode.IsEmpty() || AutoLowerTime > 0.f ? Message : FText::Format(LOCTEXT("WatchCode", "КОД ЗА ЦЕРБЕР: {0}"), FText::FromString(RememberedCode));
+	const FText Text = RememberedCode.IsEmpty() || AutoLowerTime > 0.f ? Message : FText::Format(LOCTEXT("WatchCode", "КОД ЗА ЦЕРБЕР: {0}"), FText::FromString(RememberedCode));
+	return Hints && Hints->HasNew() ? FText::Format(LOCTEXT("WatchHint", "{0}\nH: ПОДСКАЗКА"), Text) : Text;
 }
 
 void UWristWatchComponent::SetPartsVisible(bool bShow)

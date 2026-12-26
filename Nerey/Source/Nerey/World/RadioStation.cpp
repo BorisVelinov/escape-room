@@ -1,6 +1,7 @@
 #include "World/RadioStation.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Core/NereyUserSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Puzzles/ShapeParts.h"
 #include "UI/LabelComponent.h"
@@ -46,7 +47,7 @@ void ARadioStation::Tick(float DeltaTime)
 	{
 		// Докато вика, надписът мига. После пак е същият: никой не отговаря.
 		CallTime = FMath::Max(0.f, CallTime - DeltaTime);
-		Display->SetVisibility(FMath::Fmod(CallTime, 0.5f) < 0.3f);
+		Display->SetVisibility(UNereyUserSettings::IsCalm() || FMath::Fmod(CallTime, 0.5f) < 0.3f);
 	}
 }
 

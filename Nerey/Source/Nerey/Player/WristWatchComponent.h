@@ -41,6 +41,14 @@ public:
 	/** Вдига ръката със съобщение и сама я сваля след малко. */
 	void ShowMessage(const FText& NewMessage);
 
+	/** Съобщението, което стои на екрана, без да се вдига ръката. */
+	void SetMessage(const FText& NewMessage) { Message = NewMessage; }
+
+	/** Вдига ръката с подсказка. Текстът е от UHintSubsystem. */
+	void ShowHint();
+	/** true: на екрана в момента е подсказка. */
+	bool IsShowingHint() const { return bHint && bRaised; }
+
 	/** Пише кода на екрана на мястото на старото съобщение. */
 	void RememberCode(const FString& Code);
 	const FString& GetRememberedCode() const { return RememberedCode; }
@@ -61,6 +69,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	float MessageDuration = 8.f;
+
+	/** Подсказката е по-дълга за четене. */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	float HintDuration = 16.f;
 
 	/** Спрямо камерата. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
@@ -92,4 +104,5 @@ private:
 	float AutoLowerTime = 0.f;
 	float SwayTime = 0.f;
 	bool bRaised = false;
+	bool bHint = false;
 };

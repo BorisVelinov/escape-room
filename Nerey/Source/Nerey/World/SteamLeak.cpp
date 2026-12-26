@@ -75,17 +75,32 @@ void ASteamLeak::BeginPlay()
 
 bool ASteamLeak::IsHissing() const { return Hiss->IsPlaying(); }
 
+void ASteamLeak::Stop()
+{
+	bActive = false;
+	BurstTime = 0.f;
+	Burst->SetEmitting(false);
+	PushZone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Barrier->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ASteamLeak::OnPuzzleRestored()
+{
+	Stop();
+	Hiss->Stop();
+	Thickness = 0.f;
+	Jet->Stop();
+	Curtain->Stop();
+	Fog->SetRadialFogExtinction(0.f);
+}
+
 void ASteamLeak::OnPuzzleResult(EPuzzleResult Result)
 {
 	if (Result == EPuzzleResult::Solved)
 	{
-		bActive = false;
-		BurstTime = 0.f;
-		Burst->SetEmitting(false);
+		Stop();
 		Hiss->FadeOut(1.4f, 0.f);
 		UGameplayStatics::PlaySoundAtLocation(this, StopSound, Hiss->GetComponentLocation());
-		PushZone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Barrier->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	else if (Result == EPuzzleResult::TooHigh && bActive)
 	{

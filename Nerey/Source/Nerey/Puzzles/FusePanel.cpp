@@ -1,6 +1,8 @@
 #include "Puzzles/FusePanel.h"
 
 #include "Components/PointLightComponent.h"
+#include "Core/NereySave.h"
+#include "Core/NereyUserSettings.h"
 #include "Components/StaticMeshComponent.h"
 #include "Effects/SparkComponent.h"
 #include "Engine/StaticMesh.h"
@@ -192,7 +194,7 @@ UItemDefinition* AFusePanel::RemoveFuse(int32 Slot)
 	return Fuse;
 }
 
-void AFusePanel::UpdateSlot(int32 Slot)
+void AFusePanel::UpdateSlot(int32 Slot, bool bSilent)
 {
 	const UItemDefinition* Fuse = Fuses[Slot];
 	FuseMeshes[Slot]->SetVisibility(Fuse != nullptr);
@@ -209,7 +211,32 @@ void AFusePanel::UpdateSlot(int32 Slot)
 		FuseLabels[Slot]->SetText(Fuse->Label);
 		FuseLabels[Slot]->SetRelativeLocation(FuseMeshes[Slot]->GetRelativeLocation() + FVector(Fuse->GetFrontOffset(), 0.0, 0.0));
 	}
-	UGameplayStatics::PlaySoundAtLocation(this, FuseSound, Sockets[Slot]->GetComponentLocation());
+	if (!bSilent)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FuseSound, Sockets[Slot]->GetComponentLocation());
+	}
+}
+
+void AFusePanel::SaveState(FActorRecord& Record) const
+{
+	for (const UItemDefinition* Fuse : Fuses)
+	{
+		Record.Items.Add(FSoftObjectPath(Fuse));
+	}
+}
+
+void AFusePanel::LoadState(const FActorRecord& Record)
+{
+	for (int32 Slot = 0; Slot < FMath::Min(SlotCount, Record.Items.Num()); ++Slot)
+	{
+		Fuses[Slot] = Cast<UItemDefinition>(Record.Items[Slot].TryLoad());
+		UpdateSlot(Slot, true);
+	}
+}
+
+void AFusePanel::HandleRestored()
+{
+	LeverPivot->SetRelativeRotation(FRotator(LeverDownAngle, 0.0, 0.0));
 }
 
 EPuzzleResult AFusePanel::Evaluate() const
@@ -265,8 +292,10 @@ void AFusePanel::Tick(float DeltaTime)
 	{
 		SparkTime += DeltaTime;
 		const float Fade = FMath::Max(0.f, 1.f - SparkTime / SparkDuration);
-		SparkLight->SetVisibility(Fade > 0.f && FMath::FRand() < 0.35f + 0.6f * Fade);
-		SparkLight->SetIntensity(SparkIntensity * Fade * FMath::FRandRange(0.4f, 1.f));
+		// При намалено мигане: една слаба светлина, която плавно гасне.
+		const bool bCalm = UNereyUserSettings::IsCalm();
+		SparkLight->SetVisibility(Fade > 0.f && (bCalm || FMath::FRand() < 0.35f + 0.6f * Fade));
+		SparkLight->SetIntensity(SparkIntensity * Fade * (bCalm ? UNereyUserSettings::GetFlashShare() : FMath::FRandRange(0.4f, 1.f)));
 		if (FMath::FRand() < Fade)
 		{
 			Sparks->Burst(6, GetActorForwardVector() - FVector(0.0, 0.0, 0.3), 70.f, 330.f);

@@ -16,6 +16,7 @@ public:
 
 protected:
 	virtual void HandleAccepted() override;
+	virtual void HandleRestored() override;
 	virtual FText GetDisplayText() const override;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")

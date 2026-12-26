@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Saveable.h"
 #include "Puzzles/PuzzleBase.h"
 #include "FusePanel.generated.h"
 
@@ -18,7 +19,7 @@ struct NEREY_API FFuseRule
 
 /** Загадка 1: ел. табло с три гнезда за бушони и главен лост. */
 UCLASS()
-class NEREY_API AFusePanel : public APuzzleBase
+class NEREY_API AFusePanel : public APuzzleBase, public ISaveable
 {
 	GENERATED_BODY()
 
@@ -30,6 +31,11 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
+
+	virtual void SaveState(FActorRecord& Record) const override;
+	virtual void LoadState(const FActorRecord& Record) override;
+
+	const TArray<TObjectPtr<UItemDefinition>>& GetFuses() const { return Fuses; }
 
 	/** Слага бушон в празно гнездо. false: гнездото е заето или таблото е заключено. */
 	bool InsertFuse(int32 Slot, UItemDefinition* Fuse);
@@ -46,6 +52,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void HandleRestored() override;
 
 	UPROPERTY(EditAnywhere, Category = "Puzzle")
 	int32 RequiredLoad = 100;
@@ -97,7 +104,7 @@ protected:
 	TObjectPtr<UPointLightComponent> SparkLight;
 
 private:
-	void UpdateSlot(int32 Slot);
+	void UpdateSlot(int32 Slot, bool bSilent = false);
 	void FinishPull();
 	bool IsLocked() const { return IsSolved() || LeverTime >= 0.f; }
 

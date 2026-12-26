@@ -24,6 +24,7 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void OnPuzzleResult(EPuzzleResult Result) override;
+	virtual void OnPuzzleRestored() override;
 
 	/** 0: угасена, 1: свети напълно. */
 	float GetBrightness() const { return Brightness; }

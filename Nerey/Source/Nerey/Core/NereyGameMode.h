@@ -29,8 +29,8 @@ public:
 
 	FGamePhaseSignature OnPhaseChanged;
 
-	/** Играчът се е изправил: таймерът тръгва. */
-	void BeginGame();
+	/** Играчът се е изправил: таймерът тръгва. RemainingSeconds е от запис, без него времето е цялото. */
+	void BeginGame(TOptional<double> RemainingSeconds = {});
 
 	/** Играчът е минал през последната готова врата. */
 	void FinishPrototype();

@@ -1,11 +1,15 @@
 #include "Player/NereyPlayerController.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
-#include "Core/NereySettings.h"
+#include "Core/NereyUserSettings.h"
+#include "Core/SaveSubsystem.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -17,18 +21,24 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Nerey.h"
 #include "Player/NereyCharacter.h"
+#include "TimerManager.h"
 #include "UI/DocumentWidget.h"
 #include "UI/HUDWidget.h"
 #include "UI/IntroWidget.h"
 #include "UI/InventoryWidget.h"
+#include "UI/MenuWidget.h"
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
+#include "World/NereyLamp.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
 namespace
 {
 	const TCHAR* SkipIntroOption = TEXT("NoIntro");
+	const TCHAR* LoadOption = TEXT("Load");
+	/** Предупреждението за мигащи светлини е веднъж на пускане. */
+	bool bWarningAccepted = false;
 }
 
 void ANereyPlayerController::BeginPlay()
@@ -38,10 +48,7 @@ void ANereyPlayerController::BeginPlay()
 	SetShowMouseCursor(false);
 
 	FViewport::ViewportResizedEvent.AddUObject(this, &ANereyPlayerController::LimitRenderSize);
-	if (UGameViewportClient* Client = GetWorld()->GetGameViewport())
-	{
-		LimitRenderSize(Client->Viewport, 0);
-	}
+	ApplySettings();
 
 	if (HUDClass)
 	{
@@ -51,11 +58,136 @@ void ANereyPlayerController::BeginPlay()
 	if (ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>())
 	{
 		GameMode->OnPhaseChanged.AddUObject(this, &ANereyPlayerController::HandlePhaseChanged);
-		// След рестарт интрото не се повтаря.
-		if (IntroClass && !UGameplayStatics::HasOption(GameMode->OptionsString, SkipIntroOption))
+		const FString Slot = UGameplayStatics::ParseOption(GameMode->OptionsString, LoadOption);
+		if (!Slot.IsEmpty())
 		{
-			StartIntro();
+			// Врати и предмети още не са започнали: връщат се на следващия кадър, докато екранът е черен.
+			GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &ANereyPlayerController::RestoreSave, Slot));
 		}
+		// След рестарт няма нито меню, нито интро.
+		else if (!UGameplayStatics::HasOption(GameMode->OptionsString, SkipIntroOption))
+		{
+			OpenMainMenu();
+		}
+	}
+}
+
+void ANereyPlayerController::RestoreSave(FString Slot)
+{
+	if (!GetWorld()->GetSubsystem<USaveSubsystem>()->Restore(Slot))
+	{
+		OpenMainMenu();
+	}
+}
+
+void ANereyPlayerController::FocusOn(UUserWidget& Widget, bool bCursor)
+{
+	SetPause(true);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Widget.TakeWidget());
+	SetInputMode(InputMode);
+	SetShowMouseCursor(bCursor);
+}
+
+void ANereyPlayerController::OpenMainMenu()
+{
+	if (!MenuClass)
+	{
+		StartNewGame();
+		return;
+	}
+	MenuCamera = GetWorld()->SpawnActor<ACameraActor>(MenuViewPlace, MenuViewAngle);
+	MenuCamera->GetCameraComponent()->SetFieldOfView(72.f);
+	MenuCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
+	SetViewTarget(MenuCamera);
+	if (HUDWidget)
+	{
+		HUDWidget->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	// Светът чака, само сигналните лампи се въртят зад менюто.
+	for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetWorld()))
+	{
+		Lamp->SetTickableWhenPaused(true);
+	}
+	OpenMenu(bWarningAccepted ? EMenuPage::Main : EMenuPage::Warning);
+}
+
+void ANereyPlayerController::OpenMenu(EMenuPage Page)
+{
+	bWarningAccepted |= Page == EMenuPage::Main;
+	if (!Menu && MenuClass)
+	{
+		Menu = CreateWidget<UMenuWidget>(this, MenuClass);
+		Menu->AddToViewport(30);
+	}
+	if (Menu)
+	{
+		Menu->ShowPage(Page, MenuCamera != nullptr);
+		if (Screen)
+		{
+			Screen->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		FocusOn(*Menu, true);
+	}
+}
+
+void ANereyPlayerController::CloseMenu()
+{
+	if (Menu)
+	{
+		Menu->RemoveFromParent();
+		Menu = nullptr;
+	}
+	if (Screen)
+	{
+		Screen->SetVisibility(ESlateVisibility::Visible);
+		FocusOn(*Screen, true);
+	}
+}
+
+void ANereyPlayerController::StartNewGame()
+{
+	CloseMenu();
+	if (MenuCamera)
+	{
+		SetViewTarget(GetPawn());
+		MenuCamera->Destroy();
+		MenuCamera = nullptr;
+		for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetWorld()))
+		{
+			Lamp->SetTickableWhenPaused(false);
+		}
+	}
+	if (HUDWidget)
+	{
+		HUDWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	}
+	if (IntroClass)
+	{
+		StartIntro();
+	}
+	else
+	{
+		ResumeGame();
+	}
+}
+
+void ANereyPlayerController::ReturnToMenu()
+{
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+}
+
+void ANereyPlayerController::LoadSave(const FString& Slot)
+{
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, FString::Printf(TEXT("%s=%s"), LoadOption, *Slot));
+}
+
+void ANereyPlayerController::ApplySettings()
+{
+	UNereyUserSettings::Get().ApplyTo(*GetWorld());
+	if (UGameViewportClient* Client = GetWorld()->GetGameViewport())
+	{
+		LimitRenderSize(Client->Viewport, 0);
 	}
 }
 
@@ -65,10 +197,7 @@ void ANereyPlayerController::StartIntro()
 	Intro->OnFinished.BindUObject(this, &ANereyPlayerController::FinishIntro);
 	Intro->AddToViewport(20);
 	// Светът чака: нито събуждането, нито алармата тръгват под черния екран.
-	SetPause(true);
-	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(Intro->TakeWidget());
-	SetInputMode(InputMode);
+	FocusOn(*Intro, false);
 }
 
 void ANereyPlayerController::FinishIntro()
@@ -84,6 +213,10 @@ void ANereyPlayerController::FinishIntro()
 
 void ANereyPlayerController::SkipIntro()
 {
+	if (Menu && MenuCamera)
+	{
+		StartNewGame();
+	}
 	if (Intro)
 	{
 		Intro->Skip();
@@ -104,7 +237,7 @@ void ANereyPlayerController::LimitRenderSize(FViewport* Viewport, uint32 Unused)
 	{
 		return;
 	}
-	const float Limit = 100.f * GetDefault<UNereySettings>()->MaxRenderHeight / Viewport->GetSizeXY().Y;
+	const float Limit = 100.f * UNereyUserSettings::Get().GetRenderHeight() / Viewport->GetSizeXY().Y;
 	Percentage->Set(FMath::Min(Limit, 100.f), ECVF_SetByCode);
 	UE_LOG(LogNerey, Display, TEXT("Viewport %s, render height %.0f"), *Viewport->GetSizeXY().ToString(), Viewport->GetSizeXY().Y * FMath::Min(Limit, 100.f) / 100.f);
 }
@@ -268,19 +401,15 @@ void ANereyPlayerController::ShowScreen(const FText& Title, const FText& Body, b
 		Screen->RemoveFromParent();
 		Screen = nullptr;
 	}
-	SetPause(true);
 	if (!ScreenClass)
 	{
+		SetPause(true);
 		return;
 	}
 	Screen = CreateWidget<UScreenWidget>(this, ScreenClass);
 	Screen->Setup(Title, Body, bCanResume);
 	Screen->AddToViewport(10);
-
-	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(Screen->TakeWidget());
-	SetInputMode(InputMode);
-	SetShowMouseCursor(true);
+	FocusOn(*Screen, true);
 }
 
 void ANereyPlayerController::ResumeGame()

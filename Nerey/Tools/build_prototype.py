@@ -51,6 +51,14 @@ def save(obj):
     EAL.save_loaded_asset(obj, False)
 
 
+def struct(kind, **props):
+    """Структура на Unreal с тези стойности. Не всички ги приемат направо."""
+    value = kind()
+    for name, one in props.items():
+        value.set_editor_property(name, one)
+    return value
+
+
 def color(r, g, b, a=1.0):
     return unreal.LinearColor(r, g, b, a)
 
@@ -394,16 +402,29 @@ def label_material():
     return g.finish()
 
 
+def comfort_parameters():
+    """Общи числа, които играта сменя според настройките на играча."""
+    path = f"{ROOT}/Materials/MPC_Comfort"
+    if EAL.does_asset_exist(path):
+        return unreal.load_asset(path)
+    collection = create("Materials/MPC_Comfort", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    collection.set_editor_property("scalar_parameters", [struct(unreal.CollectionScalarParameter, parameter_name="Flicker", default_value=1.0)])
+    save(collection)
+    return collection
+
+
 def screen_material():
     """Екран на стар апарат: свети сам, има редове и леко примигва."""
     g = Graph("M_Screen")
     texture = g.node("TextureSampleParameter2D", parameter_name="SlateUI")
     lines = g.node("Sine", {"": g.mul(g.node("ComponentMask", {"": g.node("TextureCoordinate")}, r=False, g=True), 110.0)}, period=1.0)
     time = g.node("Time")
+    # „Намалено мигане“ от настройките сваля трептенето на всички екрани наведнъж.
+    flicker = g.node("CollectionParameter", collection=comfort_parameters(), parameter_name="Flicker")
     # Дребно трептене и от време на време по-дълбоко потъмняване.
     ripple = g.mul(g.node("Sine", {"": g.mul(time, 11.0)}, period=1.0), 0.05)
     dip = g.mul(g.clamp(g.add(g.mul(g.node("Sine", {"": g.mul(time, 0.37)}, period=1.0), g.node("Sine", {"": g.mul(time, 2.9)}, period=1.0)), -0.72)), -0.9)
-    power = g.add(g.add(1.0, ripple), dip)
+    power = g.add(1.0, g.mul(g.add(ripple, dip), flicker))
     light = g.mul(g.mul((texture[0], "RGB"), g.add(g.mul(lines, 0.18), 0.82)), g.mul(power, g.scalar("Glow", 1.6)))
     g.output(light, "EMISSIVE_COLOR")
     g.output(g.node("Constant3Vector", constant=color(0.008, 0.009, 0.009)), "BASE_COLOR")
@@ -783,7 +804,7 @@ def anchored(x0, y0, x1, y1, left=0, top=0, right=0, bottom=0, align=(0.0, 0.0),
 
 
 def remove_old_ui():
-    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory", "WBP_Intro"):
+    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory", "WBP_Intro", "WBP_Menu", "WBP_SaveRow"):
         if EAL.does_asset_exist(f"{ROOT}/UI/{name}"):
             EAL.delete_asset(f"{ROOT}/UI/{name}")
 
@@ -825,6 +846,122 @@ def build_inventory(slot_class):
     save(panel.bp)
 
 
+WARNING = ("Играта има мигащи светлини, искри, въртящи се сигнални лампи и резки звуци.\n\n"
+           "При хора с фоточувствителна епилепсия те могат да предизвикат пристъп. Ако усетиш замайване, "
+           "потрепване на очите или загуба на ориентация, спри веднага и потърси лекар.\n\n"
+           "Мигането и тресенето могат да се намалят тук или по-късно от „Настройки“.")
+
+CREDITS = (
+    ("НЕРЕЙ", "Идея и дизайн: Борис Велинов\nРазработка: с помощта на Claude Code"),
+    ("МОДЕЛИ И ТЕКСТУРИ, CC0", "Poly Haven (polyhaven.com)\nHuman Base Meshes: Blender Studio, „Hand - Realistic“ от Dan Ulrich"),
+    ("ЗВУЦИ, CC0", "Записи от архива на USC, качени от Craig Smith в Internet Archive\n100 CC0 metal and wood SFX, OpenGameArt"),
+    ("ГЛАСЪТ НА КАПИТАНА", "Синтезиран глас „dimitar“ от проекта Piper"),
+    ("ШРИФТОВЕ", "Roboto, Apache License 2.0\nBad Script, SIL Open Font License 1.1"),
+    ("ЕНДЖИН", "„Нерей“ ползва Unreal® Engine. Unreal® е търговска марка или регистрирана търговска марка на Epic Games, Inc. "
+               "в САЩ и другаде.\nUnreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. Всички права запазени."),
+    ("", "Подводницата, екипажът и ЦЕРБЕР са измислени."))
+
+
+def flat(r, g, b, a=1.0):
+    """Плосък цвят за бутон, без заоблени ъгли."""
+    return struct(unreal.SlateBrush, draw_as=unreal.SlateBrushDrawType.IMAGE, tint_color=unreal.SlateColor(color(r, g, b, a)))
+
+
+def build_menu():
+    """Предупреждение, главно меню, записи, настройки и автори. Редът на страниците е като в EMenuPage."""
+    amber, pale, dim = (0.88, 0.58, 0.2), (0.93, 0.91, 0.85), (0.6, 0.59, 0.54)
+    left = unreal.HorizontalAlignment.H_ALIGN_LEFT
+    style = struct(unreal.ButtonStyle, normal=flat(0.05, 0.055, 0.055, 0.82), hovered=flat(0.42, 0.24, 0.05, 0.95), pressed=flat(0.6, 0.36, 0.08), disabled=flat(0.03, 0.03, 0.03, 0.5))
+
+    def button(owner, name, parent, title, size=24, width=430, align=left, gap=10):
+        """Бутон и текст в него. Връща текста."""
+        box = owner.sized(f"{name}Size", parent, width, None, {"horizontal_alignment": align, "padding": unreal.Margin(0, 0, 0, gap)})
+        one = owner.add(name, unreal.Button, box, {"widget_style": style})
+        caption = owner.text(f"{name}Caption", one, title, size, pale, center=False)
+        caption.get_editor_property("slot").set_editor_properties({"horizontal_alignment": left, "padding": unreal.Margin(22, 9, 22, 9)})
+        return caption
+
+    row = Widget("WBP_SaveRow", unreal.SaveRowWidget)
+    size = row.sized("Size", None, 900)
+    frame = row.add("RowButton", unreal.Button, size, {"widget_style": style})
+    column = row.add("Column", unreal.VerticalBox, frame)
+    column.get_editor_property("slot").set_editor_properties({"horizontal_alignment": left, "padding": unreal.Margin(22, 9, 22, 9)})
+    row.text("TitleText", column, "", 23, pale, center=False)
+    row.text("DetailsText", column, "", 18, dim, center=False, bold=False)
+    row.finish()
+
+    menu = Widget("WBP_Menu", unreal.MenuWidget)
+    shade = menu.add("Shade", unreal.Border, None, {"brush_color": color(0, 0, 0, 1), "horizontal_alignment": FILL, "vertical_alignment": VFILL, "padding": unreal.Margin(0, 0, 0, 0)})
+    pages = menu.add("Pages", unreal.WidgetSwitcher, shade)
+
+    def page(name, title, width=1000):
+        """Страница с голямо заглавие вляво. Връща колоната ѝ."""
+        middle = menu.add(f"{name}Page", unreal.Border, pages, {"brush_color": color(0, 0, 0, 0), "horizontal_alignment": CENTER, "vertical_alignment": VCENTER})
+        box = menu.sized(f"{name}Size", middle, width)
+        column = menu.add(f"{name}Column", unreal.VerticalBox, box)
+        menu.text(f"{name}Title", column, title, 44, amber, center=False, slot={"padding": unreal.Margin(0, 0, 0, 26)})
+        return column
+
+    column = page("Warning", "ПРЕДУПРЕЖДЕНИЕ")
+    menu.text("WarningBody", column, WARNING, 25, pale, center=False, bold=False, slot={"padding": unreal.Margin(0, 0, 0, 40)}).set_editor_property("auto_wrap_text", True)
+    button(menu, "WarningButton", column, "Разбрах", width=560)
+    button(menu, "WarningCalmButton", column, "Разбрах, намали мигането", width=560)
+
+    # Името е вляво, а вдясно се вижда корабът.
+    side = menu.add("MainPage", unreal.Border, pages, {"brush_color": color(0, 0, 0, 0), "horizontal_alignment": left, "vertical_alignment": VCENTER, "padding": unreal.Margin(150, 0, 0, 0)})
+    column = menu.add("MainColumn", unreal.VerticalBox, side)
+    menu.text("GameTitle", column, "НЕРЕЙ", 118, pale, center=False)
+    menu.text("GameSubtitle", column, "Ядрена подводница. Един оцелял. 60 минути.", 22, dim, center=False, bold=False, slot={"padding": unreal.Margin(6, 0, 0, 56)})
+    for name, title in (("NewGameButton", "Нова игра"), ("ContinueButton", "Продължи"), ("SettingsButton", "Настройки"), ("CreditsButton", "Автори"), ("QuitButton", "Изход")):
+        button(menu, name, column, title, 27)
+
+    column = page("Saves", "ЗАПИСИ", 920)
+    menu.text("SavesHelp", column, "Играта се записва сама след всяка загадка. Избери откъде да продължиш.", 20, dim, center=False, bold=False, slot={"padding": unreal.Margin(0, 0, 0, 20)})
+    box = menu.sized("SavesBox", column, 920, 560)
+    menu.add("SavesList", unreal.ScrollBox, box)
+    button(menu, "SavesBackButton", column, "Назад", gap=0)
+
+    column = page("Settings", "НАСТРОЙКИ", 1110)
+
+    def setting(name, title):
+        """Ред: вляво името, вдясно мястото за бутон или плъзгач."""
+        line = menu.add(f"{name}Line", unreal.HorizontalBox, column, None, {"padding": unreal.Margin(0, 0, 0, 14)})
+        label = menu.sized(f"{name}LabelSize", line, 500, None, {"vertical_alignment": VCENTER})
+        menu.text(f"{name}Label", label, title, 24, pale, center=False, bold=False)
+        return line
+
+    def choice(name, title):
+        line = setting(name, title)
+        box = menu.sized(f"{name}ButtonSize", line, 600)
+        one = menu.add(f"{name}Button", unreal.Button, box, {"widget_style": style})
+        value = menu.text(f"{name}Text", one, "", 23, amber, center=False)
+        value.get_editor_property("slot").set_editor_properties({"horizontal_alignment": left, "padding": unreal.Margin(22, 7, 22, 7)})
+
+    def slider(name, title):
+        line = setting(name, title)
+        box = menu.sized(f"{name}SliderSize", line, 480, 44, {"vertical_alignment": VCENTER})
+        menu.add(f"{name}Slider", unreal.Slider, box, {"slider_bar_color": color(0.2, 0.2, 0.19), "slider_handle_color": color(*amber), "step_size": 0.05})
+        menu.text(f"{name}Text", line, "", 23, amber, center=False, slot={"vertical_alignment": VCENTER, "padding": unreal.Margin(24, 0, 0, 0)})
+
+    choice("Graphics", "Графика")
+    slider("Volume", "Сила на звука")
+    slider("Mouse", "Скорост на мишката")
+    choice("Subtitles", "Субтитри")
+    choice("Calm", "Намалено мигане и тресене")
+    button(menu, "SettingsBackButton", column, "Назад", gap=0)
+
+    column = page("Credits", "АВТОРИ", 1100)
+    for number, (title, text) in enumerate(CREDITS):
+        if title:
+            menu.text(f"Credit{number}Title", column, title, 17, amber, center=False)
+        menu.text(f"Credit{number}Text", column, text, 20, pale, center=False, bold=False, slot={"padding": unreal.Margin(0, 2, 0, 18)}).set_editor_property("auto_wrap_text", True)
+    button(menu, "CreditsBackButton", column, "Назад", gap=0)
+    menu.finish()
+    cdo = unreal.get_default_object(menu.bp.generated_class())
+    cdo.set_editor_properties({"row_class": bp_class("WBP_SaveRow", "UI"), "ambience": asset("Audio/S_Rumble")})
+    save(menu.bp)
+
+
 def build_ui():
     remove_old_ui()
 
@@ -840,7 +977,7 @@ def build_ui():
         "padding": unreal.Margin(10, 6, 10, 6)})
     column = watch.add("Column", unreal.VerticalBox, back)
     watch.text("TimeText", column, "60:00", 124, (1.0, 0.12, 0.05), slot={"horizontal_alignment": CENTER})
-    message = watch.text("MessageText", column, "ЦЕРБЕР", 21, (1.0, 0.45, 0.1), slot={"horizontal_alignment": FILL})
+    message = watch.text("MessageText", column, "ЦЕРБЕР", 26, (1.0, 0.45, 0.1), slot={"horizontal_alignment": FILL})
     message.set_editor_property("auto_wrap_text", True)
     watch.finish()
 
@@ -866,6 +1003,8 @@ def build_ui():
         hud.text(name, canvas, "", size, (0.95, 0.95, 0.9),
                  slot=anchored(x, y, x, y, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
     hud.text("SubtitleText", canvas, "", 27, (0.97, 0.96, 0.9), slot=anchored(0.5, 0.8, 0.5, 0.8, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
+    hud.text("SaveText", canvas, "Играта е записана", 18, (0.88, 0.58, 0.2), bold=False,
+             slot=anchored(1, 1, 1, 1, -46, -40, 0, 0, (1.0, 1.0), True)).set_editor_properties({**shadow, "render_opacity": 0.0})
     hud.add("ItemsBox", unreal.HorizontalBox, canvas, None, anchored(0.5, 1, 0.5, 1, 0, -30, 0, 0, (0.5, 1.0), True))
     hud.text("SelectedText", canvas, "", 17, (0.92, 0.9, 0.84),
              slot=anchored(0.5, 1, 0.5, 1, 0, -130, 0, 0, (0.5, 1.0), True)).set_editor_properties(shadow)
@@ -900,12 +1039,15 @@ def build_ui():
     screen.text("TitleText", column, "Пауза", 64, (0.95, 0.93, 0.88), slot={"horizontal_alignment": CENTER})
     screen.text("BodyText", column, "", 28, (0.75, 0.73, 0.68), bold=False,
                 slot={"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 14, 0, 44)})
-    for name, title in (("ResumeButton", "Продължи"), ("RestartButton", "Рестарт"), ("QuitButton", "Изход")):
-        button = screen.add(name, unreal.Button, column, {"background_color": color(0.16, 0.17, 0.17)},
-                            {"horizontal_alignment": FILL, "padding": unreal.Margin(0, 7, 0, 7)})
+    for name, title in (("ResumeButton", "Продължи"), ("SavesButton", "Записи"), ("SettingsButton", "Настройки"), ("RestartButton", "Рестарт"),
+                        ("MenuButton", "Главно меню"), ("QuitButton", "Изход")):
+        box = screen.sized(f"{name}Size", column, 410, None, {"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 7, 0, 7)})
+        button = screen.add(name, unreal.Button, box, {"background_color": color(0.16, 0.17, 0.17)})
         caption = screen.text(f"{name}Text", button, title, 24)
-        caption.get_editor_property("slot").set_editor_property("padding", unreal.Margin(90, 9, 90, 9))
+        caption.get_editor_property("slot").set_editor_property("padding", unreal.Margin(20, 9, 20, 9))
     screen.finish()
+
+    build_menu()
 
     intro = Widget("WBP_Intro", unreal.IntroWidget)
     back = intro.add("Back", unreal.Border, None, {"brush_color": color(0, 0, 0, 1), "horizontal_alignment": FILL, "vertical_alignment": VFILL, "padding": unreal.Margin(0, 0, 0, 0)})
@@ -1014,7 +1156,7 @@ def build_blueprints():
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
     cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
-                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI")})
+                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI"), "menu_class": bp_class("WBP_Menu", "UI")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)

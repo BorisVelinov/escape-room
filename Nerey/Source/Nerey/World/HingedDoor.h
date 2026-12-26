@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameFramework/Actor.h"
+#include "Core/Saveable.h"
 #include "Interaction/Interactable.h"
 #include "Puzzles/PuzzleBase.h"
 #include "HingedDoor.generated.h"
@@ -11,7 +12,7 @@ class UStaticMeshComponent;
 
 /** Врата на панти, капак или чекмедже. Заключената се отваря от загадка или с предмет (карта), отключената с E (например шкаф). */
 UCLASS()
-class NEREY_API AHingedDoor : public AActor, public IInteractable, public IPuzzleReceiver
+class NEREY_API AHingedDoor : public AActor, public IInteractable, public IPuzzleReceiver, public ISaveable
 {
 	GENERATED_BODY()
 
@@ -24,6 +25,9 @@ public:
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
 	virtual void OnPuzzleResult(EPuzzleResult Result) override;
+	virtual void OnPuzzleRestored() override;
+	virtual void SaveState(FActorRecord& Record) const override;
+	virtual void LoadState(const FActorRecord& Record) override;
 
 	bool IsLocked() const { return bLocked; }
 	const UItemDefinition* GetRequiredItem() const { return RequiredItem; }
@@ -94,6 +98,8 @@ protected:
 private:
 	bool CanUnlock(const ANereyCharacter& Player) const;
 	void SetOpen(bool bNewOpen);
+	/** Веднага, без звук и движение. */
+	void PlaceOpen(bool bNewOpen);
 	void ApplyOpen();
 	void HandleProgress(int32 Progress);
 

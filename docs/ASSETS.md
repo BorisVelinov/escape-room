@@ -120,6 +120,7 @@
 | Табелите на отсеците, схемата и стрелките | `Nerey/Tools/models/passage_signs.py` |
 | Дихателният апарат, противопожарното одеяло, дрехите и фуражката на помощник-капитана, люковете | `Nerey/Tools/models/story.py` |
 | Звукът на интрото (от звуците в този списък) | `intro()` в `Nerey/Tools/make_sounds.py` |
+| Менюто, предупреждението и екраните | `build_menu()` и `build_ui()` в `Nerey/Tools/build_prototype.py`. Зад менюто е самото ниво |
 | Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |

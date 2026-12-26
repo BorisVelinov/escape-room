@@ -4,6 +4,19 @@
 #include "Engine/World.h"
 #include "Nerey.h"
 
+void APuzzleBase::RestoreSolved()
+{
+	bSolved = true;
+	HandleRestored();
+	for (AActor* Actor : Receivers)
+	{
+		if (IPuzzleReceiver* Receiver = Cast<IPuzzleReceiver>(Actor))
+		{
+			Receiver->OnPuzzleRestored();
+		}
+	}
+}
+
 void APuzzleBase::ReportResult(EPuzzleResult Result)
 {
 	if (bSolved)

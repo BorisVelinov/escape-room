@@ -44,6 +44,14 @@ void ANereyAtmosphere::OnPuzzleResult(EPuzzleResult Result)
 	}
 }
 
+void ANereyAtmosphere::OnPuzzleRestored()
+{
+	bPower = true;
+	Clearing = 1.f;
+	Fog->SetFogDensity(HazeDensity * ClearShare);
+	Hum->FadeIn(1.f, HumVolume);
+}
+
 void ANereyAtmosphere::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

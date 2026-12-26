@@ -36,6 +36,13 @@ ACodeSafe::ACodeSafe()
 	BuildPad(Hinge, { FVector(4.2, -22.0, 17.0), FVector2D(28.0, 9.0), 62.f, FVector(4.75, -13.0, 6.0), FVector(5.0, -46.0, 17.0) });
 }
 
+void ACodeSafe::HandleRestored()
+{
+	Super::HandleRestored();
+	OpenAlpha = 1.f;
+	Hinge->SetRelativeRotation(FRotator(0.0, SafeOpenAngle, 0.0));
+}
+
 void ACodeSafe::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

@@ -25,6 +25,7 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void OnPuzzleResult(EPuzzleResult Result) override;
+	virtual void OnPuzzleRestored() override;
 
 	/** true: парата прегражда пътя. */
 	bool IsActive() const { return bActive; }
@@ -92,6 +93,8 @@ protected:
 
 private:
 	void PushBack();
+	/** Спира струята и освобождава пътя. */
+	void Stop();
 
 	bool bActive = true;
 	float BurstTime = 0.f;

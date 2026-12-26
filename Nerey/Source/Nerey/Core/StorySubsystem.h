@@ -25,6 +25,9 @@ struct NEREY_API FStoryRules
 	/** Поне толкова километра от ракетите: добър край. */
 	static constexpr double SafeDistanceKm = 3.0;
 
+	/** Името на загадката за записите. Number е от 1 до 9. */
+	static FText GetPuzzleName(int32 Number);
+
 	static EEnding ChooseEscapeEnding(double DistanceKm) { return DistanceKm >= SafeDistanceKm ? EEnding::Good : EEnding::Bitter; }
 };
 

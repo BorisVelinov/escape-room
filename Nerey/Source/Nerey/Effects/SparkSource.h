@@ -20,6 +20,7 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void OnPuzzleResult(EPuzzleResult Result) override;
+	virtual void OnPuzzleRestored() override;
 
 	bool IsActive() const { return bActive; }
 

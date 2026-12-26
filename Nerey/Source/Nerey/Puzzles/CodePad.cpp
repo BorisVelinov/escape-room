@@ -104,6 +104,14 @@ bool ACodePad::PressButton(int32 Button)
 	return true;
 }
 
+void ACodePad::HandleRestored()
+{
+	Entered = Code;
+	SetPhase(EPhase::Accepted);
+	SetLamp(PadGreen, true);
+	UpdateDisplay();
+}
+
 void ACodePad::SetPhase(EPhase NewPhase)
 {
 	Phase = NewPhase;

@@ -3,6 +3,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/NereyUserSettings.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace
@@ -104,12 +105,18 @@ void ANereyLamp::OnPuzzleResult(EPuzzleResult Result)
 	}
 }
 
+void ANereyLamp::OnPuzzleRestored()
+{
+	SetMode(EMode::Steady);
+	ApplyBrightness(bEmergency ? 0.f : 1.f);
+}
+
 void ANereyLamp::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	if (SpinSpeed != 0.f && Brightness > 0.f)
 	{
-		Glass->AddLocalRotation(FRotator(0.0, 360.0 * SpinSpeed * DeltaTime, 0.0));
+		Glass->AddLocalRotation(FRotator(0.0, 360.0 * SpinSpeed * UNereyUserSettings::GetFlashShare() * DeltaTime, 0.0));
 	}
 	if (Mode == EMode::Steady)
 	{
@@ -131,6 +138,11 @@ void ANereyLamp::Tick(float DeltaTime)
 	{
 		ApplyBrightness(bTurningOn ? 1.f : 0.f);
 		Mode = EMode::Steady;
+	}
+	else if (UNereyUserSettings::IsCalm())
+	{
+		// Без примигване: плавно светва или плавно гасне.
+		ApplyBrightness(bTurningOn ? Progress : 0.4f * FMath::Sin(Progress * UE_PI));
 	}
 	else if (ModeTime >= NextFlickerTime)
 	{

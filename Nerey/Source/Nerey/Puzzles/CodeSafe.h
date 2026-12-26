@@ -17,6 +17,8 @@ public:
 	bool IsFullyOpen() const { return OpenAlpha >= 1.f; }
 
 protected:
+	virtual void HandleRestored() override;
+
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Body;
 

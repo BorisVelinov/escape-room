@@ -1,0 +1,240 @@
+#include "Core/HintSubsystem.h"
+
+#include "Core/CountdownSubsystem.h"
+#include "Core/StorySubsystem.h"
+#include "EngineUtils.h"
+#include "Inventory/InventoryComponent.h"
+#include "Inventory/ItemDefinition.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/NereyCharacter.h"
+#include "Puzzles/FusePanel.h"
+#include "Puzzles/SteamValves.h"
+#include "Puzzles/TapeRecorder.h"
+#include "World/HingedDoor.h"
+
+#define LOCTEXT_NAMESPACE "Nerey"
+
+int32 FHintRule::GetLevel(double SecondsWithoutProgress)
+{
+	int32 Level = 0;
+	while (Level < LevelCount && SecondsWithoutProgress >= Delays[Level])
+	{
+		++Level;
+	}
+	return Level;
+}
+
+FString FHintRule::SolveSteam(int32 Pressure)
+{
+	const FSteamRule Rule;
+	TArray<TPair<int32, FString>> Queue = { { Pressure, FString() } };
+	TSet<int32> Seen = { Pressure };
+	for (int32 Index = 0; Index < Queue.Num(); ++Index)
+	{
+		const TPair<int32, FString> Current = Queue[Index];
+		for (const TPair<const TCHAR*, int32>& Valve : { TPair<const TCHAR*, int32>(TEXT("А"), 5), TPair<const TCHAR*, int32>(TEXT("Б"), -3) })
+		{
+			int32 Next = Current.Key;
+			const EValveTurn Turn = Rule.Turn(Next, Valve.Value);
+			const FString Path = Current.Value + (Current.Value.IsEmpty() ? TEXT("") : TEXT(", ")) + Valve.Key;
+			if (Turn == EValveTurn::Solved)
+			{
+				return Path;
+			}
+			if (Turn == EValveTurn::Changed && !Seen.Contains(Next))
+			{
+				Seen.Add(Next);
+				Queue.Add({ Next, Path });
+			}
+		}
+	}
+	return FString();
+}
+
+double UHintSubsystem::GetWaited() const
+{
+	return StepStart < 0.0 ? 0.0 : StepStart - GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingSeconds();
+}
+
+int32 UHintSubsystem::GetLevel() const
+{
+	return FHintRule::GetLevel(GetWaited());
+}
+
+void UHintSubsystem::Ask(bool bMore)
+{
+	// Никога не прескача: решението идва само след леката и ясната.
+	const int32 Next = FMath::Min(Shown + 1, GetLevel());
+	if (Next > Shown && (bMore || Shown == 0))
+	{
+		Shown = Next;
+		++Used;
+	}
+}
+
+int32 UHintSubsystem::TakeUsedCount()
+{
+	const int32 Count = Used;
+	Used = 0;
+	return Count;
+}
+
+FText UHintSubsystem::GetText() const
+{
+	const int32 Level = GetLevel();
+	const FText Wait = Shown < FHintRule::LevelCount
+		? FText::FromString(FCountdown::Format(FHintRule::Delays[Shown] - GetWaited())) : FText::GetEmpty();
+	if (Shown == 0)
+	{
+		return FText::Format(LOCTEXT("HintNotYet", "ПОДСКАЗКА СЛЕД {0}"), Wait);
+	}
+	const FText Hint = GetHint(Shown);
+	if (Shown == FHintRule::LevelCount)
+	{
+		return Hint;
+	}
+	return Level > Shown ? FText::Format(LOCTEXT("HintMore", "{0}\nH: ОЩЕ"), Hint) : FText::Format(LOCTEXT("HintLater", "{0}\nОЩЕ СЛЕД {1}"), Hint, Wait);
+}
+
+bool UHintSubsystem::IsDone(EStep Which) const
+{
+	const int32 Progress = GetWorld()->GetSubsystem<UStorySubsystem>()->GetProgress();
+	switch (Which)
+	{
+	case EStep::FindFuses:
+	{
+		const ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		if (Progress >= 1 || !Hero)
+		{
+			return Progress >= 1;
+		}
+		TSet<int32> Found;
+		for (const UItemDefinition* Item : Hero->GetInventory()->GetItems())
+		{
+			Found.Add(Item->Value);
+		}
+		for (const AFusePanel* Panel : TActorRange<AFusePanel>(GetWorld()))
+		{
+			for (const UItemDefinition* Fuse : Panel->GetFuses())
+			{
+				Found.Add(Fuse ? Fuse->Value : 0);
+			}
+		}
+		return Found.Contains(20) && Found.Contains(35) && Found.Contains(45);
+	}
+	case EStep::FusePanel: return Progress >= 1;
+	case EStep::SafeCode: return Progress >= 2;
+	case EStep::AccessCard:
+		for (const AHingedDoor* Door : TActorRange<AHingedDoor>(GetWorld()))
+		{
+			if (Door->GetRequiredItem() && !Door->IsLocked())
+			{
+				return true;
+			}
+		}
+		return Progress >= 3;
+	case EStep::Valves: return Progress >= 3;
+	case EStep::Tape:
+		for (const ATapeRecorder* Recorder : TActorRange<ATapeRecorder>(GetWorld()))
+		{
+			if (Recorder->HasTape())
+			{
+				return true;
+			}
+		}
+		return Progress >= 4;
+	case EStep::Morse: return Progress >= 4;
+	default: return false;
+	}
+}
+
+FText UHintSubsystem::GetHint(int32 Level) const
+{
+	const auto Pick = [Level](const FText& Light, const FText& Clear, const FText& Solution) { return Level == 1 ? Light : Level == 2 ? Clear : Solution; };
+	switch (Step)
+	{
+	case EStep::FindFuses: return Pick(
+		LOCTEXT("Hint1a1", "Таблото е без бушони. Огледай целия отсек."),
+		LOCTEXT("Hint1a2", "Бушоните са по пода, на масата, на стената и в металния шкаф."),
+		LOCTEXT("Hint1a3", "35 A е в металния шкаф, 20 A на пода до масата, 45 A на пода до вратата."));
+	case EStep::FusePanel: return Pick(
+		LOCTEXT("Hint1b1", "На таблото пише какъв трябва да е общият товар."),
+		LOCTEXT("Hint1b2", "Трите бушона заедно трябва да дават точно 100 A."),
+		LOCTEXT("Hint1b3", "Сложи 20, 35 и 45 A. После дръпни главния лост."));
+	case EStep::SafeCode: return Pick(
+		LOCTEXT("Hint2a1", "Вратата напред иска карта. Потърси в каютата на капитана."),
+		LOCTEXT("Hint2a2", "Кодът на сейфа е денят на спускане на вода. Виж табелата в столовата."),
+		LOCTEXT("Hint2a3", "Кодът на сейфа е 1409."));
+	case EStep::AccessCard: return Pick(
+		LOCTEXT("Hint2b1", "В сейфа има нещо за вратата напред."),
+		LOCTEXT("Hint2b2", "Картата за достъп от сейфа отключва вратата в края на коридора."),
+		LOCTEXT("Hint2b3", "Вземи картата от сейфа и отвори с нея вратата „Коридор с пара“."));
+	case EStep::Valves:
+	{
+		// Решението е от сегашното налягане, а не от началото.
+		int32 Pressure = FSteamRule().Start;
+		for (const ASteamValves* Valves : TActorRange<ASteamValves>(GetWorld()))
+		{
+			Pressure = Valves->GetPressure();
+		}
+		return Pick(
+			LOCTEXT("Hint3a1", "На манометъра пише при какво налягане тръбата е спокойна."),
+			LOCTEXT("Hint3a2", "Трябва точно 6. Вентил А вдига с 5, вентил Б сваля с 3."),
+			FText::Format(LOCTEXT("Hint3a3", "Завърти вентилите поред: {0}."), FText::FromString(FHintRule::SolveSteam(Pressure))));
+	}
+	case EStep::Tape: return Pick(
+		LOCTEXT("Hint4a1", "Капитанът е оставил запис в радиорубката."),
+		LOCTEXT("Hint4a2", "Лентата е в чекмедже на бюрото, до магнетофона."),
+		LOCTEXT("Hint4a3", "Лентата е в средното чекмедже. Сложи я в магнетофона и натисни пуск."));
+	case EStep::Morse: return Pick(
+		LOCTEXT("Hint4b1", "След гласа има код. Филтърът чисти шума, а лампичката мига с кода."),
+		LOCTEXT("Hint4b2", "Филтърът е ясен на 4. Сравни знаците с таблицата на стената: три цифри."),
+		LOCTEXT("Hint4b3", "Кодът за терминала на ЦЕРБЕР е 725."));
+	default: return Pick(
+		LOCTEXT("Hint5a1", "Кодът отвори вратата в края на радиорубката."),
+		LOCTEXT("Hint5a2", "Обходният проход води назад, към ракетния отсек."),
+		LOCTEXT("Hint5a3", "Мини по прохода и през ракетния отсек до вратата на реактора."));
+	}
+}
+
+void UHintSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	const UCountdownSubsystem* Countdown = GetWorld()->GetSubsystem<UCountdownSubsystem>();
+	if (!Countdown->IsRunning())
+	{
+		return;
+	}
+	const EStep Before = Step;
+	while (Step != EStep::Reactor && IsDone(Step))
+	{
+		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
+	}
+	if (Step != Before || StepStart < 0.0)
+	{
+		StepStart = Countdown->GetRemainingSeconds();
+		Shown = 0;
+		bAnnounced = false;
+	}
+	if (!bAnnounced && GetLevel() > 0)
+	{
+		// Казва се веднъж на стъпка. Останалото е по желание.
+		if (ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)); Hero && Hero->GetHint().IsEmpty())
+		{
+			bAnnounced = true;
+			Hero->ShowHint(LOCTEXT("HintReady", "H: подсказка от часовника"), 6.f);
+		}
+	}
+}
+
+TStatId UHintSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UHintSubsystem, STATGROUP_Tickables);
+}
+
+bool UHintSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+#undef LOCTEXT_NAMESPACE

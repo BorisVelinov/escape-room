@@ -2,8 +2,11 @@
 
 #include "Checks/MorseListener.h"
 #include "Core/CountdownSubsystem.h"
+#include "Core/HintSubsystem.h"
 #include "Core/NereyGameMode.h"
+#include "Core/NereySave.h"
 #include "Core/NereySettings.h"
+#include "Core/NereyUserSettings.h"
 #include "Core/StorySubsystem.h"
 #include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
@@ -18,6 +21,7 @@
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
+#include "World/AlarmSpeaker.h"
 #include "World/HingedDoor.h"
 #include "World/NereyLamp.h"
 #include "World/SteamLeak.h"
@@ -637,6 +641,192 @@ bool FLossTest::RunTest(const FString&)
 	TestEqual(TEXT("Загуба при 00:00"), GameMode->GetPhase(), EGamePhase::Lost);
 	GameMode->FinishPrototype();
 	TestEqual(TEXT("След загуба няма победа"), GameMode->GetPhase(), EGamePhase::Lost);
+	return true;
+}
+
+/** Кога идват подсказките и дали решението за парата е вярно от всяко налягане. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHintRuleTest, "Nerey.Systems.HintRule", UnitFlags)
+bool FHintRuleTest::RunTest(const FString&)
+{
+	const struct { double Seconds; int32 Level; } Cases[] = { { 0.0, 0 }, { 179.0, 0 }, { 180.0, 1 }, { 299.0, 1 }, { 300.0, 2 }, { 419.0, 2 }, { 420.0, 3 }, { 3000.0, 3 } };
+	for (const auto& Case : Cases)
+	{
+		TestEqual(FString::Printf(TEXT("След %.0f секунди"), Case.Seconds), FHintRule::GetLevel(Case.Seconds), Case.Level);
+	}
+	TestTrue(TEXT("От 2 е един от двата най-къси реда"), FHintRule::SolveSteam(2) == TEXT("А, Б, А, Б") || FHintRule::SolveSteam(2) == TEXT("А, Б, Б, А"));
+	const FSteamRule Rule;
+	for (int32 Start = 0; Start <= Rule.Maximum; ++Start)
+	{
+		if (Start == Rule.Working)
+		{
+			continue;
+		}
+		int32 Pressure = Start;
+		EValveTurn Last = EValveTurn::Changed;
+		TArray<FString> Turns;
+		FHintRule::SolveSteam(Start).ParseIntoArray(Turns, TEXT(", "));
+		for (const FString& Turn : Turns)
+		{
+			TestTrue(TEXT("По пътя нищо не гърми и не заяжда"), Last == EValveTurn::Changed);
+			Last = Rule.Turn(Pressure, Turn == TEXT("А") ? 5 : -3);
+		}
+		TestTrue(FString::Printf(TEXT("От %d се стига до 6"), Start), Last == EValveTurn::Solved);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHintTest, "Nerey.Systems.Hints", UnitFlags)
+bool FHintTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UStorySubsystem* Story = World->GetSubsystem<UStorySubsystem>();
+	UCountdownSubsystem* Countdown = World->GetSubsystem<UCountdownSubsystem>();
+	UHintSubsystem* Hints = World->GetSubsystem<UHintSubsystem>();
+	Countdown->StartCountdown(3600.0);
+	Hints->Tick(0.f);
+	const auto Pass = [&](double Seconds) { Countdown->AdvanceBy(Seconds); Hints->Tick(0.f); };
+	Hints->Ask(false);
+	TestEqual(TEXT("В началото няма подсказка"), Hints->GetShown(), 0);
+	TestTrue(TEXT("Казва кога ще има"), Hints->GetText().ToString().Contains(TEXT("ПОДСКАЗКА СЛЕД 03:00")));
+	Pass(181.0);
+	TestTrue(TEXT("След 3 минути има нова"), Hints->HasNew());
+	Pass(240.0);
+	Hints->Ask(false);
+	TestEqual(TEXT("И след 7 минути първата е леката"), Hints->GetShown(), 1);
+	Hints->Ask(false);
+	TestEqual(TEXT("Без „още“ остава същата"), Hints->GetShown(), 1);
+	Hints->Ask(true);
+	Hints->Ask(true);
+	TestEqual(TEXT("Решението е третата"), Hints->GetShown(), 3);
+	Hints->Ask(true);
+	TestEqual(TEXT("След решението няма друга"), Hints->GetShown(), 3);
+	const double Before = Countdown->GetRemainingSeconds();
+	TestTrue(TEXT("Подсказките не взимат време"), Before > 3600.0 - 181.0 - 240.0 - 1.0);
+	TestEqual(TEXT("Три са ползвани"), Hints->TakeUsedCount(), 3);
+	Story->CompletePuzzle(1);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Напредъкът ги връща отначало"), Hints->GetStep() == UHintSubsystem::EStep::SafeCode && Hints->GetShown() == 0 && Hints->GetLevel() == 0);
+	Pass(421.0);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		Hints->Ask(true);
+	}
+	TestTrue(TEXT("Решението на загадка 2"), Hints->GetText().ToString().Contains(TEXT("1409")));
+	Story->CompletePuzzle(2);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("После е картата"), Hints->GetStep() == UHintSubsystem::EStep::AccessCard);
+	Story->CompletePuzzle(3);
+	Story->CompletePuzzle(4);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Накрая е пътят към реактора"), Hints->GetStep() == UHintSubsystem::EStep::Reactor);
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAlarmTest, "Nerey.Systems.Alarm", UnitFlags)
+bool FAlarmTest::RunTest(const FString&)
+{
+	const FAlarmRule Rule;
+	const auto At = [&Rule](double Minute) { return Rule.GetVolume(Minute * 60.0, 3600.0 - Minute * 60.0); };
+	TestEqual(TEXT("Първите минути"), At(1.0), Rule.First);
+	TestEqual(TEXT("После е тиха"), At(5.0), Rule.Later);
+	TestEqual(TEXT("И в средата"), At(49.0), Rule.Later);
+	TestTrue(TEXT("В последните 10 минути се усилва"), At(50.5) >= Rule.LastStart);
+	TestTrue(TEXT("Расте до края"), At(55.0) > At(51.0) && At(59.9) > At(55.0) && At(59.9) > Rule.First);
+	TestEqual(TEXT("При 00:00 е най-силна"), At(60.0), Rule.LastEnd);
+	return true;
+}
+
+/** С намалено мигане лампите светват и гаснат плавно. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCalmTest, "Nerey.Systems.Calm", UnitFlags)
+bool FCalmTest::RunTest(const FString&)
+{
+	UNereyUserSettings& Settings = UNereyUserSettings::Get();
+	const bool bBefore = Settings.bCalm;
+	for (const bool bCalm : { false, true })
+	{
+		Settings.bCalm = bCalm;
+		FTestWorldWrapper Wrapper;
+		if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+		{
+			Settings.bCalm = bBefore;
+			return false;
+		}
+		ANereyLamp* Lamp = Wrapper.GetTestWorld()->SpawnActor<ANereyLamp>();
+		float Largest = 0.f;
+		for (const EPuzzleResult Result : { EPuzzleResult::TooLow, EPuzzleResult::Solved })
+		{
+			Lamp->OnPuzzleResult(Result);
+			for (int32 Step = 0; Step < 110; ++Step)
+			{
+				const float Last = Lamp->GetBrightness();
+				Wrapper.TickTestWorld(0.02f);
+				Largest = FMath::Max(Largest, FMath::Abs(Lamp->GetBrightness() - Last));
+			}
+		}
+		TestEqual(bCalm ? TEXT("Намалено: без резки скокове") : TEXT("Обикновено: примигва"), Largest < 0.05f, bCalm);
+		TestEqual(TEXT("Накрая свети напълно"), Lamp->GetBrightness(), 1.f);
+	}
+	Settings.bCalm = bBefore;
+	return true;
+}
+
+/** Състоянието на врата, табло, сейф и магнетофон минава през записа. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRestoreTest, "Nerey.Systems.Restore", UnitFlags)
+bool FRestoreTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	const auto MakeDoor = [&](double X)
+	{
+		const FTransform Place(FVector(X, 0.0, 0.0));
+		AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Place);
+		FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+		Door->FinishSpawning(Place);
+		return Door;
+	};
+	AHingedDoor* Door = MakeDoor(0.0);
+	AHingedDoor* Untouched = MakeDoor(500.0);
+	ACodeSafe* Safe = World->SpawnActor<ACodeSafe>(FVector(1000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	ANereyLamp* Lamp = World->SpawnActor<ANereyLamp>(FVector(1500.0, 0.0, 0.0), FRotator::ZeroRotator);
+	ASteamLeak* Leak = World->SpawnActor<ASteamLeak>(FVector(2000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	ASteamValves* Valves = World->SpawnActor<ASteamValves>(FVector(2500.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Safe->AddReceiver(Door);
+	Safe->AddReceiver(Lamp);
+	Valves->AddReceiver(Leak);
+	Safe->RestoreSolved();
+	Valves->RestoreSolved();
+	TestTrue(TEXT("Сейфът е отворен и не приема код"), Safe->IsSolved() && Safe->IsFullyOpen() && !Safe->PressButton(1));
+	TestTrue(TEXT("Вратата му е отворена веднага"), Door->IsFullyOpen() && !Door->IsLocked());
+	TestEqual(TEXT("Лампата свети веднага"), Lamp->GetBrightness(), 1.f);
+	TestTrue(TEXT("Парата я няма, а налягането е 6"), !Leak->IsActive() && Leak->GetThickness() == 0.f && Valves->GetPressure() == 6);
+
+	FActorRecord Record;
+	Door->SaveState(Record);
+	Untouched->LoadState(Record);
+	TestTrue(TEXT("Врата от запис: отключена и отворена"), !Untouched->IsLocked() && Untouched->IsFullyOpen());
+	Record.Numbers = { 1, 0 };
+	Untouched->LoadState(Record);
+	TestTrue(TEXT("Врата от запис: заключена и затворена"), Untouched->IsLocked() && Untouched->IsFullyClosed());
+
+	ATapeRecorder* Recorder = World->SpawnActor<ATapeRecorder>(FVector(3000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Record.Numbers = { 1, 4 };
+	Recorder->LoadState(Record);
+	TestTrue(TEXT("Магнетофон от запис: лента и филтър 4"), Recorder->HasTape() && Recorder->GetFilter() == 4);
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("Нищо не се връща назад"), Door->IsFullyOpen() && Lamp->GetBrightness() == 1.f && !Leak->IsActive());
+	Wrapper.ForwardErrorMessages(this);
 	return true;
 }
 

@@ -5,6 +5,8 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Core/NereyUserSettings.h"
+#include "Core/SaveSubsystem.h"
 #include "Interaction/InteractionComponent.h"
 #include "Engine/Texture2D.h"
 #include "Input/Events.h"
@@ -18,6 +20,8 @@ namespace
 {
 	/** Толкова квадратчета се събират в лентата. Останалите са в инвентара. */
 	constexpr int32 BarSlots = 9;
+	/** Колко секунди стои съобщението за запис. */
+	constexpr double SaveNotice = 4.0;
 }
 
 void UItemSlotWidget::Setup(const UItemDefinition* InItem, bool bInSelected)
@@ -76,7 +80,9 @@ void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	const FText& Prompt = Current->GetInteraction()->GetPrompt();
 	PromptText->SetText(Prompt.IsEmpty() ? Prompt : FText::Format(LOCTEXT("Prompt", "[E]  {0}"), Prompt));
 	HintText->SetText(Current->GetHint());
-	SubtitleText->SetText(Current->GetSubtitle());
+	SubtitleText->SetText(UNereyUserSettings::Get().bSubtitles ? Current->GetSubtitle() : FText::GetEmpty());
+	const double SinceSave = GetWorld()->GetSubsystem<USaveSubsystem>()->GetSecondsSinceSave();
+	SaveText->SetRenderOpacity(static_cast<float>(FMath::Clamp(SaveNotice - SinceSave, 0.0, 1.0)));
 	Crosshair->SetVisibility(Current->IsAwake() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	Crosshair->SetRenderScale(FVector2D(Prompt.IsEmpty() ? 1.0 : 2.0));
 

@@ -24,6 +24,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Надписи")
 	TSoftObjectPtr<class UMaterialInterface> LabelMaterial;
 
+	/** Общи числа за материалите: Flicker намалява мигането на екраните. */
+	UPROPERTY(config, EditAnywhere, Category = "Образ")
+	TSoftObjectPtr<class UMaterialParameterCollection> ComfortParameters;
+
 	/** Най-много толкова реда се рисуват. На по-голям екран (например 4K) образът се уголемява, за да остане скоростта. */
 	UPROPERTY(config, EditAnywhere, Category = "Образ", meta = (ClampMin = "720"))
 	int32 MaxRenderHeight = 1200;

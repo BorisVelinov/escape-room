@@ -9,9 +9,12 @@ class UIntroWidget;
 class UInputAction;
 class UInputMappingContext;
 class UInventoryWidget;
+class UMenuWidget;
+class ACameraActor;
 class UScreenWidget;
 enum class EEnding : uint8;
 enum class EGamePhase : uint8;
+enum class EMenuPage : uint8;
 
 /** Интерфейсът на играча: HUD, пауза и крайните екрани. */
 UCLASS()
@@ -24,6 +27,20 @@ public:
 	void ResumeGame();
 	void RestartGame();
 	void QuitToWindows();
+
+	/** Страница от менюто. По средата на играта стои върху екрана за пауза. */
+	void OpenMenu(EMenuPage Page);
+	void CloseMenu();
+	/** Главното меню: сегашната игра остава само в записите си. */
+	void ReturnToMenu();
+	/** От главното меню: интрото и събуждането. */
+	void StartNewGame();
+	/** Отваря нивото наново и връща играта до този запис. */
+	void LoadSave(const FString& Slot);
+	UMenuWidget* GetMenu() const { return Menu; }
+
+	/** Настройките са сменени: прилага ги веднага. */
+	void ApplySettings();
 
 	/** Показва текст за четене. Времето продължава да тече, а играчът стои на място. */
 	void ShowDocument(const FText& Title, const FText& Body);
@@ -42,6 +59,7 @@ public:
 
 	/** Интрото, докато върви. */
 	UIntroWidget* GetIntro() const { return Intro; }
+	/** Направо към събуждането: и през главното меню, и през интрото. За тестовете. */
 	void SkipIntro();
 
 	/** Екранът за един от трите края. */
@@ -67,12 +85,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UIntroWidget> IntroClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UMenuWidget> MenuClass;
+
+	/** Откъде се вижда корабът зад главното меню. */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	FVector MenuViewPlace = FVector(-395.0, -95.0, -165.0);
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	FRotator MenuViewAngle = FRotator(-4.0, 12.0, 0.0);
+
 private:
 	/** Слага таван на рисуваната резолюция (виж MaxRenderHeight). */
 	void LimitRenderSize(FViewport* Viewport, uint32 Unused);
 	/** При четене и в инвентара героят стои и не се оглежда. В инвентара има и мишка. */
 	void UpdateFreeze();
 	void HandlePhaseChanged(EGamePhase Phase);
+	/** Светът чака, а мишката и клавиатурата са за този екран. */
+	void FocusOn(UUserWidget& Widget, bool bCursor);
+	void OpenMainMenu();
+	void RestoreSave(FString Slot);
 	void StartIntro();
 	void FinishIntro();
 	void ShowScreen(const FText& Title, const FText& Body, bool bCanResume);
@@ -82,6 +114,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UIntroWidget> Intro;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMenuWidget> Menu;
+
+	/** Има я само докато е отворено главното меню. */
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> MenuCamera;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UScreenWidget> Screen;

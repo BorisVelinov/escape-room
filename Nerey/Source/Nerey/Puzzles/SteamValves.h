@@ -55,6 +55,8 @@ public:
 	UPrimitiveComponent* GetValvePart(int32 Valve) const;
 
 protected:
+	virtual void HandleRestored() override;
+
 	/** А и Б: колко променя налягането всяко завъртане. */
 	UPROPERTY(EditAnywhere, Category = "Puzzle")
 	TArray<int32> Steps = { 5, -3 };

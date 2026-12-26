@@ -3,6 +3,7 @@
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/NereySave.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
@@ -173,13 +174,33 @@ void ATapeRecorder::InsertTape(ANereyCharacter& Player)
 {
 	if (TapeItem && Player.GetInventory()->Remove(TapeItem))
 	{
-		bHasTape = true;
-		for (UStaticMeshComponent* Reel : Reels)
-		{
-			Reel->SetVisibility(true);
-		}
-		TapePath->SetVisibility(true);
+		SetTape(true);
 		UGameplayStatics::PlaySoundAtLocation(this, TapeSound, Body->GetComponentLocation());
+	}
+}
+
+void ATapeRecorder::SetTape(bool bInserted)
+{
+	bHasTape = bInserted;
+	for (UStaticMeshComponent* Reel : Reels)
+	{
+		Reel->SetVisibility(bInserted);
+	}
+	TapePath->SetVisibility(bInserted);
+}
+
+void ATapeRecorder::SaveState(FActorRecord& Record) const
+{
+	Record.Numbers = { bHasTape ? 1 : 0, Filter };
+}
+
+void ATapeRecorder::LoadState(const FActorRecord& Record)
+{
+	if (Record.Numbers.Num() == 2)
+	{
+		SetTape(Record.Numbers[0] != 0);
+		Filter = FMath::Clamp(Record.Numbers[1], 1, FTapeFilter::Positions);
+		KnobAxis->SetRelativeRotation(FRotator(0.0, 0.0, -KnobAngle(Filter)));
 	}
 }
 

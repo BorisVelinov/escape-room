@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Checks/GraphicsParam.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -126,6 +127,7 @@ public:
 		}
 		if (Index < 0)
 		{
+			ApplyGraphicsParam(*CastChecked<ANereyPlayerController>(Player));
 			GEngine->GameViewport->RemoveAllViewportWidgets();
 			Hero->GetCharacterMovement()->DisableMovement();
 			Hero->GetWatch()->Toggle();
