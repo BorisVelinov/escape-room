@@ -43,7 +43,7 @@
 <polyline points="720.0,248.0 1214.4,248.0" fill="none" stroke="#1f5fae" stroke-width="1.6" stroke-dasharray="6 4"/>
 <polyline points="857.6,296.0 892.8,248.0" fill="none" stroke="#a33" stroke-width="3" />
 <polyline points="1222.4,248.0 1222.4,200.0" fill="none" stroke="#a33" stroke-width="3" />
-<polyline points="572.8,248.0 572.8,296.0" fill="none" stroke="#a33" stroke-width="3" />
+<polyline points="574.1,248.0 574.1,296.0" fill="none" stroke="#a33" stroke-width="3" />
 <polyline points="1188.0,164.8 1188.0,137.6" fill="none" stroke="#a33" stroke-width="3" />
 <text x="254.4" y="354.0" font-size="12" text-anchor="middle" fill="#111" font-weight="bold">ТУРБИНЕН</text>
 <text x="449.6" y="354.0" font-size="12" text-anchor="middle" fill="#111" font-weight="bold">РЕАКТОРЕН</text>

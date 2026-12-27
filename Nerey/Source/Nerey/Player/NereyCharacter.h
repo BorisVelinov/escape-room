@@ -70,6 +70,11 @@ public:
 	/** Това, което се вижда долу на екрана. */
 	const FText& GetShownSubtitle() const;
 
+	/** true: играчът държи E натиснат. На пауза и при загубен фокус само по себе си става false. */
+	bool IsUseHeld() const { return GFrameCounter <= UseFrame + 2; }
+	/** Вика се на всеки кадър, докато E е натиснат. */
+	void HoldUse() { UseFrame = GFrameCounter; }
+
 	/** Часовникът записва кода, защото трябва и по-късно. */
 	void RememberCode(const FString& Code);
 
@@ -167,6 +172,8 @@ private:
 	FVector SafePlaces[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	float SafeTime = 0.f;
 	bool bHasSafePlace = false;
+
+	uint64 UseFrame = 0;
 
 	FText Hint;
 	FText Subtitle;

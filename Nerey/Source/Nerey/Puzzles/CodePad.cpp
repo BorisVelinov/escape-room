@@ -66,7 +66,7 @@ FText ACodePad::GetShownText() const { return Display->Text; }
 FText ACodePad::GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const
 {
 	const int32 Button = Buttons.IndexOfByKey(Part);
-	if (Button == INDEX_NONE || Phase != EPhase::Typing)
+	if (Button == INDEX_NONE || Phase != EPhase::Typing || !CanType())
 	{
 		return FText::GetEmpty();
 	}
@@ -83,7 +83,7 @@ void ACodePad::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 
 bool ACodePad::PressButton(int32 Button)
 {
-	if (Phase != EPhase::Typing || Button < 0 || Button >= ButtonCount)
+	if (Phase != EPhase::Typing || !CanType() || Button < 0 || Button >= ButtonCount)
 	{
 		return false;
 	}
@@ -110,6 +110,15 @@ void ACodePad::HandleRestored()
 	SetPhase(EPhase::Accepted);
 	SetLamp(PadGreen, true);
 	UpdateDisplay();
+}
+
+void ACodePad::ClearEntered()
+{
+	if (Phase == EPhase::Typing)
+	{
+		Entered.Reset();
+		UpdateDisplay();
+	}
 }
 
 void ACodePad::SetPhase(EPhase NewPhase)
@@ -167,7 +176,7 @@ void ACodePad::Tick(float DeltaTime)
 		{
 			HandleAccepted();
 		}
-		ReportResult(bRight ? EPuzzleResult::Solved : EPuzzleResult::Wrong);
+		HandleChecked(bRight);
 	}
 	else if (Phase == EPhase::Error && PhaseTime >= ErrorTime)
 	{

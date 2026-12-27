@@ -60,6 +60,10 @@ CABINETS += [
 RADIO_DESK = {"x": (2186, 2400), "y": (62, 119), "top": 74, "pedestal": 2206}
 for k, (z, height) in enumerate(((60, 17), (41, 17), (18, 25))):
     CABINETS.append(Cabinet(f"Radio_Drawer_{k + 1}", "Radio", "+y", 64, RADIO_DESK["pedestal"], z, 28, height, "Wood", "drawer", 50, 32))
+# Ракетният отсек: редица от 6 шкафа. Отключва се само четвъртият.
+MISSILE_LOCKERS = {"front": -509, "first": -470, "step": 40, "count": 6}
+for k in range(MISSILE_LOCKERS["count"]):
+    CABINETS.append(Cabinet(f"Missile_Locker_{k + 1}", "Missile", "+x", MISSILE_LOCKERS["front"], MISSILE_LOCKERS["first"] + MISSILE_LOCKERS["step"] * k, 93, 37, 168, "Metal", "L"))
 BY_NAME = {c.name: c for c in CABINETS}
 
 # Горният сандък в електроотсека: център, завъртане и височина на ръба, където е капакът.

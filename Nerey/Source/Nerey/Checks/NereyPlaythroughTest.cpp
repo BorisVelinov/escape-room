@@ -43,6 +43,7 @@
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/MissileConsole.h"
 #include "Puzzles/ReactorConsole.h"
 #include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
@@ -134,7 +135,7 @@ namespace
 
 	AHingedDoor* GetSteamDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetRequiredItem() != nullptr; });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return GetNameSafe(D.GetRequiredItem()) == TEXT("DA_AccessCard"); });
 	}
 
 	ASteamValves* GetValves()
@@ -183,6 +184,21 @@ namespace
 		return FindActor<AReactorConsole>([](AReactorConsole&) { return true; });
 	}
 
+	AMissileConsole* GetLaunch()
+	{
+		return FindActor<AMissileConsole>([](AMissileConsole&) { return true; });
+	}
+
+	AHingedDoor* GetLocker(int32 Number)
+	{
+		return FindActor<AHingedDoor>([Number](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -509.6, 3.0) && FMath::IsNearlyEqual(D.GetActorLocation().Y, -488.5 + 40.0 * (Number - 1), 3.0); });
+	}
+
+	AHingedDoor* GetBallastHatch()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1423.0, 5.0) && FMath::IsNearlyEqual(D.GetActorLocation().Y, -400.0, 5.0); });
+	}
+
 	/** Средното чекмедже на бюрото в радиорубката. */
 	AHingedDoor* GetTapeDrawer()
 	{
@@ -221,7 +237,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, IntroOnly, SystemsOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -268,6 +284,7 @@ public:
 		case ERoute::RadioOnly: BuildRadioSteps(); break;
 		case ERoute::BypassOnly: BuildBypassSteps(); break;
 		case ERoute::ReactorOnly: BuildReactorSteps(); break;
+		case ERoute::MissileOnly: BuildMissileSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
 		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
 		default: BuildSteps(); break;
@@ -283,6 +300,7 @@ public:
 			ReportFrameTime(TEXT("Radio room"), RadioTimes);
 			ReportFrameTime(TEXT("Bypass and missile room"), BypassTimes);
 			ReportFrameTime(TEXT("Reactor"), ReactorTimes);
+			ReportFrameTime(TEXT("Missile console"), MissileTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -294,6 +312,10 @@ public:
 		if (bBypassPart)
 		{
 			BypassTimes.Add(FApp::GetDeltaTime());
+		}
+		if (bMissilePart)
+		{
+			MissileTimes.Add(FApp::GetDeltaTime());
 		}
 		if (bReactorPart)
 		{
@@ -1085,7 +1107,7 @@ private:
 			return Red == 5;
 		});
 		WalkTo(TEXT("мястото до решетката"), [] { return FVector(-1070.0, -232.0, 100.0); }, 8.f);
-		Do(TEXT("поглед към помощник-капитана"), [] { AimAt(FVector(-1200.0, -430.0, 20.0)); });
+		Do(TEXT("поглед към помощник-капитана"), [] { AimAt(FVector(-1500.0, -400.0, 20.0)); });
 		Wait(0.6);
 		TakeShot(TEXT("75b_officer"));
 		WalkTo(TEXT("мястото пред решетката"), [] { return FVector(-1000.0, -225.0, 100.0); }, 10.f);
@@ -1299,13 +1321,193 @@ private:
 		Wait(0.6);
 		TakeShot(TEXT("91_grille_open"));
 		Check(TEXT("Пред решетката играта още върви"), [] { return GetPhase() == EGamePhase::Playing; });
-		Do(TEXT("тръгва към пулта"), [] { AimAt(FVector(-1000.0, -470.0, 160.0)); SendKey(EKeys::W, IE_Pressed); });
+	}
+
+	void Choose(const TCHAR* AssetName)
+	{
+		Add(FString(TEXT("избор на ")) + AssetName, [AssetName](double)
+		{
+			if (GetNameSafe(GetHero()->GetInventory()->GetSelected()) == AssetName)
+			{
+				return true;
+			}
+			SendKey(EKeys::MouseWheelAxis, IE_Axis, -1.f);
+			return false;
+		}, 5.0);
+	}
+
+	/** Гледа към ключалката и натиска E, без да го пуска. */
+	void HoldKey(int32 Lock)
+	{
+		Do(TEXT("поглед към ключа"), [Lock] { AimAt(GetLaunch()->GetLockPart(Lock)->Bounds.Origin); });
+		Wait(0.25);
+		Check(TEXT("Ключалката е под мерника"), [Lock] { return GetHero()->GetInteraction()->GetFocusedPart() == GetLaunch()->GetLockPart(Lock); });
+		Do(TEXT("държи E"), [] { SendKey(EKeys::E, IE_Pressed); });
+	}
+
+	void ReleaseKey()
+	{
+		Do(TEXT("пуска E"), [] { SendKey(EKeys::E, IE_Released); });
+	}
+
+	void UseLock(int32 Lock)
+	{
+		Use(FString::Printf(TEXT("ключалка %d"), Lock + 1), [Lock] { return GetLaunch()->GetLockPart(Lock)->Bounds.Origin; }, [Lock](UPrimitiveComponent* Part) { return Part == GetLaunch()->GetLockPart(Lock); });
+	}
+
+	void UseSwitch(int32 Missile)
+	{
+		Use(FString::Printf(TEXT("ракета %d"), Missile), [Missile] { return GetLaunch()->GetSwitchPart(Missile)->GetComponentLocation(); }, [Missile](UPrimitiveComponent* Part) { return Part == GetLaunch()->GetSwitchPart(Missile); });
+	}
+
+	/** Загадка 6 от пътеката пред решетката до люка, с всички грешки по пътя. */
+	void PlayPuzzle6()
+	{
+		const auto Says = [](const TCHAR* Text) { return [Text] { return GetLaunch()->GetShownText().ToString().Contains(Text); }; };
+		Do(TEXT("начало на ракетния пулт"), [this] { bMissilePart = true; });
+		Check(TEXT("Ключ 1 е у играча, а пултът има ток"), [] { return HasItem(TEXT("DA_Key_1")) && GetLaunch()->HasPower(); });
+
+		// Помощник-капитанът: в дъното, откъм реактора.
+		WalkTo(TEXT("пътеката"), [] { return FVector(-1000.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("края на пътеката"), [] { return FVector(-1550.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("помощник-капитана"), [] { return FVector(-1550.0, -270.0, 100.0); }, 12.f);
+		PickUp(TEXT("DA_Locker_Tag"), TEXT("b1_officer"), 1000.f);
+		// Сандъкът с каиша и отвертката е от другата страна.
+		WalkTo(TEXT("обратно"), [] { return FVector(-1550.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("сандъка"), [] { return FVector(-1560.0, 390.0, 100.0); }, 15.f);
+		PickUp(TEXT("DA_Strap"), TEXT("b2_crate"), 1000.f);
+		PickUp(TEXT("DA_Long_Screwdriver"), nullptr, 1000.f);
+		WalkTo(TEXT("пътеката по борда"), [] { return FVector(-1000.0, 400.0, 100.0); }, 15.f);
+		WalkTo(TEXT("края на борда"), [] { return FVector(-600.0, 400.0, 100.0); }, 15.f);
+		WalkTo(TEXT("шкафовете"), [] { return FVector(-600.0, -340.0, 100.0); }, 15.f);
+		Do(TEXT("поглед към шкафовете"), [] { AimAt(FVector(-509.0, -370.0, 110.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("b3_lockers"));
+		Use(TEXT("шкаф 3"), [] { return FVector(-509.0, -390.0, 110.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetLocker(3); });
+		Wait(0.3);
+		Check(TEXT("Шкаф 3 не се отваря с ключа за 4"), [] { return GetLocker(3)->IsLocked() && GetLocker(3)->IsFullyClosed(); });
+		Use(TEXT("шкаф 4"), [] { return FVector(-509.0, -350.0, 110.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetLocker(4); });
+		Wait(1.2);
+		Check(TEXT("Отваря се само шкаф 4"), []
+		{
+			int32 Open = 0;
+			for (int32 Number = 1; Number <= 6; ++Number) { Open += GetLocker(Number)->IsFullyOpen() ? 1 : 0; }
+			return Open == 1 && GetLocker(4)->IsFullyOpen();
+		});
+		PickUp(TEXT("DA_Key_2"), TEXT("b4_locker_4"), 1000.f);
+		PickUp(TEXT("DA_Officer_Note"), nullptr, 1000.f);
+		Wait(0.4);
+		Check(TEXT("Бележката"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->GetBody().ToString() == TEXT("Затова винаги сме двама."); });
+		TakeShot(TEXT("b5_note"));
+		Tap(EKeys::E);
+		WalkTo(TEXT("койката"), [] { return FVector(-690.0, -385.0, 100.0); }, 12.f);
+		PickUp(TEXT("DA_Bunk_Spring"), TEXT("b6_bunk"), 1000.f);
+
+		// През решетката до ключ 1.
+		WalkTo(TEXT("покрай койката"), [] { return FVector(-600.0, -340.0, 100.0); }, 12.f);
+		WalkTo(TEXT("покрай шахтата"), [] { return FVector(-620.0, 0.0, 100.0); }, 12.f);
+		WalkTo(TEXT("пътеката"), [] { return FVector(-990.0, 0.0, 100.0); }, 12.f);
+		WalkTo(TEXT("зад решетката"), [] { return FVector(-990.0, -365.0, 100.0); }, 12.f);
+		Check(TEXT("При пулта играта продължава"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+		Do(TEXT("поглед към екрана"), [] { AimAt(FVector(-1120.0, -476.0, 135.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("b7_console"));
+		WalkTo(TEXT("ключ 1"), [] { return FVector(-1270.0, -372.0, 100.0); }, 10.f);
+		UseLock(0);
+		Check(TEXT("Ключ 1 е в пулта"), [] { return GetLaunch()->HasKey(0) && !HasItem(TEXT("DA_Key_1")); });
+		Choose(TEXT("DA_Locker_Tag"));
+		HoldKey(0);
+		Wait(1.0);
+		Check(TEXT("Само с един ключ: чака се вторият"), Says(TEXT("ЧАКА СЕ")));
+		TakeShot(TEXT("b8_one_key"));
+		ReleaseKey();
+		Wait(0.8);
+		Check(TEXT("Пуснатият ключ се връща"), [] { return !GetLaunch()->IsTurned(0); });
+		for (const TCHAR* Wrong : { TEXT("DA_Strap"), TEXT("DA_Long_Screwdriver") })
+		{
+			Choose(Wrong);
+			UseLock(0);
+			Wait(0.7);
+			Check(TEXT("Предметът държи за малко"), [Wrong] { return GetLaunch()->GetHolder() != EKeyHolder::None && !HasItem(Wrong); });
+			TakeShot(FCString::Strcmp(Wrong, TEXT("DA_Strap")) == 0 ? TEXT("b9_strap") : TEXT("b9_screwdriver"));
+			Wait(2.0);
+			Check(TEXT("После пуска и е пак в инвентара"), [Wrong] { return GetLaunch()->GetHolder() == EKeyHolder::None && HasItem(Wrong) && !GetLaunch()->IsTurned(0); });
+		}
+		Choose(TEXT("DA_Bunk_Spring"));
+		UseLock(0);
+		Wait(1.5);
+		Check(TEXT("Пружината държи ключа"), [] { return GetLaunch()->IsTurned(0) && GetLaunch()->GetHolder() == EKeyHolder::Spring; });
+		TakeShot(TEXT("b10_spring"));
+		WalkTo(TEXT("ключ 2"), [] { return FVector(-890.0, -372.0, 100.0); }, 10.f);
+		UseLock(1);
+		HoldKey(1);
+		Wait(1.2);
+		TakeShot(TEXT("b11_two_keys"));
+		Add(TEXT("пултът се отключва"), [](double) { return GetLaunch()->GetLaunchLock().IsOpen(); }, 4.0);
+		ReleaseKey();
+
+		// Времето изтича веднъж.
+		Do(TEXT("чака 60-те секунди"), [this] { SavedClock = FPlatformTime::Seconds(); });
+		Add(TEXT("времето изтича"), [](double) { return !GetLaunch()->GetLaunchLock().IsOpen(); }, 63.0);
+		Check(TEXT("Били са 60 секунди, а пружината стои"), [this] { return FMath::IsNearlyEqual(FPlatformTime::Seconds() - SavedClock, 60.0, 1.5) && GetLaunch()->IsTurned(0); });
+		HoldKey(1);
+		Add(TEXT("пак се отключва само с ключ 2"), [](double) { return GetLaunch()->GetLaunchLock().IsOpen(); }, 5.0);
+		ReleaseKey();
+
+		WalkTo(TEXT("клавиатурата"), [] { return FVector(-1060.0, -372.0, 100.0); }, 10.f);
+		const auto Pad = [] { return static_cast<ACodePad*>(GetLaunch()); };
+		EnterCode(TEXT("572"), Pad);
+		Wait(0.5);
+		Check(TEXT("Грешният код блокира"), [] { return GetLaunch()->IsShowingError(); });
+		TakeShot(TEXT("b12_wrong_code"));
+		Add(TEXT("освобождава се за 5 секунди"), [](double) { return !GetLaunch()->IsShowingError(); }, 5.5);
+		EnterCode(TEXT("725"), Pad);
+		Wait(0.6);
+		Check(TEXT("725 е приет"), [] { return GetLaunch()->IsCodeAccepted() && !GetLaunch()->IsSolved(); });
+		WalkTo(TEXT("превключвателите"), [] { return FVector(-990.0, -372.0, 100.0); }, 8.f);
+		Wait(0.4);
+		for (const int32 Missile : { 3, 1, 4, 2 })
+		{
+			UseSwitch(Missile);
+		}
+		Check(TEXT("Редът на изстрелване не ги спира: всички се връщат"), [] { return !GetLaunch()->IsSolved() && GetLaunch()->GetOrder().IsEmpty(); });
+		UseSwitch(2);
+		UseSwitch(4);
+		TakeShot(TEXT("b13_switches"));
+		UseSwitch(1);
+		UseSwitch(3);
+		Check(TEXT("Изстрелването е спряно"), [] { return GetLaunch()->IsSolved() && GetGameWorld()->GetSubsystem<UStorySubsystem>()->IsLaunchStopped(); });
+		Check(TEXT("Има запис след загадка 6"), [] { return GetSaves()->GetLastSlot().EndsWith(TEXT("_6")) && GetSaves()->GetSecondsSinceSave() < 2.0; });
+		Wait(1.4);
+		Check(TEXT("Часовникът казва същото и се побира, а таймерът тече"), []
+		{
+			return GetHero()->GetWatch()->IsRaised() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("РАКЕТИТЕ СА НА БОРДА"))
+				&& GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit() && GetCountdown()->IsRunning() && GetPhase() == EGamePhase::Playing;
+		});
+		TakeShot(TEXT("b14_watch"));
+		Tap(EKeys::Tab);
+		Add(TEXT("люкът се отваря"), [](double) { return GetBallastHatch()->IsFullyOpen(); }, 9.0);
+		Do(TEXT("поглед към екрана"), [] { AimAt(FVector(-1120.0, -476.0, 135.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("b15_cancelled"));
+		Do(TEXT("край на ракетния пулт"), [this] { bMissilePart = false; });
+	}
+
+	/** През отворения люк. */
+	void ClimbDown()
+	{
+		WalkTo(TEXT("люка"), [] { return FVector(-1270.0, -395.0, 100.0); }, 10.f);
+		Do(TEXT("поглед в люка"), [] { AimAt(FVector(-1362.0, -400.0, -20.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("b16_hatch"));
+		Check(TEXT("Преди люка играта още върви"), [] { return GetPhase() == EGamePhase::Playing; });
+		Do(TEXT("тръгва към люка"), [] { AimAt(FVector(-1362.0, -400.0, 165.0)); SendKey(EKeys::W, IE_Pressed); });
 		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
 		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
 		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
-		Check(TEXT("Краят е зад решетката, пред ракетния пулт"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.Y < -310.0 && Place.Y > -438.0 && FMath::Abs(Place.X + 1000.0) < 60.0; });
+		Check(TEXT("Краят е под люка към баласта"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.Z < 0.0 && FVector::Dist2D(Place, FVector(-1362.0, -400.0, 0.0)) < 30.0; });
 	}
 
 	void WalkToTheEnd()
@@ -1314,6 +1516,8 @@ private:
 		EnterReactor();
 		PlayPuzzle5(false);
 		WalkToTheConsole();
+		PlayPuzzle6();
+		ClimbDown();
 	}
 
 	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. Solved: колко загадки са зад него. */
@@ -1342,6 +1546,9 @@ private:
 				// Радиорубката е прескочена: картата е у играча, а думата е позната.
 				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_ReactorCard.DA_ReactorCard")));
 				PhoneWord = GetLock()->GetWord();
+				// Каютата също: ключ 1 е от сейфа.
+				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Key_1.DA_Key_1")));
+				GetHero()->RememberCode(TEXT("725"));
 			}
 		});
 		Wait(1.5);
@@ -1386,6 +1593,15 @@ private:
 		WalkToTheConsole();
 	}
 
+	void BuildMissileSteps()
+	{
+		SkipTo(FVector(-1000.0, 0.0, 92.0), 5);
+		Do(TEXT("токът от реактора"), [] { GetReactor()->RestoreSolved(); GetGrilleDoor()->Interact(*GetHero(), nullptr); });
+		Wait(1.0);
+		PlayPuzzle6();
+		ClimbDown();
+	}
+
 	/** Цялото интро без прескачане, екраните за трите края и важните предмети. */
 	void BuildIntroSteps()
 	{
@@ -1416,7 +1632,8 @@ private:
 		TakeShot(TEXT("04b_breather"));
 		Check(TEXT("Важните предмети са в нивото точно по веднъж"), []
 		{
-			for (const TCHAR* Name : { TEXT("DA_Fuse_20"), TEXT("DA_Fuse_35"), TEXT("DA_Fuse_45"), TEXT("DA_Key_1"), TEXT("DA_AccessCard"), TEXT("DA_Logbook"), TEXT("DA_Tape"), TEXT("DA_Tape_2"), TEXT("DA_ReactorCard"), TEXT("DA_Phone"), TEXT("DA_Flashlight") })
+			for (const TCHAR* Name : { TEXT("DA_Fuse_20"), TEXT("DA_Fuse_35"), TEXT("DA_Fuse_45"), TEXT("DA_Key_1"), TEXT("DA_AccessCard"), TEXT("DA_Logbook"), TEXT("DA_Tape"), TEXT("DA_Tape_2"), TEXT("DA_ReactorCard"), TEXT("DA_Phone"), TEXT("DA_Flashlight"),
+				TEXT("DA_Locker_Tag"), TEXT("DA_Key_2"), TEXT("DA_Bunk_Spring"), TEXT("DA_Strap"), TEXT("DA_Long_Screwdriver") })
 			{
 				int32 Count = 0;
 				for (AItemPickup* Pickup : TActorRange<AItemPickup>(GetGameWorld()))
@@ -1751,6 +1968,44 @@ private:
 		Wait(0.7);
 		TakeShot(TEXT("s15_restored_reactor"));
 
+		// Загадка 6 и записът след нея. Ключовете и пружината се дават направо.
+		Do(TEXT("при ключ 1"), []
+		{
+			GetHero()->SetActorLocation(FVector(-1270.0, -372.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics);
+			for (const TCHAR* Name : { TEXT("DA_Key_1"), TEXT("DA_Key_2"), TEXT("DA_Bunk_Spring") })
+			{
+				if (!HasItem(Name)) { GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, *FString::Printf(TEXT("/Game/Nerey/Items/%s.%s"), Name, Name))); }
+			}
+		});
+		Wait(0.4);
+		UseLock(0);
+		Choose(TEXT("DA_Bunk_Spring"));
+		UseLock(0);
+		Do(TEXT("при ключ 2"), [] { GetHero()->SetActorLocation(FVector(-890.0, -372.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics); });
+		Wait(0.4);
+		UseLock(1);
+		HoldKey(1);
+		Add(TEXT("пултът е отключен"), [](double) { return GetLaunch()->GetLaunchLock().IsOpen(); }, 5.0);
+		ReleaseKey();
+		Do(TEXT("код"), [] { for (const int32 Digit : { 7, 2, 5 }) { GetLaunch()->PressButton(Digit); } });
+		Add(TEXT("кодът е приет"), [](double) { return GetLaunch()->IsCodeAccepted(); }, 2.0);
+		Do(TEXT("превключвателите"), [] { for (const int32 Missile : { 2, 4, 1, 3 }) { GetLaunch()->FlipSwitch(Missile); } });
+		Check(TEXT("Загадка 6 има запис"), [this] { SecondSlot = GetSaves()->GetLastSlot(); return GetLaunch()->IsSolved() && SecondSlot.EndsWith(TEXT("_6")); });
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("От записа изстрелването е спряно, ключовете са в пулта, а люкът е отворен"), []
+		{
+			return GetLaunch()->IsSolved() && GetLaunch()->IsTurned(0) && GetLaunch()->HasKey(1) && !HasItem(TEXT("DA_Key_1")) && !HasItem(TEXT("DA_Bunk_Spring"))
+				&& GetBallastHatch()->IsFullyOpen() && GetGameWorld()->GetSubsystem<UStorySubsystem>()->IsLaunchStopped();
+		});
+		Check(TEXT("И часовникът го помни"), [] { return GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ИЗСТРЕЛВАНЕ: ОТМЕНЕНО")); });
+		Do(TEXT("поглед към пулта"), [] { AimAt(FVector(-1080.0, -476.0, 135.0)); });
+		Wait(0.7);
+		TakeShot(TEXT("s16_restored_launch"));
+
 		// Последните 10 минути.
 		Do(TEXT("последните минути"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 60.0); });
 		Wait(3.0);
@@ -2005,7 +2260,7 @@ private:
 		Check(TEXT("Историята е стигнала до загадка 4"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 4; });
 		StopRecording(TEXT("Playthrough"));
 		WalkToTheEnd();
-		Check(TEXT("Загадки 1 до 5 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 5; });
+		Check(TEXT("Загадки 1 до 6 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 6; });
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 
 		// Рестарт и загуба.
@@ -2048,6 +2303,7 @@ private:
 	TArray<double> RadioTimes;
 	TArray<double> BypassTimes;
 	TArray<double> ReactorTimes;
+	TArray<double> MissileTimes;
 	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
@@ -2072,6 +2328,7 @@ private:
 	bool bRadioPart = false;
 	bool bBypassPart = false;
 	bool bReactorPart = false;
+	bool bMissilePart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -2119,6 +2376,14 @@ bool FReactorPlayTest::RunTest(const FString&)
 }
 
 /** Меню, настройки, подсказки, записи и аларма. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMissilePlayTest, "Nerey.Missile", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMissilePlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::MissileOnly));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSystemsPlayTest, "Nerey.Menu", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FSystemsPlayTest::RunTest(const FString&)
 {

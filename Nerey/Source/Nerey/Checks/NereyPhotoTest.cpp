@@ -30,6 +30,7 @@
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/FusePanel.h"
+#include "Core/StorySubsystem.h"
 #include "Puzzles/ReactorConsole.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
@@ -100,8 +101,28 @@ namespace
 		{ TEXT("t_bypass_middle"), FVector(1600.0, 432.0, 90.0), FVector(900.0, 425.0, 115.0) },
 		{ TEXT("t_bypass_back"), FVector(200.0, 432.0, 90.0), FVector(1000.0, 440.0, 120.0) },
 		{ TEXT("q_vestibule_left"), FVector(2600.0, 60.0, 90.0), FVector(2540.0, -150.0, 110.0) },
+		{ TEXT("m6_console"), FVector(-1000.0, -310.0, 90.0), FVector(-1100.0, -500.0, 115.0) },
+		{ TEXT("m6_lock1"), FVector(-1250.0, -340.0, 90.0), FVector(-1290.0, -480.0, 110.0) },
+		{ TEXT("m6_lock2"), FVector(-900.0, -340.0, 90.0), FVector(-880.0, -480.0, 110.0) },
+		{ TEXT("m6_bunk"), FVector(-620.0, -330.0, 90.0), FVector(-780.0, -470.0, 40.0) },
+		{ TEXT("m6_lockers"), FVector(-660.0, -330.0, 90.0), FVector(-480.0, -370.0, 100.0) },
+		{ TEXT("m6_officer"), FVector(-1520.0, -270.0, 90.0), FVector(-1570.0, -420.0, 10.0) },
+		{ TEXT("m6_crate"), FVector(-1500.0, 370.0, 90.0), FVector(-1560.0, 465.0, 45.0) },
+		{ TEXT("m6_hatch"), FVector(-1260.0, -350.0, 90.0), FVector(-1375.0, -400.0, 5.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
+
+	/** Шкафовете и предметите на загадка 6 са зад ключ. Тук той не е нужен. */
+	void UnlockLockers(UWorld* World)
+	{
+		for (AHingedDoor* Door : TActorRange<AHingedDoor>(World))
+		{
+			if (GetNameSafe(Door->GetRequiredItem()) == TEXT("DA_Locker_Tag"))
+			{
+				FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, false);
+			}
+		}
+	}
 
 	void SkipPhotoIntro(APlayerController* Player)
 	{
@@ -210,6 +231,10 @@ private:
 			for (AReactorConsole* Console : TActorRange<AReactorConsole>(World))
 			{
 				Console->RestoreSolved();
+				for (int32 Number = 1; Number <= Console->GetPuzzleNumber(); ++Number)
+				{
+					World->GetSubsystem<UStorySubsystem>()->CompletePuzzle(Number);
+				}
 			}
 		}
 	}
@@ -840,6 +865,7 @@ public:
 		}
 		if (Stage == 1)
 		{
+			UnlockLockers(World);
 			for (AHingedDoor* Door : TActorRange<AHingedDoor>(World))
 			{
 				if (!Door->IsLocked())
@@ -884,6 +910,7 @@ public:
 			{ TEXT("d_exit"), FVector(140.0, 30.0, -210.0), FVector(340.0, -20.0, -200.0) },
 			{ TEXT("e_wardrobe"), FVector(905.0, 240.0, 90.0), FVector(965.0, 140.0, 95.0) },
 			{ TEXT("f_canteen_in"), FVector(865.0, -125.0, 90.0), FVector(880.0, -300.0, 70.0) },
+			{ TEXT("g_lockers"), FVector(-600.0, -350.0, 90.0), FVector(-480.0, -350.0, 90.0) },
 			{ TEXT("a_books"), FVector(866.0, 240.0, 90.0), FVector(860.0, 320.0, 178.0) },
 		};
 		if (bPlaced)

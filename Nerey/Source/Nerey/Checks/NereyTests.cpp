@@ -9,6 +9,7 @@
 #include "Core/NereyUserSettings.h"
 #include "Core/StorySubsystem.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Engine/StaticMesh.h"
@@ -19,12 +20,14 @@
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/MissileConsole.h"
 #include "Puzzles/MorseCode.h"
 #include "Puzzles/ReactorConsole.h"
 #include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
+#include "UObject/StrongObjectPtr.h"
 #include "World/AlarmSpeaker.h"
 #include "World/HingedDoor.h"
 #include "World/NereyLamp.h"
@@ -895,6 +898,255 @@ bool FReactorLockTest::RunTest(const FString&)
 	return true;
 }
 
+/** Всички 24 реда на превключвателите: верен е само 2, 4, 1, 3. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLaunchRuleTest, "Nerey.Puzzle6.Rule", UnitFlags)
+bool FLaunchRuleTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("Редът на екрана"), FLaunchRule::GetLaunchText(), FString(TEXT("3 – 1 – 4 – 2")));
+	int32 Count = 0;
+	TArray<TArray<int32>> Right;
+	for (int32 A = 1; A <= 4; ++A)
+	{
+		for (int32 B = 1; B <= 4; ++B)
+		{
+			for (int32 C = 1; C <= 4; ++C)
+			{
+				const int32 D = 10 - A - B - C;
+				if (A == B || A == C || B == C || D < 1 || D > 4 || D == A || D == B || D == C)
+				{
+					continue;
+				}
+				++Count;
+				if (FLaunchRule::IsRightOrder({ A, B, C, D }))
+				{
+					Right.Add({ A, B, C, D });
+				}
+			}
+		}
+	}
+	TestEqual(TEXT("Проверени редове"), Count, 24);
+	TestTrue(TEXT("Верен е само 2, 4, 1, 3"), Right.Num() == 1 && Right[0] == TArray<int32>({ 2, 4, 1, 3 }));
+	TestFalse(TEXT("Непълният ред не е верен"), FLaunchRule::IsRightOrder({ 2, 4, 1 }));
+
+	FLaunchLock Lock;
+	TestTrue(TEXT("2.75 секунди не стигат"), Lock.Advance(true, false, 2.75f) == ELaunchEvent::None && !Lock.IsOpen());
+	Lock.Advance(false, false, 0.25f);
+	TestTrue(TEXT("Пуснат ключ нулира трите секунди"), Lock.Advance(true, false, 2.75f) == ELaunchEvent::None && !Lock.IsOpen());
+	TestTrue(TEXT("На третата секунда се отключва за 60"), Lock.Advance(true, false, 0.25f) == ELaunchEvent::Unlocked && Lock.Left == 60.f);
+	Lock.Advance(false, false, 59.f);
+	Lock.Advance(false, true, 100.f);
+	TestTrue(TEXT("Докато се ползват превключвателите, времето стои"), Lock.Left == 1.f);
+	TestTrue(TEXT("После изтича"), Lock.Advance(false, false, 1.f) == ELaunchEvent::Locked && !Lock.IsOpen());
+	return true;
+}
+
+/** Целият пулт: един и два ключа, трите предмета, 60-те секунди, кодът, всички грешни редове, люкът и записът. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMissileConsoleTest, "Nerey.Puzzle6.Console", UnitFlags)
+bool FMissileConsoleTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UStorySubsystem* Story = World->GetSubsystem<UStorySubsystem>();
+	// Тестът е дълъг и чистенето на паметта минава през него: предметите се пазят изрично.
+	TArray<TStrongObjectPtr<UItemDefinition>> Kept;
+	const auto MakeItem = [&Kept](const TCHAR* Kind)
+	{
+		UItemDefinition* Item = NewObject<UItemDefinition>();
+		Kept.Emplace(Item);
+		Item->Kind = Kind;
+		return Item;
+	};
+	UItemDefinition* Items[] = { MakeItem(TEXT("Key")), MakeItem(TEXT("Key")), MakeItem(TEXT("Strap")), MakeItem(TEXT("Screwdriver")), MakeItem(TEXT("Spring")) };
+	FArrayProperty* KeyList = FindFProperty<FArrayProperty>(AMissileConsole::StaticClass(), TEXT("KeyItems"));
+	const auto MakeConsole = [&](double X)
+	{
+		AMissileConsole* Made = World->SpawnActor<AMissileConsole>(FVector(X, 0.0, 0.0), FRotator::ZeroRotator);
+		*KeyList->ContainerPtrToValuePtr<TArray<TObjectPtr<UItemDefinition>>>(Made) = { Items[0], Items[1] };
+		return Made;
+	};
+	AMissileConsole* Console = MakeConsole(0.0);
+	const FTransform HatchPlace(FVector(900.0, 0.0, 0.0));
+	AHingedDoor* Hatch = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), HatchPlace);
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Hatch, true);
+	Hatch->FinishSpawning(HatchPlace);
+	Console->AddReceiver(Hatch);
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>(FVector(100.0, 200.0, 90.0), FRotator::ZeroRotator);
+	Hero->GetCharacterMovement()->DisableMovement();
+	UInventoryComponent* Bag = Hero->GetInventory();
+	Hero->GetWatch()->RememberCode(TEXT("725"));
+
+	const auto Says = [&](const TCHAR* Text) { return Console->GetShownText().ToString().Contains(Text); };
+	const auto StandAt = [&](int32 Lock) { Hero->SetActorLocation(FVector(100.0, Lock == 0 ? 200.0 : -200.0, 90.0)); };
+	const auto Press = [&](int32 Lock) { Console->Interact(*Hero, Console->GetLockPart(Lock)); };
+	const auto Hold = [&](int32 Lock, float Seconds)
+	{
+		Press(Lock);
+		for (float Time = 0.f; Time < Seconds; Time += 0.02f)
+		{
+			Hero->HoldUse();
+			Wrapper.TickTestWorld(0.02f);
+		}
+	};
+	const auto Choose = [&](UItemDefinition* Item) { Bag->Select(Bag->GetItems().IndexOfByKey(Item)); };
+	const auto Enter = [&](const TCHAR* Code) { for (; *Code; ++Code) { Console->PressButton(*Code - TEXT('0')); } };
+
+	// Без ток.
+	Bag->Add(Items[0]);
+	Press(0);
+	TestTrue(TEXT("Без ток пултът е тъмен и не приема ключ"), !Console->HasPower() && !Console->HasKey(0) && Bag->Contains(Items[0]) && Console->GetStatusText().IsEmpty());
+	for (int32 Number = 1; Number <= 5; ++Number)
+	{
+		Story->CompletePuzzle(Number);
+	}
+	TickFor(Wrapper, 0.1f);
+	const FString Status = Console->GetStatusText().ToString();
+	TestTrue(TEXT("С тока: 4 ракети и редът"), Status.Contains(TEXT("РАКЕТА 1: ГОТОВА")) && Status.Contains(TEXT("РАКЕТА 4: ГОТОВА")) && Status.Contains(TEXT("РЕД НА ИЗСТРЕЛВАНЕ:\n3 – 1 – 4 – 2")));
+	Press(1);
+	TestTrue(TEXT("Без ключ 2 нищо не става"), !Console->HasKey(1));
+
+	// Един ключ.
+	Press(0);
+	TestTrue(TEXT("Ключ 1 е в пулта, а не в инвентара"), Console->HasKey(0) && !Bag->Contains(Items[0]));
+	Hold(0, 0.8f);
+	TestTrue(TEXT("Един ключ: чака се вторият"), Console->IsTurned(0) && Says(TEXT("ЧАКА СЕ\nВТОРИ КЛЮЧ")));
+	Hold(0, 4.f);
+	TestFalse(TEXT("Един ключ не отключва"), Console->GetLaunchLock().IsOpen());
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("Пуснатият ключ се връща"), !Console->IsTurned(0) && Says(TEXT("ПУЛТЪТ Е ЗАКЛЮЧЕН")));
+	Bag->Add(Items[1]);
+	StandAt(1);
+	Press(1);
+	Hold(1, 4.f);
+	TestTrue(TEXT("И само ключ 2 не стига"), Console->IsTurned(1) && Says(TEXT("ЧАКА СЕ\nВТОРИ КЛЮЧ")) && !Console->GetLaunchLock().IsOpen());
+	TickFor(Wrapper, 1.f);
+	StandAt(0);
+	Press(0);
+	StandAt(1);
+	Hero->HoldUse();
+	Wrapper.TickTestWorld(0.02f);
+	Hero->HoldUse();
+	Wrapper.TickTestWorld(0.02f);
+	TickFor(Wrapper, 1.f);
+	TestFalse(TEXT("От единия ключ другият не се държи: далеч е"), Console->IsTurned(0));
+
+	// Каиш и отвертка.
+	StandAt(0);
+	for (const int32 Wrong : { 2, 3 })
+	{
+		Bag->Add(Items[Wrong]);
+		Choose(Items[Wrong]);
+		Press(0);
+		TickFor(Wrapper, 0.6f);
+		TestTrue(TEXT("Грешният предмет държи за малко"), Console->IsTurned(0) && Console->GetHolder() != EKeyHolder::None && !Bag->Contains(Items[Wrong]));
+		TickFor(Wrapper, 2.5f);
+		TestTrue(TEXT("После ключът се връща, а предметът е пак в инвентара"), !Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::None && Bag->Contains(Items[Wrong]));
+		TestTrue(TEXT("Казва какво е станало"), Hero->GetNote().ToString().Contains(Wrong == 2 ? TEXT("изплъзна") : TEXT("падна")));
+	}
+
+	// Пружината.
+	Bag->Add(Items[4]);
+	Choose(Items[4]);
+	Press(0);
+	TickFor(Wrapper, 10.f);
+	TestTrue(TEXT("Пружината държи ключа"), Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::Spring && !Bag->Contains(Items[4]));
+	TestFalse(TEXT("Заключената клавиатура не приема цифри"), Console->PressButton(7));
+	TestFalse(TEXT("Заключените превключватели не мърдат"), Console->FlipSwitch(2));
+	StandAt(1);
+	Hold(1, 2.f);
+	TickFor(Wrapper, 1.f);
+	TestFalse(TEXT("Под 3 секунди не отключват"), Console->GetLaunchLock().IsOpen());
+	Hold(1, 4.f);
+	TestTrue(TEXT("Двата ключа за 3 секунди отключват"), Console->GetLaunchLock().IsOpen() && Says(TEXT("ОТКЛЮЧЕН")));
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("После ключ 2 може да се пусне"), !Console->IsTurned(1) && Console->GetLaunchLock().IsOpen());
+
+	// 60-те секунди.
+	Console->PressButton(7);
+	TickFor(Wrapper, 55.f);
+	TestTrue(TEXT("Към 57-ата секунда още работи"), Console->GetLaunchLock().IsOpen());
+	TickFor(Wrapper, 6.f);
+	TestTrue(TEXT("След 60 секунди е заключен, а пружината стои"), !Console->GetLaunchLock().IsOpen() && Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::Spring && Console->GetEntered().IsEmpty());
+	Hold(1, 4.f);
+	TestTrue(TEXT("Само ключ 2 го отключва пак"), Console->GetLaunchLock().IsOpen());
+
+	// Кодът.
+	Enter(TEXT("527"));
+	TickFor(Wrapper, 0.6f);
+	TestTrue(TEXT("Грешен код: блокиран"), Console->IsShowingError() && Says(TEXT("ГРЕШЕН КОД")) && !Console->PressButton(7));
+	TickFor(Wrapper, 4.6f);
+	TestTrue(TEXT("Близо 5 секунди"), Console->IsShowingError());
+	TickFor(Wrapper, 0.4f);
+	TestFalse(TEXT("После пак приема"), Console->IsShowingError());
+	TestFalse(TEXT("Без код превключвателите не мърдат"), Console->FlipSwitch(2));
+	Enter(TEXT("725"));
+	TickFor(Wrapper, 0.6f);
+	TestTrue(TEXT("725 е приет, но загадката не е решена"), Console->IsCodeAccepted() && !Console->IsSolved() && Hatch->IsLocked());
+
+	// Превключвателите: времето стои, докато се ползват.
+	Console->FlipSwitch(3);
+	const float Left = Console->GetLaunchLock().Left;
+	TickFor(Wrapper, 70.f);
+	TestTrue(TEXT("Докато се ползват, 60-те секунди не изтичат"), Console->GetLaunchLock().Left == Left && Console->IsSwitchUp(3) && Console->GetStatusText().ToString().Contains(TEXT("РАКЕТА 3: СПРЯНА")));
+	Console->FlipSwitch(3);
+	TestTrue(TEXT("Превключвателят може да се върне"), Console->GetOrder().IsEmpty());
+	int32 Wrong = 0;
+	for (int32 A = 1; A <= 4; ++A)
+	{
+		for (int32 B = 1; B <= 4; ++B)
+		{
+			for (int32 C = 1; C <= 4; ++C)
+			{
+				const int32 D = 10 - A - B - C;
+				if (A == B || A == C || B == C || D < 1 || D > 4 || D == A || D == B || D == C || (A == 2 && B == 4 && C == 1))
+				{
+					continue;
+				}
+				for (const int32 Missile : { A, B, C, D })
+				{
+					TestTrue(TEXT("Превключвателят мърда"), Console->FlipSwitch(Missile));
+				}
+				const bool bReset = !Console->IsSolved() && Console->GetOrder().IsEmpty() && !Console->IsSwitchUp(1) && !Console->IsSwitchUp(2) && !Console->IsSwitchUp(3) && !Console->IsSwitchUp(4);
+				TestTrue(FString::Printf(TEXT("%d %d %d %d връща и четирите"), A, B, C, D), bReset);
+				Wrong += bReset ? 1 : 0;
+			}
+		}
+	}
+	TestEqual(TEXT("Грешни редове"), Wrong, 23);
+	TestTrue(TEXT("Люкът още е затворен"), Hatch->IsLocked() && Story->GetProgress() == 5);
+	for (const int32 Missile : { 2, 4, 1, 3 })
+	{
+		Console->FlipSwitch(Missile);
+	}
+	const FString Done = TEXT("ИЗСТРЕЛВАНЕ: ОТМЕНЕНО САМОУНИЩОЖЕНИЕ: АКТИВНО РАКЕТИТЕ СА НА БОРДА");
+	TestTrue(TEXT("2, 4, 1, 3 спира изстрелването"), Console->IsSolved() && Story->GetProgress() == 6 && Story->IsLaunchStopped());
+	TestEqual(TEXT("Екранът"), Console->GetStatusText().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
+	TestEqual(TEXT("Часовникът показва същото"), Hero->GetWatch()->GetShownMessage().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
+	FActorRecord Record;
+	Hatch->SaveState(Record);
+	TickFor(Wrapper, 12.f);
+	TestTrue(TEXT("Люкът се отваря"), Hatch->IsFullyOpen() && !Hatch->IsLocked());
+	TestEqual(TEXT("И след свалянето съобщението остава"), Hero->GetWatch()->GetShownMessage().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
+	TestFalse(TEXT("После превключвателите не мърдат"), Console->FlipSwitch(1));
+
+	// Запис.
+	AMissileConsole* Restored = MakeConsole(3000.0);
+	Hatch->LoadState(Record);
+	TestTrue(TEXT("Записът помни още затворения люк"), Hatch->IsFullyClosed());
+	Restored->AddReceiver(Hatch);
+	Restored->RestoreSolved();
+	TickFor(Wrapper, 0.5f);
+	TestTrue(TEXT("От запис: ключовете и пружината са на място, екранът е същият"), Restored->IsSolved() && Restored->HasKey(0) && Restored->HasKey(1) && Restored->IsTurned(0)
+		&& Restored->GetHolder() == EKeyHolder::Spring && Restored->IsSwitchUp(1) && Restored->GetStatusText().ToString().Contains(TEXT("ОТМЕНЕНО")));
+	TestTrue(TEXT("От запис люкът е отворен"), Hatch->IsFullyOpen() && !Hatch->IsLocked());
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInventoryTest, "Nerey.Systems.Inventory", UnitFlags)
 bool FInventoryTest::RunTest(const FString&)
 {
@@ -1098,7 +1350,27 @@ bool FHintTest::RunTest(const FString&)
 	}
 	Story->CompletePuzzle(5);
 	Hints->Tick(0.f);
-	TestTrue(TEXT("Накрая е пътят към ракетния пулт"), Hints->GetStep() == UHintSubsystem::EStep::MissileRoom);
+	TestTrue(TEXT("После е ключ 2"), Hints->GetStep() == UHintSubsystem::EStep::MissileRoom);
+	AMissileConsole* Console = World->SpawnActor<AMissileConsole>(FVector(6000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	UItemDefinition* SecondKey = NewObject<UItemDefinition>();
+	FArrayProperty* KeyList = FindFProperty<FArrayProperty>(AMissileConsole::StaticClass(), TEXT("KeyItems"));
+	*KeyList->ContainerPtrToValuePtr<TArray<TObjectPtr<UItemDefinition>>>(Console) = { NewObject<UItemDefinition>(), SecondKey };
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Без ключ 2 стъпката е същата"), Hints->GetStep() == UHintSubsystem::EStep::MissileRoom);
+	Hero->GetInventory()->Add(SecondKey);
+	Console->Interact(*Hero, Console->GetLockPart(1));
+	Hints->Tick(0.f);
+	TestTrue(TEXT("С ключ 2 идват ключовете на пулта"), Hints->GetStep() == UHintSubsystem::EStep::LaunchKeys && Hints->GetShown() == 0);
+	Pass(421.0);
+	const TCHAR* LaunchTexts[] = { TEXT("Някой трябва да държи втория ключ. Или нещо."), TEXT("Пружината от койката."), TEXT("Пружината на ключ 1, после дръж ключ 2. Код 725. Превключватели: 2, 4, 1, 3.") };
+	for (const TCHAR* Text : LaunchTexts)
+	{
+		Hints->Ask(true);
+		TestTrue(FString(TEXT("Подсказка: ")) + Text, Hints->GetText().ToString().Contains(Text));
+	}
+	Story->CompletePuzzle(6);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Накрая е люкът към баласта"), Hints->GetStep() == UHintSubsystem::EStep::BallastHatch);
 	Wrapper.ForwardErrorMessages(this);
 	return true;
 }

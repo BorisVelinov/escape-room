@@ -5,8 +5,11 @@
 """
 import math
 
-from passage_layout import (DOORWAY, GRILLE, GRILLE_DOOR, LAYOUT, MISSILE, SHAFT, SHAFTS, SIDE, SIDE_X, STAIR, THICK, TOP, VESTIBULE, spot)
+from passage_layout import (DOORWAY, GRILLE, GRILLE_DOOR, HATCH, HATCH_RADIUS, LAYOUT, MISSILE, SHAFT, SHAFTS, SIDE, SIDE_X, STAIR, THICK, TOP, VESTIBULE, WELL, spot)
+from cabin_layout import spot as cabin_spot
+from cabinets import MISSILE_LOCKERS
 from fittings import clips, extinguisher, hose, junction, louvers, rail, tray, valve
+from story import hatch
 from room import ALONG_X, DOOR_WALL_HOLE, ceiling, flange, handwheel, hull_side, rib
 from shapes import FLOOR, Frame, Model, rounded
 
@@ -276,7 +279,10 @@ def missile_room():
     panel(walls, port(-half), x0, x1, 0, 240, 200)
     panel(walls, starboard(half), x0, x1, 0, 240, 200)
     roof(walls, x0, x1, -half, half, 240)
-    deck(floors, x0, x1, -half, half)
+    # Подът е от четири части около отвора на люка към баласта.
+    hx, hy = HATCH
+    for a, b, c, d in ((x0, hx - WELL, -half, half), (hx + WELL, x1, -half, half), (hx - WELL, hx + WELL, -half, hy - WELL), (hx - WELL, hx + WELL, hy + WELL, half)):
+        deck(floors, a, b, c, d)
     for number, (x, y) in enumerate(SHAFTS):
         base = FLOOR.at(x, y)
         shafts.lathe([(SHAFT, 0), (SHAFT, 104)], "PaintLower", base, 64, 0)
@@ -297,6 +303,91 @@ def missile_room():
         shafts.box((0, 82, 5), (30, 30, 3), "Steel", face, bevel=0.2)
         shafts.picture(29, 29, spot(f"shaft_{number + 1}"), "Passage", face.at(b=82, c=6.7))
     return [walls, floors, shafts]
+
+
+def ballast_well():
+    """Шахтата под люка с прости форми. Баластната палуба (загадка 7) още я няма, затова долу е тъмно и затворено."""
+    m = Model("SM_Missile_Well")
+    hx, hy = HATCH
+    low, high = -300, -3
+    middle, tall = (low + high) / 2, high - low
+    for side in (-1, 1):
+        m.box((hx + side * (WELL + 2), hy, middle), (4, 2 * WELL + 8, tall), "DarkSteel", bevel=0.2, wear=0)
+        m.box((hx, hy + side * (WELL + 2), middle), (2 * WELL, 4, tall), "DarkSteel", bevel=0.2, wear=0)
+    m.box((hx, hy, low - 3), (2 * WELL + 8, 2 * WELL + 8, 6), "DarkSteel", bevel=0.2, wear=0)
+    # Стълбата е плитка, за да мине играчът покрай нея.
+    for k in range(11):
+        m.tube([(hx - 17, hy - WELL + 2.5, low + 24 + k * 25), (hx + 17, hy - WELL + 2.5, low + 24 + k * 25)], 1.2, "Steel", sides=10, wear=0.4)
+    return m
+
+
+def lockers():
+    """Корпусът на шестте шкафа. Вратичките им са в cabinets.py."""
+    m = Model("SM_Missile_Lockers")
+    front, first, step, count = (MISSILE_LOCKERS[k] for k in ("front", "first", "step", "count"))
+    back, y0, y1 = MISSILE[1] - 6, first - step / 2, first + step * (count - 0.5)
+    depth = back - front
+    x, y = (front + back) / 2 + 0.3, (y0 + y1) / 2
+    m.box((back - 0.5, y, 95), (1, y1 - y0, 190), "PaintGrey", bevel=0.2, wear=0)
+    for z, h in ((4, 8), (184, 12)):
+        m.box((x, y, z), (depth, y1 - y0, h), "PaintGrey", bevel=0.4, wear=0.4)
+    for k in range(count + 1):
+        m.box((x, y0 + step * k, 95), (depth, 1.5, 178), "PaintGrey", bevel=0.2, wear=0.3)
+    return m
+
+
+def duty_bunk():
+    """Дежурната койка: рамка с пружини, на които лежи навит дюшек. Едната пружина е изскочила (отделен предмет)."""
+    m = Model("SM_Duty_Bunk")
+    x0, x1, y0, y1 = -842, -652, -494, -424
+    for x in (x0, x1):
+        for y in (y0, y1):
+            m.box((x, y, 27), (4, 4, 54), "PaintGrey", bevel=0.4)
+        m.box((x, (y0 + y1) / 2, 40), (4, y1 - y0, 6), "PaintGrey", bevel=0.4)
+    for y in (y0, y1):
+        m.box(((x0 + x1) / 2, y, 40), (x1 - x0, 4, 6), "PaintGrey", bevel=0.4)
+    for k in range(9):
+        y = y0 + 7 + k * 7
+        m.tube([(x0 + 2, y, 40), (x1 - 2, y, 40)], 0.5, "Galvanized", sides=6)
+    for k in range(17):
+        m.tube([(x0 + 14 + k * 10, y0 + 2, 40.6), (x0 + 14 + k * 10, y1 - 2, 40.6)], 0.4, "Galvanized", sides=6)
+    m.lathe([(0, 0), (13, 0), (14, 1), (14, 57), (13, 58), (0, 58)], "Sheet", Frame((x0 + 22, y0 + 6, 55), (1, 0, 0), (0, 0, -1), (0, 1, 0)), 24, 0)
+    return m
+
+
+def crate():
+    """Сандъкът с инструменти в другия край на отсека."""
+    m = Model("SM_Missile_Crate")
+    m.box((-1560, 462, 22), (90, 50, 44), "PaintLower", bevel=1)
+    for x in (-1590, -1530):
+        m.box((x, 462, 21), (5, 51, 42), "Steel", bevel=0.4)
+    return m
+
+
+def missile_items():
+    """Предметите на загадка 6 с прости форми. Лицето е по +X, както при другите."""
+    tag, strap, spring = Model("SM_Locker_Tag"), Model("SM_Strap"), Model("SM_Bunk_Spring")
+    face = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
+    tag.plate(rounded(8.6, 3.0, 0.5), 0.3, "Red", face, bevel=0.08, wear=0)
+    tag.picture(8.0, 2.0, cabin_spot("locker_tag"), "Cabin", face.at(c=0.42))
+    tag.tube([(0.2, 4.0, 0), (0.2, 6.2, 0)], 0.15, "Steel", sides=6)
+    tag.tube([(0.2, 7.4 + 1.2 * math.cos(math.pi * k / 7), 1.2 * math.sin(math.pi * k / 7)) for k in range(14)], 0.28, "Steel", sides=10, closed=True)
+    tag.tube([(0.2, 8.6, 0), (0.2, 12.4, 0)], 0.32, "Steel", sides=10)
+    tag.box((0.2, 11.8, -0.8), (0.3, 0.8, 1.4), "Steel", bevel=0.06)
+    # Навит на пръстен каиш с катарама.
+    strap.tube([(7 * math.cos(math.pi * k / 20), 7 * math.sin(math.pi * k / 20), 0.9) for k in range(40)], 0.9, "Leather", sides=8, closed=True, wear=0)
+    strap.tube([(6.8, 0, 0.9), (13, 3, 0.7), (19, 1, 0.7)], 0.7, "Leather", sides=8, bend=3, wear=0)
+    strap.box((19, 1, 0.8), (3.4, 4, 0.9), "Steel", bevel=0.15)
+    # Опъната пружина с кука на всеки край.
+    turns, half = 13, 7.0
+    coil = [(1.5 * math.cos(2 * math.pi * k / 12), -half + 2 * half * k / (12 * turns), 1.5 * math.sin(2 * math.pi * k / 12)) for k in range(12 * turns + 1)]
+    spring.tube(coil, 0.28, "Steel", sides=6)
+    for side in (-1, 1):
+        spring.tube([(1.5, side * half, 0), (0, side * (half + 1), 0), (0, side * (half + 3), 0), (0, side * (half + 3.6), 1.4), (0, side * (half + 2.4), 2.2)], 0.28, "Steel", sides=6)
+    note = Model("SM_Officer_Note")
+    note.box((0, 0, 0.05), (12, 8, 0.1), "Paper", face, bevel=0.02, wear=0)
+    note.picture(11, 2.75, cabin_spot("officer_note"), "Cabin", face.at(c=0.22))
+    return [tag, strap, spring, note]
 
 
 def bars(m, points, z0, z1):
@@ -368,4 +459,4 @@ def plates():
 
 
 def build_passage():
-    return [*stairwell(), bulkhead_collar(), *vestibule(), *bypass(), *missile_room(), *grille(), console(), *plates()]
+    return [*stairwell(), bulkhead_collar(), *vestibule(), *bypass(), *missile_room(), *grille(), console(), ballast_well(), hatch("SM_Missile_Hatch", HATCH_RADIUS), lockers(), duty_bunk(), crate(), *missile_items(), *plates()]

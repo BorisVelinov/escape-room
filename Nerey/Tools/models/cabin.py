@@ -654,8 +654,8 @@ def safe():
     return [body, leaf, button, lamp]
 
 
-def key(name="SM_Key_1", metal="Brass", tagged=True):
-    """Ключ, който лежи по Y. Нулата е средата. Истинският е месингов, с етикет „1“."""
+def key(name="SM_Key_1", metal="Brass", tagged=True, number="one"):
+    """Ключ, който лежи по Y. Нулата е средата. Истинският е месингов, с етикет „1“ или „2“."""
     m = Model(name)
     m.tube([(0, -4.4, 0), (0, 1.6, 0)], 0.42, metal, sides=14, wear=0.2)
     m.tube([(1.55 * math.cos(k * math.pi / 14), 3.1 + 1.55 * math.sin(k * math.pi / 14), 0) for k in range(28)], 0.38, metal, sides=12, closed=True, wear=0.2)
@@ -667,7 +667,7 @@ def key(name="SM_Key_1", metal="Brass", tagged=True):
     m.tube([(0, 4.5, 0), (-1.4, 5.6, 0.2), (-2.6, 5.0, 0), (-1.6, 4.3, -0.2)], 0.1, "Steel", sides=6, bend=0.8)
     tag = Frame((-3.6, 3.0, -0.2), (0, -1, 0), (-1, 0, 0), (0, 0, 1))
     m.plate(rounded(4.4, 3.4, 0.6), 0.3, "Red", tag, bevel=0.08, wear=0)
-    m.picture(2.6, 2.6, spot("one"), "Cabin", tag.at(c=0.42))
+    m.picture(2.6, 2.6, spot(number), "Cabin", tag.at(c=0.42))
     return m
 
 
@@ -714,6 +714,6 @@ def hall_signs():
 def build_cabin():
     return [hall_side("SM_Hall_Canteen", -1), hall_side("SM_Hall_Cabin", 1), *canteen_shell(), *cabin_shell(),
             canteen_table(), canteen_dishes(), galley(), schedule_board(), launch_plate(), bunk(), desk(), safe_cabinet(), books(), cabin_photos(),
-            captain_photo(), safe_note(), cabin_door(), *cabin_lamp(), *safe(), key(), access_card(), logbook(), hall_signs(),
+            captain_photo(), safe_note(), cabin_door(), *cabin_lamp(), *safe(), key(), key("SM_Key_2", number="two"), access_card(), logbook(), hall_signs(),
             *leaves(), key("SM_Old_Key", "Steel", False), access_card("SM_Old_Card", "old_card"),
             first_aid(), paper("SM_Cook_Note", "cook", 12, 12.25), paper("SM_Chess_Note", "scribble", 12, 10)]

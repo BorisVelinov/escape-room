@@ -276,14 +276,14 @@ def breather():
     return m
 
 
-def hatch():
+def hatch(name="SM_Hatch", radius=48):
     """Кръгъл люк. Нулата е на плоскостта, капакът е към +Z. Стои и на пода, и обърнат на тавана."""
-    m = Model("SM_Hatch")
-    m.lathe([(48, 0), (48, 3), (42, 4), (42, 6), (24, 8), (0, 8.5)], "PaintDoor", FLOOR, 40, 0.7)
+    m = Model(name)
+    m.lathe([(radius, 0), (radius, 3), (radius - 6, 4), (radius - 6, 6), (radius / 2, 8), (0, 8.5)], "PaintDoor", FLOOR, 40, 0.7)
     handwheel(m, FLOOR.at(c=11), 15)
     for k in range(12):
         a = 2 * math.pi * k / 12
-        m.bolt(FLOOR.at(math.cos(a) * 45, math.sin(a) * 45, 3.4), 1.1)
+        m.bolt(FLOOR.at(math.cos(a) * (radius - 3), math.sin(a) * (radius - 3), 3.4), 1.1)
     return m
 
 

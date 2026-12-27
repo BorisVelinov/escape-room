@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
 import passage_layout as passage  # noqa: E402
 import reactor_layout as reactor  # noqa: E402
-from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, RADIO_DESK  # noqa: E402
+from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, MISSILE_LOCKERS, RADIO_DESK  # noqa: E402
 
 
 def asset(path):
@@ -835,7 +835,8 @@ ICON_TURN = {
     "DA_Safe_Note": (0, 10, 0), "DA_Cook_Note": (0, 12, 0), "DA_Chess_Note": (0, -12, 0), "DA_Screwdriver": (10, 240, 35), "DA_Wrench": (0, -78, 35),
     "DA_Cigarette_Case": (-55, 25, 0), "DA_Medical_Box": (-52, 14, 0), "DA_Oil_Can": (-12, 115, 0), "DA_Medical_Tape": (-30, 20, 0),
     "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20),
-    "DA_Tape": (0, 22, 0), "DA_Tape_2": (0, 22, 0), "DA_ReactorCard": (0, 18, 0), "DA_Phone": (0, 24, 0), "DA_Telegram": (0, 10, 0)}
+    "DA_Tape": (0, 22, 0), "DA_Tape_2": (0, 22, 0), "DA_ReactorCard": (0, 18, 0), "DA_Phone": (0, 24, 0), "DA_Telegram": (0, 10, 0),
+    "DA_Key_2": FACE_UP, "DA_Locker_Tag": (0, 14, 0), "DA_Strap": (-60, 20, 0), "DA_Bunk_Spring": (0, 20, 30), "DA_Long_Screwdriver": (10, 240, 35), "DA_Officer_Note": (0, 10, 0)}
 
 
 def build_items():
@@ -860,6 +861,13 @@ def build_items():
     item("DA_Tape", "Лента „Ден 70. Капитанът“", "Tape", 0, "", "SM_Tape", "Магнитна лента. Надписът е на ръка.")
     item("DA_Tape_2", "Лента „Реакторът. Капитанът“", "Tape", 0, "", "SM_Tape_2", "Втора магнитна лента. Почеркът е същият.")
     item("DA_ReactorCard", "Карта за реактора", "Card", 0, "", "SM_Reactor_Card", "Служебна карта. Четецът е до вратата на реактора.")
+    # Загадка 6. По вида (kind) пултът познава с какво се закрепва ключ 1.
+    item("DA_Locker_Tag", "Ключ с етикет „ШКАФ 4“", "Key", 4, "", "SM_Locker_Tag", "Помощник-капитанът го стискаше в ръка.")
+    item("DA_Key_2", "Ключ 2", "Key", 2, "", "SM_Key_2", "Месингов ключ с червен етикет „2“. Беше в шкаф 4.")
+    item("DA_Officer_Note", "Бележка от шкаф 4", "Document", 0, "", "SM_Officer_Note", "Беше до ключ 2.", "Затова винаги сме двама.")
+    item("DA_Strap", "Каиш", "Strap", 0, "", "SM_Strap", "Гладък кожен каиш с катарама.")
+    item("DA_Long_Screwdriver", "Дълга отвертка", "Screwdriver", 0, "", "SM_flathead_screwdriver", "Тежка, с гладка дръжка.")
+    item("DA_Bunk_Spring", "Пружина от койка", "Spring", 0, "", "SM_Bunk_Spring", "Здрава пружина с кука на всеки край.")
     # В ръката. twist_axis е числото, което пише make_arm.py --hold.
     phone = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
                    close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
@@ -868,7 +876,8 @@ def build_items():
     for name, title, about, mesh, _, _, _, document in DECOYS:
         item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
     for name, title, about, mesh, _, _ in CRATE_DECOYS:
-        item(name, title, "Junk", 0, "", mesh, about)
+        # И отвертката от електроотсека може да се пробва на ракетния пулт.
+        item(name, title, "Screwdriver" if name == "DA_Screwdriver" else "Junk", 0, "", mesh, about)
 
 
 def build_icons():
@@ -1337,6 +1346,26 @@ def build_reactor_blueprint():
     finish_blueprint(bp)
 
 
+def build_missile_blueprint():
+    """Загадка 6 с прости форми: кубовете от C++ само получават боя без износване. Моделите са за етап Б."""
+    bp, cdo = blueprint("BP_MissileConsole", unreal.MissileConsole)
+    cdo.set_editor_properties({
+        "key_items": [asset("Items/DA_Key_1"), asset("Items/DA_Key_2")], "button_sound": asset("Audio/S_Terminal_Key"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok"),
+        "key_in_sound": asset("Audio/S_Fuse"), "key_turn_sound": asset("Audio/S_Lever"), "switch_sound": asset("Audio/S_Switch"), "drop_sound": asset("Audio/S_Fuse"),
+        "spring_sound": asset("Audio/S_Valve_1"), "cancel_sound": asset("Audio/S_Reactor_Shutdown")})
+    for parts, paint in ((["body", "back"], "CableGrey"), (["lock_boxes"], "Gunmetal"), (["rail", "key_parts", "holder_parts"], "Stainless"), (["switches", "buttons"], "Ceramic")):
+        for part in parts:
+            found = cdo.get_editor_property(part)
+            for one in found if part not in ("body", "back") else [found]:
+                one.set_material(0, asset(f"Materials/MI_{paint}"))
+    cdo.get_editor_property("holder_parts")[0].set_material(0, asset("Materials/MI_Leather"))
+    for lamp_part in [cdo.get_editor_property("lamp"), *cdo.get_editor_property("lock_lamps")]:
+        lamp_part.set_material(0, asset("Materials/M_Glow"))
+    for screen in (cdo.get_editor_property("display"), cdo.get_editor_property("status_screen")):
+        screen.set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+
 def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
@@ -1392,6 +1421,7 @@ def build_blueprints():
     build_radio_blueprints()
     build_reactor_blueprint()
     build_lock_blueprint()
+    build_missile_blueprint()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1704,7 +1734,7 @@ def build_stairs():
 
 
 def hatch(label, location, roll, after, text):
-    """Люк към палуба, която още не е направена. Отключва се по реда на историята, но засега зад него няма нищо и той не мърда."""
+    """Люкът към мостика, който още не е направен. Отключва се по реда на историята, но засега зад него няма нищо и той не мърда."""
     actor = place(bp_class("BP_HingedDoor"), label, location, (0, 0, roll))
     shape_up(actor.get_editor_property("leaf"), "SM_Hatch", (0, 0, 0))
     actor.set_editor_properties({"locked": True, "opens_after_puzzle": after, "open_angle": 0.0, "blocks_player": False, "locked_text": text})
@@ -1790,26 +1820,43 @@ def build_reactor(waiting):
 
 
 def build_missile_room():
-    """Ракетният отсек е без ток до загадка 5: светят само аварийните лампи. Екранът за край е пред ракетния пулт.
+    """Ракетният отсек и загадка 6. До загадка 5 е без ток: светят само аварийните лампи. Екранът за край е под люка към баласта.
 
     Връща това, което чака загадка 5.
     """
     x0, x1, half = passage.MISSILE
-    for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Console"):
+    for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Well", "Missile_Lockers", "Missile_Crate", "Duty_Bunk"):
         model(f"SM_{name}", folder="Missile")
     heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
     reactor_door = heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, unlock_delay=1.2, locked_text="Заключена. Трябват карта и дума на таблото.")
     lock = place(bp_class("BP_ReactorLock"), "Reactor_Lock", (x0, -104, 132), folder="Missile")
     lock.set_editor_property("receivers", [reactor_door])
-    grille = door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=-90.0, open_duration=1.4, unlock_delay=5.0,
+    # Отваря се към шахтите: навътре би преградила пътя между двата ключа.
+    grille = door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] + 6, 0), "SM_Grille_Door", yaw=-90, leaf=(6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=90.0, open_duration=1.4, unlock_delay=5.0,
          open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
-    hatch("Ballast_Hatch", (-1370, -400, 0), 0, 6, "Люкът към баласта е заключен.")
-    # Помощник-капитанът: завит през глава с противопожарно одеяло, до пулта. Ключ 2 ще е при него в загадка 6.
+    hx, hy = passage.HATCH
+    ballast = door("Ballast_Hatch", (hx - passage.HATCH_RADIUS, hy, 0), "SM_Missile_Hatch", leaf=(passage.HATCH_RADIUS, 0, 0), locked=True, lid=True, open_angle=85.0, open_duration=2.2, unlock_delay=3.0,
+                   open_sound=asset("Audio/S_Door"), locked_text="Люкът към баласта е заключен.")
+    zone = place(unreal.EndZone, "End_Zone", (hx, hy, -190))
+    zone.set_actor_scale3d(unreal.Vector(0.3, 0.3, 0.4))
+    console = place(bp_class("BP_MissileConsole"), "Missile_Console", (-1080, -half, 0), (0, 90, 0), "Missile")
+    console.set_editor_property("receivers", [ballast])
+    # Помощник-капитанът е в дъното на отсека, завит през глава с противопожарно одеяло. Ключът с етикета е до ръката му.
     for name in ("First_Officer", "Fire_Blanket"):
-        model(f"SM_{name}", (-1225, -425, 0), (0, 180, 0), "Missile")
-    model("SM_Officer_Cap", (-1156, -352, 0), (0, 130, 0), "Missile")
-    zone = place(unreal.EndZone, "End_Zone", (-1000, -405, 100))
-    zone.set_actor_scale3d(unreal.Vector(2.0, 0.5, 2.4))
+        model(f"SM_{name}", (-1556, -420, 0), (0, 0, 0), "Missile")
+    model("SM_Officer_Cap", (-1500, -345, 0), (0, 130, 0), "Missile")
+    lay("DA_Locker_Tag", (-1530, -365, 0), (90, 20, 0))
+    # Шкаф 4 и нещата в него. Номерата са над вратичките.
+    for k in range(MISSILE_LOCKERS["count"]):
+        number = place(unreal.ReadableSign, f"Locker_Number_{k + 1}", (MISSILE_LOCKERS["front"] - 0.2, MISSILE_LOCKERS["first"] + k * MISSILE_LOCKERS["step"], 184), (0, 180, 0), "Signs")
+        number.set_editor_properties({"text": str(k + 1), "size": unreal.Vector2D(12, 8), "font_size": 52.0})
+    shelf = MISSILE_LOCKERS["first"] + 3 * MISSILE_LOCKERS["step"]
+    lay("DA_Key_2", (-492, shelf + 6, 8), (0, 20, 0))
+    lay("DA_Officer_Note", (-492, shelf - 7, 8), (90, 180, 0))
+    # С какво да се закрепи ключ 1: само пружината е вярната.
+    lay("DA_Bunk_Spring", (-700, -452, 41.2), (0, 70, 0))
+    lay("DA_Strap", (-1582, 455, 44), (0, 0, 0))
+    lay("DA_Long_Screwdriver", (-1540, 458, 44), (0, 60, 0))
     plate("missile", (x1 - 0.1, 270, 160), 180)
     plate("bypass", (x1 - 0.1, 430, 228), 180)
     plate("missile", (-663, half - 0.1, 160), -90)
@@ -1825,7 +1872,7 @@ def build_missile_room():
     waiting += [red_lamp(f"Lamp_Missile_Red_{i}", (x, y, 239.5), power, 650, delay)
                 for i, (x, y, power, delay) in enumerate(((-620, 400, 9.0, 5.0), (-1420, 330, 8.0, 3.8), (-1190, -375, 14.0, 4.4), (-1540, 0, 7.0, 3.4)))]
     waiting += [late_lamp(f"Lamp_Missile_{i}", (x, y, 239.5), power, 560, delay)
-                for i, (x, y, power, delay) in enumerate(((-1540, -60, 13.0, 3.4), (-1420, 420, 13.0, 3.8), (-900, 0, 16.0, 4.4), (-1000, -400, 11.0, 4.7), (-640, 320, 13.0, 5.0), (-620, -300, 13.0, 5.4)))]
+                for i, (x, y, power, delay) in enumerate(((-1540, -60, 13.0, 3.4), (-1420, 420, 13.0, 3.8), (-900, 0, 16.0, 4.4), (-1000, -400, 11.0, 4.7), (-640, 320, 13.0, 5.0), (-620, -300, 13.0, 5.4), (-1290, -390, 10.0, 4.6), (-1560, -300, 9.0, 3.6)))]
     return waiting
 
 
@@ -1884,6 +1931,9 @@ def build_cabinets():
             leaves[c.name] = door(c.name, c.hinge, c.model, yaw=c.yaw, open_angle=c.open_angle, slide_offset=unreal.Vector(c.slide, 0, 0), open_duration=0.7,
                                   start_open=c.start_open, blocks_player=False, **(wood if c.style == "Wood" else metal))
         leaves[c.name].set_folder_path(c.folder)
+        if c.folder == "Missile":
+            fourth = c.name.endswith("_4")
+            leaves[c.name].set_editor_properties({"locked": True, "required_item": asset("Items/DA_Locker_Tag") if fourth else None, "locked_text": f"Шкаф {c.name[-1]} е заключен."})
     floors = {"Metal": 9.7, "Vent": 6.4}
 
     def put(name, cabinet, right, inside, turn):

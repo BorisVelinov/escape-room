@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/NereyCharacter.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/MissileConsole.h"
 #include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
@@ -170,6 +171,20 @@ bool UHintSubsystem::IsDone(EStep Which) const
 		}
 		return Progress >= 5;
 	case EStep::HoldReactor: return Progress >= 5;
+	case EStep::MissileRoom:
+	{
+		// Нужен е ключ 2: в ръцете или вече в пулта.
+		const ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		for (const AMissileConsole* Console : TActorRange<AMissileConsole>(GetWorld()))
+		{
+			if (Console->HasKey(1) || (Hero && Console->GetKeyItem(1) && Hero->GetInventory()->Contains(Console->GetKeyItem(1))))
+			{
+				return true;
+			}
+		}
+		return Progress >= 6;
+	}
+	case EStep::LaunchKeys: return Progress >= 6;
 	default: return false;
 	}
 }
@@ -228,10 +243,18 @@ FText UHintSubsystem::GetHint(int32 Level) const
 		LOCTEXT("Hint5b1", "Първо нагласи мощността и температурата, после налягането."),
 		LOCTEXT("Hint5b2", "Пръти на 4, охлаждане на 4."),
 		LOCTEXT("Hint5b3", "А на 4, Б на 4, В на 3, а след отказа на клапана В на 5."));
+	case EStep::MissileRoom: return Pick(
+		LOCTEXT("Hint6a1", "Токът се върна и в ракетния отсек. Пултът иска два ключа."),
+		LOCTEXT("Hint6a2", "Помощник-капитанът е в дъното на отсека. Виж какво държи."),
+		LOCTEXT("Hint6a3", "Вземи от него ключа „ШКАФ 4“. Ключ 2 е в шкаф 4, в другия край."));
+	case EStep::LaunchKeys: return Pick(
+		LOCTEXT("Hint6b1", "Някой трябва да държи втория ключ. Или нещо."),
+		LOCTEXT("Hint6b2", "Пружината от койката."),
+		LOCTEXT("Hint6b3", "Пружината на ключ 1, после дръж ключ 2. Код 725. Превключватели: 2, 4, 1, 3."));
 	default: return Pick(
-		LOCTEXT("Hint6a1", "Токът се върна и в ракетния отсек."),
-		LOCTEXT("Hint6a2", "Решетката към ракетния пулт вече е отворена."),
-		LOCTEXT("Hint6a3", "Върни се в ракетния отсек и мини през решетката до пулта."));
+		LOCTEXT("Hint6c1", "Изстрелването е спряно. Пътят е надолу."),
+		LOCTEXT("Hint6c2", "Люкът към баластната палуба е зад решетката, до пулта."),
+		LOCTEXT("Hint6c3", "Мини покрай ключ 1 и слез през отворения люк в пода."));
 	}
 }
 
@@ -244,7 +267,7 @@ void UHintSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const EStep Before = Step;
-	while (Step != EStep::MissileRoom && IsDone(Step))
+	while (Step != EStep::BallastHatch && IsDone(Step))
 	{
 		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
 	}

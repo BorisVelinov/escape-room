@@ -463,6 +463,8 @@ void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(InputActions[TEXT("Look")], ETriggerEvent::Triggered, this, &ANereyCharacter::Look);
 	Input->BindAction(InputActions[TEXT("Scroll")], ETriggerEvent::Triggered, this, &ANereyCharacter::ScrollInventory);
 	Input->BindAction(InputActions[TEXT("Use")], ETriggerEvent::Started, this, &ANereyCharacter::Interact);
+	// Ключовете на ракетния пулт се държат: както при десния бутон, няма какво да заседне.
+	Input->BindAction(InputActions[TEXT("Use")], ETriggerEvent::Triggered, this, &ANereyCharacter::HoldUse);
 	Input->BindAction(InputActions[TEXT("Flashlight")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleFlashlight);
 	Input->BindAction(InputActions[TEXT("Watch")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleWatch);
 	Input->BindAction(InputActions[TEXT("AskHint")], ETriggerEvent::Started, this, &ANereyCharacter::AskForHint);

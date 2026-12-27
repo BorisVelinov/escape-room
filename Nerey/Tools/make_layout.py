@@ -164,7 +164,7 @@ def side_view():
     d.line([(sx(-450), sz(0)), (sx(2640), sz(0))], "#1f5fae", 1.6, 'stroke-dasharray="6 4"')
     d.line([(sx(410), sz(-300)), (sx(630), sz(0))], "#a33", 3)
     d.line([(sx(2690), sz(0)), (sx(2690), sz(300))], "#a33", 3)
-    d.line([(sx(-1370), sz(0)), (sx(-1370), sz(-300))], "#a33", 3)
+    d.line([(sx(-1362), sz(0)), (sx(-1362), sz(-300))], "#a33", 3)
     d.line([(sx(2475), sz(520)), (sx(2475), sz(690))], "#a33", 3)
     for name, a, b in SECTIONS:
         d.text(sx((a + b) / 2), middle + RADIUS * SCALE + 18, name, 12, extra='font-weight="bold"')
@@ -212,11 +212,11 @@ def top_view():
     (x0, x1), (y0, y1) = GRILLE
     d.rect(sx(x0), sy(y0), (x1 - x0) * SCALE, (y1 - y0) * SCALE, COLORS[LATER], "#a33", 'stroke-width="2.5" stroke-dasharray="3 2"')
     d.text(sx((x0 + x1) / 2), sy((y0 + y1) / 2) + 4, "пулт, решетка", 10)
-    d.rect(sx(-1000) - 16, sy(-385), 32, 5, "#c22", "none")
+    d.rect(sx(-1362) - 7, sy(-400) - 3, 14, 6, "#c22", "none")
     sy = plan(d, 670, "ДОЛНА ПАЛУБА (под на -3.00 м)", -200, [(-250, 0), (560, 0)])
     for x, y in SHAFTS:
         d.raw(f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="{SHAFT * SCALE:.1f}" fill="#fff" stroke="#333"/>')
-    d.text(LEFT, 800, "Червена линия: пътят 1 > 2 > 3 > 4 > обратно към кърмата > 5. Оттам обратно до пулта зад решетката (червената чертичка): там е екранът „Край на прототипа“. Горе на листа е левият борд, долу десният.", 12, "start")
+    d.text(LEFT, 800, "Червена линия: пътят 1 > 2 > 3 > 4 > обратно към кърмата > 5. Оттам обратно до пулта зад решетката и през люка до него (червената чертичка): под него е екранът „Край на прототипа“. Горе на листа е левият борд, долу десният.", 12, "start")
     ruler(d, 836)
     x = sx(-2700)
     for name, fill in COLORS.items():

@@ -54,6 +54,15 @@ protected:
 	/** Верният код е приет. Резултатът за другите актьори се праща отделно. */
 	virtual void HandleAccepted() {}
 
+	/** Кодът е проверен. По подразбиране верният решава загадката. */
+	virtual void HandleChecked(bool bRight) { ReportResult(bRight ? EPuzzleResult::Solved : EPuzzleResult::Wrong); }
+
+	/** false: клавиатурата в момента е изключена. */
+	virtual bool CanType() const { return true; }
+
+	/** Недовършеният код се забравя. */
+	void ClearEntered();
+
 	/** Какво пише на екрана. По подразбиране: въведените цифри. */
 	virtual FText GetDisplayText() const;
 	void UpdateDisplay();

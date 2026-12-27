@@ -249,6 +249,16 @@ def main(font_path):
     tile = new("one", (222, 218, 204))
     line(tile, (64, 62), "1", bold(110), BLACK)
     put("one", tile, 0.6)
+    # Загадка 6. Най-отдолу: така шумът по другите картинки не се сменя.
+    tile = new("two", (222, 218, 204))
+    line(tile, (56, 54), "2", bold(96), BLACK)
+    put("two", tile, 0.6)
+    tile = new("locker_tag", (222, 218, 204))
+    line(tile, (128, 31), "ШКАФ 4", bold(50), BLACK)
+    put("locker_tag", tile, 0.6)
+    tile = new("officer_note", (212, 203, 178))
+    line(tile, (128, 32), "Затова винаги сме двама.", hand(24), INK)
+    put("officer_note", tile)
 
     sheet.filter(ImageFilter.GaussianBlur(0.4)).save(OUT / "T_Cabin.png")
     Image.fromarray((np.clip(arm, 0, 1) * 255).astype(np.uint8)).save(OUT / "T_Cabin_ARM.png")
