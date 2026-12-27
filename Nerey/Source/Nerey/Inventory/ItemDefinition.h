@@ -7,6 +7,46 @@ class UMaterialInterface;
 class UStaticMesh;
 class UTexture2D;
 
+/** Как героят държи предмета в дясната си ръка. Местата са спрямо камерата, в сантиметри. */
+USTRUCT(BlueprintType)
+struct FHoldPose
+{
+	GENERATED_BODY()
+
+	/** Ръката в позата за този предмет, с нула в средата му. Празно: предметът не се държи. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	TObjectPtr<UStaticMesh> Arm;
+
+	/** Докато героят ходи с него. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FVector Place = FVector(29.5, 13.0, -8.5);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FRotator Turn = FRotator::ZeroRotator;
+
+	/** Отблизо, с десния бутон на мишката. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FVector ClosePlace = FVector(24.0, 0.0, 0.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FRotator CloseTurn = FRotator::ZeroRotator;
+
+	/** Обърнат с гърба към очите: предметът гледа напред, а лакътят слиза надолу, за да не го закрива ръката. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FRotator BackTurn = FRotator::ZeroRotator;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	float CloseViewAngle = 54.f;
+
+	/** Накъде е лакътят в осите на предмета: около тази ос се върти китката. Пише го make_arm.py --hold. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FVector TwistAxis = FVector(0.0, 0.0, -1.0);
+
+	/** Кратък субтитър, само първия път. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	FText Note;
+};
+
 /** Описание на предмет. Всеки предмет в играта е отделен Data Asset. */
 UCLASS(BlueprintType)
 class NEREY_API UItemDefinition : public UDataAsset
@@ -37,9 +77,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item", meta = (MultiLine = true))
 	FText Document;
 
-	/** Голяма снимка над текста за четене, например телефонът отблизо. */
+	/** Предмет, който се гледа в ръката, а не на лист. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
-	TObjectPtr<UTexture2D> Picture;
+	FHoldPose Hold;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UStaticMesh> Mesh;

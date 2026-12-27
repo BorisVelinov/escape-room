@@ -19,6 +19,7 @@
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
 #include "TimerManager.h"
@@ -36,6 +37,12 @@ namespace
 	constexpr double FallLimit = 450.0;
 	/** Докато ръката е пред очите, лъчът е отклонен: иначе отблизо кожата прегаря. */
 	constexpr float FlashlightWatchShare = 0.08f;
+	/** Предмет отблизо е още по-близо до фенера. */
+	constexpr float FlashlightCloseShare = 0.010f;
+	/** Къде е фенерът спрямо очите: обикновено, когато дясната ръка носи предмет и когато го гледа отблизо. */
+	const FVector FlashlightPlace(5.0, 9.0, -9.0);
+	const FVector FlashlightHoldPlace(5.0, 0.0, -9.0);
+	const FVector FlashlightClosePlace(5.0, 0.0, -4.0);
 
 	/** Ключов кадър от събуждането: къде е главата и колко са отворени очите. */
 	struct FWakeKey
@@ -84,7 +91,7 @@ ANereyCharacter::ANereyCharacter()
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(Camera);
-	Flashlight->SetRelativeLocation(FVector(5.0, 9.0, -9.0));
+	Flashlight->SetRelativeLocation(FlashlightPlace);
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
 	Flashlight->SetIntensity(FlashlightPower);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
@@ -98,6 +105,9 @@ ANereyCharacter::ANereyCharacter()
 	Watch = CreateDefaultSubobject<UWristWatchComponent>(TEXT("Watch"));
 	Watch->SetupAttachment(Camera);
 
+	HeldItem = CreateDefaultSubobject<UHeldItemComponent>(TEXT("HeldItem"));
+	HeldItem->SetupAttachment(Camera);
+
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
 }
@@ -106,6 +116,7 @@ void ANereyCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	Camera->bUsePawnControlRotation = false;
+	Inventory->OnSelected.AddUObject(this, &ANereyCharacter::HandleSelected);
 	UpdateWakeUp(0.f);
 }
 
@@ -119,7 +130,9 @@ void ANereyCharacter::Tick(float DeltaTime)
 	else
 	{
 		UpdateSteps(DeltaTime);
+		UpdateHands();
 		UpdateGaze();
+		UpdateNote(DeltaTime);
 		UpdateShake(DeltaTime);
 		UpdateSafePlace(DeltaTime);
 	}
@@ -167,14 +180,44 @@ void ANereyCharacter::UpdateShake(float DeltaTime)
 	Camera->SetRelativeLocation(StandingEyes + FVector(0.0, Noise(31.1f), Noise(47.7f)) * 3.0);
 }
 
+void ANereyCharacter::UpdateHands()
+{
+	Watch->SetOtherHandUp(HeldItem->GetRaise() > 0.3f);
+}
+
+void ANereyCharacter::ShowNote(const FText& Text, float Seconds)
+{
+	Note = Text;
+	NoteTime = Seconds;
+}
+
+void ANereyCharacter::UpdateNote(float DeltaTime)
+{
+	if (NoteTime > 0.f && GetShownSubtitle().EqualTo(Note))
+	{
+		NoteTime -= DeltaTime;
+		if (NoteTime <= 0.f)
+		{
+			Note = FText::GetEmpty();
+		}
+	}
+}
+
+const FText& ANereyCharacter::GetShownSubtitle() const
+{
+	return Subtitle.IsEmpty() || !UNereyUserSettings::Get().bSubtitles ? Note : Subtitle;
+}
+
 void ANereyCharacter::UpdateGaze()
 {
 	// Очите слизат към часовника и се съсредоточават върху него. После погледът се връща там, където е бил.
 	const float Raise = Watch->GetRaise();
 	const float Pitch = Controller ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f;
 	Camera->SetRelativeRotation(FRotator(FMath::Lerp(Pitch, FMath::Min(Pitch, 0.f) * 0.3f + WatchGazePitch, Raise), 0.f, 0.f));
-	Camera->SetFieldOfView(FMath::Lerp(ViewAngle, WatchViewAngle, Raise));
-	Flashlight->SetIntensity(FlashlightPower * FMath::Lerp(1.f, FlashlightWatchShare, Raise));
+	const float Close = HeldItem->GetClose();
+	Camera->SetFieldOfView(FMath::Lerp(FMath::Lerp(ViewAngle, WatchViewAngle, Raise), HeldItem->GetCloseViewAngle(), Close));
+	Flashlight->SetIntensity(FlashlightPower * FMath::Lerp(FMath::Lerp(1.f, FlashlightWatchShare, Raise), FlashlightCloseShare, Close));
+	Flashlight->SetRelativeLocation(FMath::Lerp(FMath::Lerp(FlashlightPlace, FlashlightHoldPlace, HeldItem->GetRaise()), FlashlightClosePlace, Close));
 }
 
 void ANereyCharacter::UpdateSteps(float DeltaTime)
@@ -258,6 +301,7 @@ void ANereyCharacter::SaveTo(UNereySave& Save) const
 	Save.bFlashlightOn = IsFlashlightOn();
 	Save.RememberedCode = Watch->GetRememberedCode();
 	Save.SelectedItem = Inventory->GetSelectedIndex();
+	Save.HeldBefore = HeldItem->HeldBefore;
 	for (const UItemDefinition* Item : Inventory->GetItems())
 	{
 		Save.Items.Add(FSoftObjectPath(Item));
@@ -281,6 +325,9 @@ void ANereyCharacter::RestoreFrom(const UNereySave& Save)
 		Inventory->Add(Cast<UItemDefinition>(Path.TryLoad()));
 	}
 	Inventory->Select(Save.SelectedItem);
+	HeldItem->HeldBefore = Save.HeldBefore;
+	// Играта продължава с празни ръце.
+	HeldItem->PutAway();
 	Watch->SetMessage(ANereyGameMode::GetCerberusMessage());
 	Watch->RememberCode(Save.RememberedCode);
 	UpdateGaze();
@@ -309,6 +356,12 @@ void ANereyCharacter::ReceiveItem(UItemDefinition* Item)
 		return;
 	}
 	Inventory->Add(Item);
+	if (UHeldItemComponent::CanHold(Item))
+	{
+		Inventory->Select(Inventory->GetItems().Num() - 1);
+		HeldItem->Hold(Item);
+		return;
+	}
 	if (ANereyPlayerController* Reader = GetController<ANereyPlayerController>(); Reader && !Item->Document.IsEmpty())
 	{
 		Inventory->Select(Inventory->GetItems().Num() - 1);
@@ -386,6 +439,7 @@ void ANereyCharacter::CreateInput()
 	InputMapping->MapKey(MakeAction(TEXT("Watch"), EInputActionValueType::Boolean), EKeys::Tab);
 	InputMapping->MapKey(MakeAction(TEXT("AskHint"), EInputActionValueType::Boolean), EKeys::H);
 	InputMapping->MapKey(MakeAction(TEXT("Read"), EInputActionValueType::Boolean), EKeys::R);
+	InputMapping->MapKey(MakeAction(TEXT("Inspect"), EInputActionValueType::Boolean), EKeys::RightMouseButton);
 }
 
 void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -408,6 +462,8 @@ void ANereyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(InputActions[TEXT("Watch")], ETriggerEvent::Started, this, &ANereyCharacter::ToggleWatch);
 	Input->BindAction(InputActions[TEXT("AskHint")], ETriggerEvent::Started, this, &ANereyCharacter::AskForHint);
 	Input->BindAction(InputActions[TEXT("Read")], ETriggerEvent::Started, this, &ANereyCharacter::ReadSelected);
+	// Triggered идва на всеки кадър, докато бутонът е натиснат: няма какво да заседне при пауза.
+	Input->BindAction(InputActions[TEXT("Inspect")], ETriggerEvent::Triggered, this, &ANereyCharacter::Inspect);
 }
 
 void ANereyCharacter::Move(const FInputActionValue& Value)
@@ -426,6 +482,11 @@ void ANereyCharacter::Look(const FInputActionValue& Value)
 	if (bAwake && PlayerController && !PlayerController->IsLookInputIgnored())
 	{
 		const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity * UNereyUserSettings::Get().MouseSpeed;
+		if (HeldItem->IsInspecting())
+		{
+			HeldItem->AddTilt(Delta);
+			return;
+		}
 		FRotator Rotation = PlayerController->GetControlRotation();
 		Rotation.Yaw += Delta.X;
 		Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch + Delta.Y), -80.0, 80.0);
@@ -454,7 +515,23 @@ void ANereyCharacter::Interact()
 		Reader->ReadSelected();
 		return;
 	}
+	// Предметът се прибира само ако E не е за нещо друго: терминалът и таблото се ползват и с него в ръка.
+	if (HeldItem->IsHolding() && !Interaction->GetFocusedPart())
+	{
+		HeldItem->PutAway();
+		return;
+	}
 	Interaction->TryInteract();
+}
+
+void ANereyCharacter::Inspect()
+{
+	HeldItem->Inspect();
+}
+
+void ANereyCharacter::HandleSelected()
+{
+	HeldItem->Hold(Inventory->GetSelected());
 }
 
 bool ANereyCharacter::IsReading() const
@@ -473,6 +550,11 @@ void ANereyCharacter::ReadSelected()
 	if (IsReading())
 	{
 		Reader->CloseDocument();
+		return;
+	}
+	if (HeldItem->IsHolding() && !Reader->GetInventoryPanel())
+	{
+		HeldItem->PutAway();
 		return;
 	}
 	Reader->ReadSelected();

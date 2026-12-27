@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Nerey.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "TimerManager.h"
 #include "UI/DocumentWidget.h"
@@ -292,7 +293,7 @@ void ANereyPlayerController::ShowEnding(EEnding Ending, bool bLaunchStopped)
 	}
 }
 
-void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body, UTexture2D* Picture)
+void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body)
 {
 	if (Screen || !DocumentClass)
 	{
@@ -300,7 +301,7 @@ void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body,
 	}
 	CloseDocument();
 	Document = CreateWidget<UDocumentWidget>(this, DocumentClass);
-	Document->Setup(Title, Body, Picture);
+	Document->Setup(Title, Body);
 	Document->AddToViewport(5);
 	UpdateFreeze();
 }
@@ -308,10 +309,15 @@ void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body,
 void ANereyPlayerController::ReadSelected()
 {
 	const ANereyCharacter* Hero = GetPawn<ANereyCharacter>();
-	const UItemDefinition* Item = Hero ? Hero->GetInventory()->GetSelected() : nullptr;
-	if (Item && !Item->Document.IsEmpty())
+	UItemDefinition* Item = Hero ? Hero->GetInventory()->GetSelected() : nullptr;
+	if (UHeldItemComponent::CanHold(Item))
 	{
-		ShowDocument(Item->DisplayName, Item->Document, Item->Picture);
+		CloseInventory();
+		Hero->GetHeldItem()->Hold(Item);
+	}
+	else if (Item && !Item->Document.IsEmpty())
+	{
+		ShowDocument(Item->DisplayName, Item->Document);
 	}
 }
 

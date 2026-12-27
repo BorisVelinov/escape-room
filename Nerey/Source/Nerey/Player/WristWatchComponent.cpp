@@ -8,7 +8,6 @@
 #include "Core/HintSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "GameFramework/Controller.h"
 #include "World/AlarmSpeaker.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -159,7 +158,7 @@ void UWristWatchComponent::UpdateGrip(float DeltaTime)
 	{
 		Release();
 	}
-	const bool bWanted = GripHandle.IsValid() && RaiseAlpha <= 0.f;
+	const bool bWanted = GripHandle.IsValid() && RaiseAlpha <= 0.f && !bOtherHandUp;
 	const float Before = GripAlpha;
 	GripAlpha = FMath::FInterpConstantTo(GripAlpha, bWanted ? 1.f : 0.f, DeltaTime, bWanted ? GrabSpeed : LetGoSpeed);
 	if (GripAlpha <= 0.f)
@@ -253,33 +252,13 @@ UWatchWidget* UWristWatchComponent::GetScreenWidget() const
 void UWristWatchComponent::UpdatePose(float DeltaTime)
 {
 	const float Raise = GetRaise();
-	// Лекото люлеене е от дишането: гърдите вдигат и ръката, около 14 вдишвания в минута.
-	SwayTime += DeltaTime;
-	const float Breath = FMath::Sin(SwayTime * 1.47f);
-	const float Drift = FMath::PerlinNoise1D(SwayTime * 0.35f);
-	FVector Sway(0.10 * Breath, 0.14 * Drift, 0.20 * Breath + 0.06 * FMath::PerlinNoise1D(SwayTime * 0.6f + 40.f));
-
-	const AActor* Owner = GetOwner();
-	const float Speed = Owner->GetVelocity().Size2D();
-	StepTime += DeltaTime * Speed / 78.f;
-	const float Walk = FMath::Clamp(Speed / 210.f, 0.f, 1.f);
-	Sway += FVector(0.0, 0.22 * FMath::Sin(StepTime * UE_PI), 0.16 * FMath::Cos(StepTime * UE_TWO_PI)) * Walk;
-
-	const FRotator View = Owner->GetInstigatorController() ? Owner->GetInstigatorController()->GetControlRotation() : Owner->GetActorRotation();
-	if (DeltaTime > 0.f)
-	{
-		const FRotator Turn = (View - LastView).GetNormalized();
-		const FVector2D Push(FMath::Clamp(-Turn.Yaw / DeltaTime * 0.006, -1.2, 1.2), FMath::Clamp(-Turn.Pitch / DeltaTime * 0.006, -0.9, 0.9));
-		Lag = FMath::Vector2DInterpTo(Lag, Push, DeltaTime, 7.f);
-	}
-	LastView = View;
-	Sway += FVector(0.0, Lag.X, Lag.Y);
+	const FVector Offset = Sway.Update(*GetOwner(), DeltaTime);
 
 	// Ръката идва отдолу отляво по дъга, а китката се завърта към очите в края на движението.
 	const float Wrist = FMath::SmoothStep(0.25f, 1.f, Raise);
 	const FVector Arc = FVector(-1.5, -3.5, 1.0) * FMath::Sin(Raise * UE_PI);
-	SetRelativeLocation((FMath::Lerp(LoweredLocation, RaisedLocation, Raise) + Arc + Sway * Raise) * ViewShare);
-	const FRotator Tremble(0.35 * Breath, 0.25 * Drift, 0.4 * Drift + 0.25 * Lag.X);
+	SetRelativeLocation((FMath::Lerp(LoweredLocation, RaisedLocation, Raise) + Arc + Offset * Raise) * ViewShare);
+	const FRotator Tremble(0.35 * Sway.Breath, 0.25 * Sway.Drift, 0.4 * Sway.Drift + 0.25 * Sway.Lag.X);
 	SetRelativeRotation(FQuat::Slerp(FRotator(-42.0, 16.0, 30.0).Quaternion(), (RaisedRotation + Tremble).Quaternion(), Wrist));
 }
 
@@ -351,7 +330,7 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 	UpdateGrip(DeltaTime);
 	// Часовникът се вдига чак след като ръката пусне лоста.
-	const float Target = bRaised && GripAlpha <= 0.f ? 1.f : 0.f;
+	const float Target = bRaised && GripAlpha <= 0.f && !bOtherHandUp ? 1.f : 0.f;
 	if (RaiseAlpha != Target)
 	{
 		RaiseAlpha = FMath::FInterpConstantTo(RaiseAlpha, Target, DeltaTime, bRaised ? RaiseSpeed : LowerSpeed);

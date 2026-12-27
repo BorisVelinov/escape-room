@@ -11,7 +11,9 @@
 #include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
+#include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/CerberusTerminal.h"
@@ -1310,6 +1312,39 @@ bool FEndingsTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("Краят при %.1f км"), Case.Distance), GameMode->GetEnding() == Case.Ending);
 		Wrapper.ForwardErrorMessages(this);
 	}
+	return true;
+}
+
+/** Предмет в ръка: телефонът се държи, а не се чете. Изборът го вдига само когато играчът сам избира. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeldItemTest, "Nerey.Systems.HeldItem", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FHeldItemTest::RunTest(const FString&)
+{
+	UItemDefinition* Phone = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Phone.DA_Phone"));
+	UItemDefinition* Card = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_ReactorCard.DA_ReactorCard"));
+	if (!TestNotNull(TEXT("Телефонът"), Phone) || !TestNotNull(TEXT("Картата"), Card))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Телефонът се държи в ръка"), UHeldItemComponent::CanHold(Phone));
+	TestTrue(TEXT("Телефонът няма лист за четене"), Phone->Document.IsEmpty());
+	TestEqual(TEXT("Бележката към телефона"), Phone->Hold.Note.ToString(), FString(TEXT("Екранът е счупен. Буквите по копчетата се четат.")));
+	TestFalse(TEXT("Картата не се държи"), UHeldItemComponent::CanHold(Card));
+	TestFalse(TEXT("Нищо не се държи"), UHeldItemComponent::CanHold(nullptr));
+	const FVector Size = Phone->Mesh->GetBoundingBox().GetSize();
+	TestTrue(TEXT("Телефонът е около 12 см без антената"), Size.Z > 13.5 && Size.Z < 15.0 && Size.Y < 6.0 && Size.X < 2.4);
+
+	UInventoryComponent* Inventory = NewObject<UInventoryComponent>();
+	int32 Picked = 0;
+	Inventory->OnSelected.AddLambda([&Picked] { ++Picked; });
+	Inventory->Add(Card);
+	Inventory->Add(Phone);
+	TestEqual(TEXT("Взимането не е избор"), Picked, 0);
+	Inventory->Remove(Card);
+	TestTrue(TEXT("Изборът минава на телефона"), Inventory->GetSelected() == Phone);
+	TestEqual(TEXT("Но ръката не се вдига сама"), Picked, 0);
+	Inventory->Add(Card);
+	Inventory->Select(1);
+	TestEqual(TEXT("Изборът на играча се брои"), Picked, 1);
 	return true;
 }
 

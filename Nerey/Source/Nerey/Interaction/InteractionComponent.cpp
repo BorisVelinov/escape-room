@@ -4,6 +4,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "Interaction/Interactable.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 
 UInteractionComponent::UInteractionComponent()
@@ -29,7 +30,8 @@ void UInteractionComponent::UpdateFocus()
 	Prompt = FText::GetEmpty();
 
 	const ANereyCharacter* Player = Cast<ANereyCharacter>(GetOwner());
-	if (!bInteractionEnabled || !Player)
+	// Докато предмет е пред очите, зад него нищо не се ползва.
+	if (!bInteractionEnabled || !Player || Player->GetHeldItem()->IsInspecting())
 	{
 		return;
 	}

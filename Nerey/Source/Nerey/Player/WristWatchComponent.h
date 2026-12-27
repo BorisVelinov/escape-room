@@ -2,6 +2,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Components/SceneComponent.h"
+#include "Player/HandSway.h"
 #include "WristWatchComponent.generated.h"
 
 class UPointLightComponent;
@@ -79,6 +80,10 @@ public:
 	bool IsHolding(const USceneComponent* Handle) const { return Handle && GripHandle == Handle && GripAlpha >= 1.f; }
 	/** 0: ръката не се вижда, 1: стиска. */
 	float GetGrip() const { return GripAlpha; }
+	/** Тръгнала е към дръжка, дори още да чака дясната ръка да се дръпне. */
+	bool IsReaching() const { return GripHandle.IsValid(); }
+	/** Дясната ръка е пред очите с предмет: тази чака, за да не минат една през друга. */
+	void SetOtherHandUp(bool bUp) { bOtherHandUp = bUp; }
 	/** Точка по протегнатата ръка в координатите на нивото. Along са сантиметри от дръжката към рамото. */
 	FVector GetReachPoint(float Along) const;
 
@@ -166,10 +171,8 @@ private:
 	UPointLightComponent* MakeGlow(float Intensity);
 	void UpdatePose(float DeltaTime);
 
-	/** Ръката леко изостава, когато погледът се обръща. */
-	FVector2D Lag = FVector2D::ZeroVector;
-	FRotator LastView = FRotator::ZeroRotator;
-	float StepTime = 0.f;
+	FHandSway Sway;
+	bool bOtherHandUp = false;
 
 	void SetPartsVisible(bool bShow);
 
@@ -177,7 +180,6 @@ private:
 	FString RememberedCode;
 	float RaiseAlpha = 0.f;
 	float AutoLowerTime = 0.f;
-	float SwayTime = 0.f;
 	bool bRaised = false;
 	bool bHint = false;
 };

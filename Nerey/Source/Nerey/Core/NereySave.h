@@ -73,6 +73,10 @@ public:
 	UPROPERTY()
 	int32 SelectedItem = INDEX_NONE;
 
+	/** Предмети, които вече са били в ръката: бележката към тях не се повтаря. */
+	UPROPERTY()
+	TArray<FSoftObjectPath> HeldBefore;
+
 	/** Предметите от нивото, които вече са взети. */
 	UPROPERTY()
 	TArray<FString> Taken;

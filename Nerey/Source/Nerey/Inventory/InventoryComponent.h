@@ -15,6 +15,8 @@ class NEREY_API UInventoryComponent : public UActorComponent
 
 public:
 	FInventoryChangedSignature OnChanged;
+	/** Само когато играчът сам избере друг предмет, не и когато изборът се премести след махане. */
+	FInventoryChangedSignature OnSelected;
 
 	void Add(UItemDefinition* Item);
 	bool Remove(UItemDefinition* Item);

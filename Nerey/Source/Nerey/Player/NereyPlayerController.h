@@ -12,7 +12,6 @@ class UInventoryWidget;
 class UMenuWidget;
 class ACameraActor;
 class UScreenWidget;
-class UTexture2D;
 enum class EEnding : uint8;
 enum class EGamePhase : uint8;
 enum class EMenuPage : uint8;
@@ -44,11 +43,11 @@ public:
 	void ApplySettings();
 
 	/** Показва текст за четене. Времето продължава да тече, а играчът стои на място. */
-	void ShowDocument(const FText& Title, const FText& Body, UTexture2D* Picture = nullptr);
+	void ShowDocument(const FText& Title, const FText& Body);
 	void CloseDocument();
 	UDocumentWidget* GetDocument() const { return Document; }
 
-	/** Отваря избраната бележка или дневник. */
+	/** Отваря избраната бележка, а предмет за гледане взима в ръката. */
 	void ReadSelected();
 
 	/** Инвентарът с I. Времето тече и докато е отворен. */

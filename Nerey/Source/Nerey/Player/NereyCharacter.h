@@ -4,6 +4,7 @@
 #include "NereyCharacter.generated.h"
 
 class UCameraComponent;
+class UHeldItemComponent;
 class UInputAction;
 class UInputMappingContext;
 class UInteractionComponent;
@@ -46,6 +47,7 @@ public:
 	UInventoryComponent* GetInventory() const { return Inventory; }
 	UInteractionComponent* GetInteraction() const { return Interaction; }
 	UWristWatchComponent* GetWatch() const { return Watch; }
+	UHeldItemComponent* GetHeldItem() const { return HeldItem; }
 
 	bool HasFlashlight() const { return bHasFlashlight; }
 	bool IsFlashlightOn() const;
@@ -61,6 +63,12 @@ public:
 	/** Какво се говори в момента. Празно: няма субтитри. */
 	void SetSubtitle(const FText& Text) { Subtitle = Text; }
 	const FText& GetSubtitle() const { return Subtitle; }
+
+	/** Кратка бележка на мястото на субтитрите. Изчаква, докато някой говори. */
+	void ShowNote(const FText& Text, float Seconds);
+	const FText& GetNote() const { return Note; }
+	/** Това, което се вижда долу на екрана. */
+	const FText& GetShownSubtitle() const;
 
 	/** Часовникът записва кода, защото трябва и по-късно. */
 	void RememberCode(const FString& Code);
@@ -118,6 +126,9 @@ protected:
 	TObjectPtr<UWristWatchComponent> Watch;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UHeldItemComponent> HeldItem;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
 	TObjectPtr<UInteractionComponent> Interaction;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
@@ -132,12 +143,16 @@ private:
 	void ToggleFlashlight();
 	void ToggleWatch();
 	void ReadSelected();
+	void Inspect();
+	void HandleSelected();
 	bool IsReading() const;
 
 	void UpdateWakeUp(float DeltaTime);
 	void FinishWakeUp();
 	void UpdateSteps(float DeltaTime);
 	void UpdateGaze();
+	void UpdateHands();
+	void UpdateNote(float DeltaTime);
 	void UpdateShake(float DeltaTime);
 	void UpdateSafePlace(float DeltaTime);
 	void AskForHint();
@@ -155,6 +170,8 @@ private:
 
 	FText Hint;
 	FText Subtitle;
+	FText Note;
+	float NoteTime = 0.f;
 	FTimerHandle HintTimer;
 	float WakeUpTime = 0.f;
 	float ShakeTime = 0.f;

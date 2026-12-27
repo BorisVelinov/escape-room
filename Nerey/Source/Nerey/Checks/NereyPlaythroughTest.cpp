@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
 #include "Checks/GraphicsParam.h"
@@ -35,6 +36,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Nerey.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
@@ -856,6 +858,86 @@ private:
 		Do(TEXT("край на радиорубката"), [this] { bRadioPart = false; });
 	}
 
+	/** Телефонът в ръката: вдигане, отблизо, обръщане към гърба, часовник, прибиране и пак вдигане. */
+	void TryPhoneInHand()
+	{
+		const auto Held = [] { return GetHero()->GetHeldItem(); };
+		const auto Press = [this](EInputEvent Event) { Do(TEXT("десен бутон"), [Event] { SendKey(EKeys::RightMouseButton, Event, Event == IE_Pressed ? 1.f : 0.f); }); };
+		Wait(0.35);
+		TakeShot(TEXT("66a_phone_rising"));
+		Wait(0.8);
+		Check(TEXT("Телефонът е в ръката, без лист и затъмнение"), [Held] { return Held()->IsHolding() && Held()->GetRaise() >= 1.f && Held()->GetItemPart()->IsVisible() && Held()->GetArmPart()->IsVisible() && !GetPlayer()->GetDocument(); });
+		Check(TEXT("Бележката е долу на екрана"), [] { return GetHero()->GetShownSubtitle().ToString() == TEXT("Екранът е счупен. Буквите по копчетата се четат."); });
+		Do(TEXT("време и място с телефона"), [this] { SavedTime = GetCountdown()->GetRemainingSeconds(); SavedPlace = GetHero()->GetActorLocation(); SavedClock = FPlatformTime::Seconds(); });
+		TakeShot(TEXT("66_phone_in_hand"));
+		Press(IE_Pressed);
+		Wait(1.0);
+		Check(TEXT("С десния бутон телефонът е отблизо"), [Held] { return Held()->IsInspecting() && Held()->GetClose() >= 1.f; });
+		Check(TEXT("Всички копчета се побират на екрана"), []
+		{
+			FVector2D Size, Spot;
+			GEngine->GameViewport->GetViewportSize(Size);
+			const FTransform Phone = GetHero()->GetHeldItem()->GetItemPart()->GetComponentTransform();
+			for (const FVector& Corner : { FVector(1.1, 2.5, -4.6), FVector(1.1, -2.5, -4.6), FVector(1.1, 2.5, 4.0), FVector(1.1, -2.5, 4.0) })
+			{
+				if (!GetPlayer()->ProjectWorldLocationToScreen(Phone.TransformPosition(Corner), Spot) || Spot.X < 0.0 || Spot.Y < 0.0 || Spot.X > Size.X || Spot.Y > Size.Y)
+				{
+					return false;
+				}
+			}
+			return true;
+		});
+		TakeShot(TEXT("66b_phone_close"));
+		Do(TEXT("посока на погледа"), [this] { SavedView = GetPlayer()->GetControlRotation(); });
+		Add(TEXT("обръща го с мишката"), [Held](double) { SendKey(EKeys::MouseX, IE_Axis, -12.f); return Held()->GetTwist() > 150.f; }, 5.0);
+		Wait(0.3);
+		Check(TEXT("Мишката върти телефона, а не погледа"), [this] { return GetPlayer()->GetControlRotation().Equals(SavedView, 0.01); });
+		TakeShot(TEXT("66c_phone_back"));
+		Press(IE_Released);
+		Wait(1.0);
+		Check(TEXT("Без бутона се връща както преди"), [this, Held] { return !Held()->IsInspecting() && Held()->GetClose() <= 0.f && FMath::Abs(Held()->GetTwist()) < 5.f && GetPlayer()->GetControlRotation().Equals(SavedView, 0.01); });
+		Tap(EKeys::Tab);
+		Wait(1.7);
+		Check(TEXT("Часовникът се вдига, а телефонът му прави място"), [Held] { return GetHero()->GetWatch()->GetRaise() >= 1.f && Held()->GetRaise() <= 0.f && Held()->IsHolding(); });
+		TakeShot(TEXT("66d_watch_instead"));
+		Tap(EKeys::Tab);
+		Wait(2.0);
+		Check(TEXT("После телефонът се връща сам"), [Held] { return Held()->GetRaise() >= 1.f; });
+		Check(TEXT("Таймерът не е спирал с телефона в ръка"), [this] { return FMath::Abs(SavedTime - GetCountdown()->GetRemainingSeconds() - (FPlatformTime::Seconds() - SavedClock)) < 0.2; });
+		const auto LookAway = [this] { Do(TEXT("поглед към тавана"), [] { GetPlayer()->SetControlRotation(FRotator(60.0, -90.0, 0.0)); }); Wait(0.3); };
+		LookAway();
+		Tap(EKeys::E);
+		Wait(0.8);
+		Check(TEXT("E го прибира"), [Held] { return !Held()->IsHolding() && Held()->GetRaise() <= 0.f && HasItem(TEXT("DA_Phone")); });
+		Tap(EKeys::I);
+		Wait(0.3);
+		TakeShot(TEXT("66e_phone_in_inventory"));
+		Check(TEXT("Бутонът в инвентара е за ръката"), [] { return GetPlayer()->GetInventoryPanel() && GetPlayer()->GetInventoryPanel()->GetSelectedName().ToString() == TEXT("Стар телефон"); });
+		Tap(EKeys::E);
+		Wait(1.0);
+		Check(TEXT("От инвентара пак е в ръката, без втора бележка"), [Held] { return !GetPlayer()->GetInventoryPanel() && Held()->GetRaise() >= 1.f && GetHero()->GetNote().IsEmpty(); });
+		Do(TEXT("друг предмет с колелцето"), [] { SendKey(EKeys::MouseWheelAxis, IE_Axis, -1.f); });
+		Wait(0.8);
+		Check(TEXT("Друг предмет го прибира"), [Held] { return !Held()->IsHolding() && Held()->GetRaise() <= 0.f; });
+		RaisePhone();
+		Check(TEXT("Телефонът е избран и пак е в ръката"), [Held] { return Held()->GetRaise() >= 1.f; });
+	}
+
+	/** Избира телефона с колелцето, ако е у играча. */
+	void RaisePhone()
+	{
+		Add(TEXT("избор на телефона"), [](double Time)
+		{
+			if (!HasItem(TEXT("DA_Phone")) || (GetNameSafe(GetHero()->GetInventory()->GetSelected()) == TEXT("DA_Phone") && GetHero()->GetHeldItem()->IsHolding()))
+			{
+				return true;
+			}
+			SendKey(EKeys::MouseWheelAxis, IE_Axis, -1.f);
+			return false;
+		}, 5.0);
+		Wait(1.0);
+	}
+
 	/** Картата, втората лента и телефонът: по тях се познава думата за вратата на реактора. */
 	void FindReactorWord()
 	{
@@ -880,11 +962,7 @@ private:
 		PickUp(TEXT("DA_ReactorCard"), TEXT("64_reactor_card"));
 		WalkTo(TEXT("бюрото"), [] { return FVector(2322.0, 8.0, 100.0); }, 10.f);
 		PickUp(TEXT("DA_Phone"), TEXT("65_phone"));
-		Wait(0.5);
-		Check(TEXT("Телефонът се вижда отблизо, със снимка"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->HasPicture(); });
-		Check(TEXT("Целият телефон се побира на екрана"), [] { UE_LOG(LogNerey, Display, TEXT("Document size: %s"), *GetPlayer()->GetDocument()->GetDesiredSize().ToString()); return GetPlayer()->GetDocument()->GetDesiredSize().Y < 1070.0; });
-		TakeShot(TEXT("66_phone_view"));
-		Tap(EKeys::E);
+		TryPhoneInHand();
 		WalkTo(TEXT("магнетофона"), [] { return FVector(2352.0, 12.0, 100.0); }, 10.f);
 		UseRecorder(TEXT("смяна на лентата"), [] { return GetRecorder()->GetBodyPart(); });
 		Check(TEXT("Втората лента е вътре, първата е в инвентара"), [] { return GetRecorder()->HasSecondTape() && HasItem(TEXT("DA_Tape")) && !HasItem(TEXT("DA_Tape_2")); });
@@ -908,6 +986,7 @@ private:
 		Check(TEXT("От цифрите и телефона излиза дума с 4 букви"), [this] { UE_LOG(LogNerey, Display, TEXT("Phone word: %s"), *PhoneWord); return PhoneWord.Len() == 4; });
 		Wait(4.0);
 		UseRecorder(TEXT("стоп"), [] { return GetRecorder()->GetPlayPart(); });
+		Check(TEXT("Записът се слуша с телефона в ръка"), [] { return GetHero()->GetHeldItem()->IsHolding() && GetHero()->GetHeldItem()->GetRaise() >= 1.f; });
 		WalkTo(TEXT("средата на радиорубката"), [] { return FVector(2340.0, 0.0, 100.0); }, 10.f);
 	}
 
@@ -921,7 +1000,7 @@ private:
 		};
 		WalkTo(TEXT("таблото на реактора"), [] { return FVector(-1585.0, -88.0, 100.0); }, 10.f);
 		Do(TEXT("поглед към таблото"), [] { AimAt(GetLock()->GetActorLocation() + FVector(0.0, 0.0, 4.0)); });
-		Wait(0.6);
+		RaisePhone();
 		TakeShot(TEXT("77_lock"));
 		UsePart(TEXT("четеца"), Reader);
 		Check(TEXT("Картата е приета, вратата още е заключена"), [] { return GetLock()->HasCard() && GetReactorDoor()->IsLocked(); });
@@ -939,6 +1018,7 @@ private:
 		}
 		Wait(0.7);
 		Check(TEXT("Думата е приета"), [] { return GetLock()->IsSolved(); });
+		Check(TEXT("Таблото се ползва и с телефона в ръка"), [] { return !HasItem(TEXT("DA_Phone")) || GetHero()->GetHeldItem()->IsHolding(); });
 		Do(TEXT("поглед към таблото"), [] { AimAt(GetLock()->GetActorLocation() + FVector(0.0, 30.0, 4.0)); });
 		Wait(0.4);
 		TakeShot(TEXT("79_lock_open"));
@@ -1977,6 +2057,7 @@ private:
 	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
 	FString PhoneWord;
+	FRotator SavedView = FRotator::ZeroRotator;
 	FString LastSpoken;
 	FString FirstSlot;
 	FString SecondSlot;

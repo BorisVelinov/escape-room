@@ -5,7 +5,6 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
-#include "Core/NereyUserSettings.h"
 #include "Core/SaveSubsystem.h"
 #include "Interaction/InteractionComponent.h"
 #include "Engine/Texture2D.h"
@@ -80,7 +79,8 @@ void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	const FText& Prompt = Current->GetInteraction()->GetPrompt();
 	PromptText->SetText(Prompt.IsEmpty() ? Prompt : FText::Format(LOCTEXT("Prompt", "[E]  {0}"), Prompt));
 	HintText->SetText(Current->GetHint());
-	SubtitleText->SetText(UNereyUserSettings::Get().bSubtitles ? Current->GetSubtitle() : FText::GetEmpty());
+	// Бележката към предмет не е реч: вижда се и без субтитри, но чака капитанът да свърши.
+	SubtitleText->SetText(Current->GetShownSubtitle());
 	const double SinceSave = GetWorld()->GetSubsystem<USaveSubsystem>()->GetSecondsSinceSave();
 	SaveText->SetRenderOpacity(static_cast<float>(FMath::Clamp(SaveNotice - SinceSave, 0.0, 1.0)));
 	Crosshair->SetVisibility(Current->IsAwake() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);

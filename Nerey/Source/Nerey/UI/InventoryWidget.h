@@ -49,6 +49,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> ReadButton;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> ReadText;
+
 private:
 	void Refresh();
 	void HandleSlotClicked(int32 Index);

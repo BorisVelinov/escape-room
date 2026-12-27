@@ -47,6 +47,7 @@ void UInventoryComponent::Select(int32 Index)
 	{
 		SelectedIndex = Index;
 		OnChanged.Broadcast();
+		OnSelected.Broadcast();
 	}
 }
 

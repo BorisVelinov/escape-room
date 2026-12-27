@@ -7,6 +7,7 @@
 #include "Engine/Texture2D.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "UI/HUDWidget.h"
@@ -61,7 +62,9 @@ void UInventoryWidget::Refresh()
 	UTexture2D* Picture = Selected ? Selected->Icon.Get() : nullptr;
 	BigIcon->SetVisibility(Picture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	BigIcon->SetBrushFromTexture(Picture);
-	ReadButton->SetVisibility(Selected && !Selected->Document.IsEmpty() ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+	const bool bHold = UHeldItemComponent::CanHold(Selected);
+	ReadText->SetText(bHold ? LOCTEXT("TakeInHand", "Вземи в ръка") : LOCTEXT("ReadItem", "Прочети"));
+	ReadButton->SetVisibility(bHold || (Selected && !Selected->Document.IsEmpty()) ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 }
 
 void UInventoryWidget::HandleSlotClicked(int32 Index)

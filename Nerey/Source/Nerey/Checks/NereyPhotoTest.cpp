@@ -17,6 +17,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
 #include "Inventory/ItemPickup.h"
 #include "Materials/MaterialInterface.h"
@@ -24,6 +25,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
@@ -416,6 +418,196 @@ bool FWatchPhotoTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FWatchPhotoCommand(this));
+	return true;
+}
+
+/**
+ * Снима телефона на бюрото и в ръката на различна светлина в Saved/Screenshots/Held и проверява,
+ * че нито той, нито ръката минават през стени. Скоростта излиза в лога като „Held FPS“.
+ */
+class FHeldPhotoCommand : public IAutomationLatentCommand
+{
+public:
+	explicit FHeldPhotoCommand(FAutomationTestBase* InTest) : Test(InTest) {}
+
+	virtual bool Update() override
+	{
+		UWorld* World = GetPhotoWorld();
+		ANereyPlayerController* Player = World ? Cast<ANereyPlayerController>(World->GetFirstPlayerController()) : nullptr;
+		ANereyCharacter* Hero = Player ? Cast<ANereyCharacter>(Player->GetPawn()) : nullptr;
+		SkipPhotoIntro(Player);
+		if (!Hero || !Hero->IsAwake())
+		{
+			return false;
+		}
+		enum EAct { None = 0, Close = 1, Torch = 2, Desk = 4, Away = 8 };
+		static const struct { const TCHAR* Name; FVector Place; FRotator View; int32 Act; FVector2D Tilt; } Shots[] =
+		{
+			{ TEXT("01_desk"), FVector(2322.0, 45.0, 90.0), FRotator(-64.0, 90.0, 0.0), Desk, FVector2D::ZeroVector },
+			{ TEXT("02_hand"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("03_close"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Close, FVector2D::ZeroVector },
+			{ TEXT("04_side"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Close, FVector2D(-70.0, 10.0) },
+			{ TEXT("05_other_side"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Close, FVector2D(75.0, 0.0) },
+			{ TEXT("06_back"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Close, FVector2D(165.0, 0.0) },
+			{ TEXT("07_dark_hand"), FVector(-1150.0, -80.0, 90.0), FRotator(0.0, 90.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("08_dark_close"), FVector(-1150.0, -80.0, 90.0), FRotator(0.0, 90.0, 0.0), Close, FVector2D::ZeroVector },
+			{ TEXT("09_torch_hand"), FVector(-1150.0, -80.0, 90.0), FRotator(0.0, 90.0, 0.0), Torch, FVector2D::ZeroVector },
+			{ TEXT("10_torch_close"), FVector(-1150.0, -80.0, 90.0), FRotator(0.0, 90.0, 0.0), Torch | Close, FVector2D::ZeroVector },
+			{ TEXT("11_wall_radio"), FVector(2340.0, -70.0, 90.0), FRotator(0.0, -90.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("12_wall_radio_close"), FVector(2340.0, -70.0, 90.0), FRotator(0.0, -90.0, 0.0), Close, FVector2D::ZeroVector },
+			{ TEXT("13_wall_bypass"), FVector(1250.0, 470.0, 90.0), FRotator(0.0, 90.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("14_wall_bypass_back"), FVector(1250.0, 470.0, 90.0), FRotator(0.0, 90.0, 0.0), Close, FVector2D(165.0, 0.0) },
+			{ TEXT("15_wall_door"), FVector(985.0, 0.0, 90.0), FRotator(0.0, 0.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("16_lock"), FVector(-1585.0, -88.0, 90.0), FRotator(0.0, 180.0, 0.0), None, FVector2D::ZeroVector },
+			{ TEXT("17_away"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Away, FVector2D::ZeroVector },
+		};
+		const auto Send = [Player](const FKey& Key, EInputEvent Event) { Player->InputKey(FInputKeyEventArgs(GEngine->GameViewport->Viewport, FInputDeviceId::CreateFromInternalId(0), Key, Event, Event == IE_Pressed ? 1.f : 0.f, false, FPlatformTime::Cycles64())); };
+		const double Now = FPlatformTime::Seconds();
+		if (Stage == 0)
+		{
+			ApplyGraphicsParam(*Player);
+			Hero->GetWatch()->Toggle();
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(World))
+			{
+				// Ракетният отсек остава тъмен: там е пробата на тъмно.
+				if (!Lamp->IsEmergency() && (Lamp->GetActorLocation().X > -434.0 || Lamp->GetActorLocation().Z < 0.0))
+				{
+					Lamp->OnPuzzleResult(EPuzzleResult::Solved);
+				}
+				if (Lamp->IsEmergency() && Lamp->GetActorLocation().X < -464.0)
+				{
+					Lamp->OnPuzzleResult(EPuzzleResult::Solved);
+				}
+			}
+			++Stage;
+			NextTime = Now + 2.5;
+			return false;
+		}
+		if (World->IsPaused())
+		{
+			// Някой е натиснал Esc на истинската клавиатура.
+			Player->ResumeGame();
+			NextTime = Now + 2.4;
+			return false;
+		}
+		UHeldItemComponent* Held = Hero->GetHeldItem();
+		if (Now < NextTime)
+		{
+			if (bPlaced && Shots[Index].Act & Close && Held->IsInspecting() && NextTime - Now < 1.4)
+			{
+				// Нагласява наклона през същата функция като мишката.
+				Held->AddTilt(FVector2D((Held->GetTwist() - Shots[Index].Tilt.X) * 0.05, 0.0));
+			}
+			if (bPlaced && !(Shots[Index].Act & Desk) && NextTime - Now < 0.8)
+			{
+				FrameSum += FApp::GetDeltaTime();
+				++FrameCount;
+			}
+			return false;
+		}
+		if (bPlaced)
+		{
+			const FString Name(Shots[Index].Name);
+			if (!(Shots[Index].Act & (Desk | Away)))
+			{
+				Test->TestTrue(Name + TEXT(": телефонът е в ръката"), Held->GetRaise() >= 1.f);
+				CheckWalls(*Hero, *Name);
+			}
+			if (Shots[Index].Act & Away)
+			{
+				Test->TestTrue(Name + TEXT(": ръката е прибрана"), Held->GetRaise() <= 0.f && !Held->GetItemPart()->IsVisible());
+			}
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/Held/%s.png"), *Name), false, false);
+			bPlaced = false;
+			++Index;
+			NextTime = Now + 0.15;
+			return false;
+		}
+		if (Index >= UE_ARRAY_COUNT(Shots))
+		{
+			Send(EKeys::RightMouseButton, IE_Released);
+			UE_LOG(LogNerey, Display, TEXT("Held FPS: %.1f"), FrameCount / FMath::Max(FrameSum, 0.001));
+			return true;
+		}
+		const int32 Act = Shots[Index].Act;
+		if (!(Act & Desk) && !(Act & Away) && !Held->IsHolding())
+		{
+			UItemDefinition* Phone = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Phone.DA_Phone"));
+			if (!Hero->GetInventory()->Contains(Phone))
+			{
+				Hero->ReceiveItem(Phone);
+			}
+			Held->Hold(Phone);
+		}
+		if (Act & Away)
+		{
+			Held->PutAway();
+		}
+		if (Act & Torch && !Hero->HasFlashlight())
+		{
+			Hero->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Flashlight.DA_Flashlight")));
+		}
+		if (Hero->HasFlashlight() && Hero->IsFlashlightOn() != ((Act & Torch) != 0))
+		{
+			Send(EKeys::F, IE_Pressed);
+			bTorchKey = true;
+			NextTime = Now + 0.1;
+			return false;
+		}
+		if (bTorchKey)
+		{
+			Send(EKeys::F, IE_Released);
+			bTorchKey = false;
+		}
+		Send(EKeys::RightMouseButton, Act & Close ? IE_Pressed : IE_Released);
+		Hero->SetActorLocation(Shots[Index].Place, false, nullptr, ETeleportType::TeleportPhysics);
+		Player->SetControlRotation(Shots[Index].View);
+		bPlaced = true;
+		NextTime = Now + 2.4;
+		return false;
+	}
+
+private:
+	/** От окото до телефона, китката и предмишницата не бива да има нищо от нивото. */
+	void CheckWalls(const ANereyCharacter& Hero, const TCHAR* Name) const
+	{
+		const UHeldItemComponent* Held = Hero.GetHeldItem();
+		const FVector Eyes = Hero.GetCamera()->GetComponentLocation();
+		const FTransform Item = Held->GetItemPart()->GetComponentTransform();
+		const FBox Box = Held->GetItemPart()->GetStaticMesh()->GetBoundingBox();
+		TArray<FVector> Points;
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			Points.Add(FVector(Corner & 1 ? Box.Max.X : Box.Min.X, Corner & 2 ? Box.Max.Y : Box.Min.Y, Corner & 4 ? Box.Max.Z : Box.Min.Z));
+		}
+		// Кокалчетата зад телефона са най-далечната част на ръката.
+		Points.Append({ FVector(-5.5, 1.0, 0.0), FVector(-5.5, -1.0, -3.0), FVector(-4.0, 3.5, -1.0), FVector(-4.0, -6.0, -6.0) });
+		const FCollisionQueryParams Params(NAME_None, true, &Hero);
+		for (const FVector& Point : Points)
+		{
+			FHitResult Hit;
+			const bool bBlocked = Hero.GetWorld()->LineTraceSingleByChannel(Hit, Eyes, Item.TransformPosition(Point), ECC_Visibility, Params);
+			Test->TestFalse(FString::Printf(TEXT("%s: телефонът и ръката не минават през %s"), Name, *GetNameSafe(Hit.GetActor())), bBlocked);
+			// Нищо не бива да мине и през самата камера.
+			Test->TestTrue(FString::Printf(TEXT("%s: има място пред камерата"), Name), FVector::DotProduct(Item.TransformPosition(Point) - Eyes, Hero.GetCamera()->GetForwardVector()) > 5.0);
+		}
+	}
+
+	FAutomationTestBase* Test;
+	double NextTime = 0.0;
+	double FrameSum = 0.0;
+	int32 FrameCount = 0;
+	int32 Stage = 0;
+	int32 Index = 0;
+	bool bPlaced = false;
+	bool bTorchKey = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeldPhotoTest, "Nerey.Held", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FHeldPhotoTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FHeldPhotoCommand(this));
 	return true;
 }
 
