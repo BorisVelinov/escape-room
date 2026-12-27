@@ -7,6 +7,7 @@
 
 Пускане: blender -b --factory-startup -P Tools/models/make_arm.py [-- --preview папка]
 Само ръката, която стиска лостовете на реактора: добави -- --grip. Одобрената ръка и текстурите ѝ не се пипат.
+Само дясната ръка, която държи телефона: -- --hold. Тя стои в координатите на самия предмет.
 """
 import math
 import sys
@@ -23,13 +24,14 @@ sys.dont_write_bytecode = True
 
 from cabin import surface  # noqa: E402
 from cabin_layout import spot  # noqa: E402
-from shapes import V, Frame, Model, rounded  # noqa: E402
+from shapes import V, Frame, Model, chamfered, rounded  # noqa: E402
 
 ASSETS = HERE.parents[1] / "SourceAssets"
 BUNDLE = ASSETS / "Downloads" / "hand" / "human-base-meshes-bundle-v1.4.1" / "human_base_meshes_bundle.blend"
 SIZE = 2048
 SCALE = 0.95
 GRIP = "--grip" in sys.argv
+HOLD = "--hold" in sys.argv
 WRIST = 0.030      # височина в модела, на която стои часовникът
 # Пръстите: номера на частите в модела от основата към върха и колко се сгъва всяка става в градуси, и колко се прибира пръстът към средния.
 FINGERS = {
@@ -106,8 +108,8 @@ def skin_weights(hand, chains, detail=2):
     return names, weights
 
 
-def curl(points, names, weights, chains, angles=None):
-    """Сгъва пръстите към дланта (+Y в модела). angles: други ъгли вместо отпуснатите."""
+def curl(points, names, weights, chains, angles=None, roots=None):
+    """Сгъва пръстите към дланта (+Y в модела). angles: други ъгли вместо отпуснатите. roots: завъртане на целия пръст в основата му."""
     result = np.zeros_like(points)
     homogeneous = np.c_[points, np.ones(len(points))]
     moves = {}
@@ -115,7 +117,8 @@ def curl(points, names, weights, chains, angles=None):
         axis = Vector((0, 1, 0)).cross(chain[1] - chain[0]).normalized()
         if name == "thumb":
             axis = (axis + Vector((0, 0.9, 0))).normalized()
-        total = Matrix.Translation(chain[0]) @ Matrix.Rotation(math.radians(chain[5]), 4, "Y") @ Matrix.Translation(-chain[0])
+        root = (roots or {}).get(name) or Matrix.Rotation(math.radians(chain[5]), 4, "Y")
+        total = Matrix.Translation(chain[0]) @ root @ Matrix.Translation(-chain[0])
         for k in range(3):
             turn = Matrix.Translation(chain[k]) @ Matrix.Rotation(-math.radians((angles[name] if angles else chain[4])[k]), 4, axis) @ Matrix.Translation(-chain[k])
             total = total @ turn
@@ -348,7 +351,7 @@ def draw_hair(color, height, where, facing, filled):
 
 
 def save(name, data):
-    if GRIP:
+    if GRIP or HOLD:
         return                                    # текстурите са на одобрената ръка
     image = bpy.data.images.new(name, SIZE, SIZE, alpha=False)
     image.colorspace_settings.name = "Non-Color"
@@ -573,24 +576,6 @@ def sleeve(center):
     return m
 
 
-def chamfered(width, height, cut, soft=0.18):
-    """Правоъгълник с отрязани ъгли. Връща функция shrink -> точки, както rounded."""
-    def shape(shrink=0.0):
-        w, h = width / 2 - shrink, height / 2 - shrink
-        c = max(0.05, cut - shrink * 0.586)
-        corners = [V((w, -h + c)), V((w, h - c)), V((w - c, h)), V((-w + c, h)), V((-w, h - c)), V((-w, -h + c)), V((-w + c, -h)), V((w - c, -h))]
-        result = []
-        for k, q in enumerate(corners):
-            before, after = corners[k - 1], corners[(k + 1) % 8]
-            reach = min(soft, (before - q).length * 0.4, (after - q).length * 0.4)
-            a, b = q + (before - q).normalized() * reach, q + (after - q).normalized() * reach
-            for t in (0, 0.25, 0.5, 0.75, 1):
-                p = a.lerp(q, t).lerp(q.lerp(b, t), t)
-                result.append((p.x, p.y))
-        return result
-    return shape
-
-
 def watch(center, section):
     """Служебен часовник, собствен модел: матов черен корпус, четири болта, бутони с предпазители, стъкло и тъкана каишка."""
     m = Model("SM_Watch")
@@ -749,7 +734,7 @@ def long_sleeve(center):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     hand, chains = load_hand()
-    names, weights = skin_weights(hand, chains, 1 if GRIP else 2)
+    names, weights = skin_weights(hand, chains, 1 if GRIP or HOLD else 2)
     mesh = hand.data
     points, normals = np.array([v.co for v in mesh.vertices]), np.array([v.normal for v in mesh.vertices])
     if "--shape-only" not in sys.argv:
@@ -767,6 +752,8 @@ def main():
     print("wrist center", center)
     if GRIP:
         return grip(hand, points, names, weights, chains, to_unreal, center)
+    if HOLD:
+        return hold(hand, points, names, weights, chains, center, (center_x, center_y, back_y))
     # Blender е с десни оси, затова Y се обръща. Огледалото прави ръката лява.
     mesh.vertices.foreach_set("co", (np.stack([u[:, 0], -u[:, 1], u[:, 2]], 1) / 100).astype(np.float32).ravel())
     mesh.flip_normals()
@@ -844,6 +831,145 @@ def grip(hand, points, names, weights, chains, to_unreal, center):
         for one in hands[:-1]:
             one.hide_render = True
         preview(Path(sys.argv[sys.argv.index("--preview") + 1]), None, None)
+
+
+# ------------------------------------------------------------------ Дясната ръка с предмет
+
+# Телефонът като заоблена кутия: половин размери и средата му (a надясно, b нагоре, c към очите), в сантиметри.
+HELD_BOX, HELD_CENTER, HELD_ROUND = (2.93, 6.0, 1.05), (0.0, 0.0, -0.05), 0.3
+LEAN = 60.0                                     # градуси между телефона и пръстите зад него
+PALM = (2.0, -2.7)                              # къде е редът на кокалчетата зад телефона: a и b
+ELBOW_WAY = (0.60, -0.66, 0.45)                 # накъде е лакътят, гледан от китката
+THUMB_PAD = (3.0, 0.9, 0.3)                  # възглавничката на палеца е по ръба, а не върху копчетата
+
+
+def box_distance(q):
+    """Колко е далеч точката от телефона. Отрицателно: вътре е."""
+    d = np.abs(q - np.array(HELD_CENTER)) - (np.array(HELD_BOX) - HELD_ROUND)
+    return np.linalg.norm(np.maximum(d, 0), axis=1) + np.minimum(d.max(1), 0) - HELD_ROUND
+
+
+def hold(hand, points, names, weights, chains, center, wrist):
+    """Дясната ръка държи телефона отзад. Нулата е средата на телефона, осите са на SM_Phone.
+
+    Моделът на Blender Studio е точно дясна ръка: тук не се обръща."""
+    s, c = math.sin(math.radians(LEAN)), math.cos(math.radians(LEAN))
+    fingers, thumb_side = np.array((-s, c, 0.0)), np.array((c, s, 0.0))
+    axes = np.stack([thumb_side, (0.0, 0.0, 1.0), -fingers])       # накъде сочат x, y и z на модела
+    four = ("index", "middle", "ring", "pinky")
+    root = np.array(sum((chains[f][0] for f in four), Vector()) / 4)
+    group = {name: names.index(name) for name in names}
+    place = np.array((*PALM, 0.0))
+    to_phone = lambda p: (p - root) @ axes * 100 * SCALE + place
+
+    # Дланта опира в гърба на телефона. Месестото под палеца поддава малко.
+    soft = weights[:, [group["thumb_meta"], group["thumb_0"]]].sum(1) > 0.3
+    near = (weights[:, [k for n, k in group.items() if n == "palm" or n.endswith("_meta")]].sum(1) > 0.6) & (points[:, 2] < 0.03)
+    q, give = to_phone(points[near]), np.where(soft[near], 0.45, 0.1)
+    while (box_distance(q + (0, 0, place[2])) + give).min() < 0.0:
+        place[2] -= 0.02
+    print("palm depth", round(place[2], 2))
+
+    rng = np.random.default_rng(5)
+    angles, roots = {name: [0.0, 0.0, 0.0] for name in chains}, {}
+
+    def fit(name, start, target, free, limits, over):
+        """Търси как да се сгъне пръстът: възглавничката стига до target, а нищо не влиза в телефона."""
+        own = weights[:, [group[f"{name}_{k}"] for k in range(3)]].sum(1) > 0.3
+        subset = np.nonzero(own)[0][::3]
+        joint, tip = np.array(chains[name][2]), np.array(chains[name][3])
+        pad = subset[np.argsort(np.linalg.norm(points[subset] - (joint * 0.35 + tip * 0.65) - np.array((0, 0.006, 0)), axis=1))[:12]]
+        marks = np.concatenate([subset, pad])
+
+        def turned(v):
+            root = Matrix.Rotation(math.radians(v[2]), 4, "Z") @ Matrix.Rotation(math.radians(v[1]), 4, "Y") @ Matrix.Rotation(math.radians(v[0]), 4, "X")
+            return [v[5], v[3], v[4]], root
+
+        def cost(v):
+            bend, root = turned(v)
+            q = to_phone(curl(points[marks], names, weights[marks], chains, {**angles, name: bend}, {**roots, name: root}))
+            body, reach = q[:len(subset)], q[len(subset):].mean(0)
+            inside = np.minimum(box_distance(body), 0)
+            # Върху лицето с копчетата не бива да има пръсти.
+            front = np.maximum(body[:, 2] - 0.8, 0) * np.maximum(over - np.abs(body[:, 0]), 0)
+            out = sum(max(0, low - a) ** 2 + max(0, a - high) ** 2 for a, (low, high) in zip(v, limits))
+            return (((reach - target) * free) ** 2).sum() + (inside ** 2).sum() * 8 + (front ** 2).sum() * 20 + out * 0.05 + ((v - start) ** 2).sum() * 0.0002
+        best, reach = np.array(start, float), 20.0
+        score = cost(best)
+        for _ in range(900):
+            trial = best + rng.normal(0, reach, 6)
+            value = cost(trial)
+            if value < score:
+                best, score = trial, value
+            reach = max(0.7, reach * 0.995)
+        angles[name], roots[name] = turned(best)
+        print(name, np.round(best), "cost", round(score, 3))
+    for name in four:
+        spread = FINGERS[name][4]
+        fit(name, (0, spread, 0, 40, 25, 10), np.array((-2.95, 0, 0.25)), np.array((1, 0, 1)), ((-2, 2), (spread - 7, spread + 7), (-3, 3), (5, 100), (5, 65), (-12, 60)), 2.6)
+    fit("thumb", (0, 0, 0, 15, 15, 0), np.array(THUMB_PAD), np.array((1, 1, 1)), ((-40, 40), (-45, 45), (-40, 40), (0, 60), (0, 60), (-1, 1)), 2.6)
+    posed = curl(points, names, weights, chains, angles, roots)
+    deep = box_distance(to_phone(posed))
+    print(f"HOLD pressed skin: {(deep < 0).sum()} points, up to {-deep.min():.2f} cm")
+
+    # Китката се извива плавно, предмишницата и ръкавът тръгват към лакътя.
+    pivot = Vector((wrist[0], wrist[1], 0.012))
+    way = np.array(ELBOW_WAY) / np.linalg.norm(ELBOW_WAY)
+    turn = Vector((0, 0, 1)).rotation_difference(Vector(axes @ way))
+    print("wrist bend", round(math.degrees(turn.angle)))
+    share = np.clip((points[:, 2] + 0.022) / 0.062, 0, 1)
+    share = share * share * (3 - 2 * share)
+    axis, whole = np.array(turn.axis), turn.angle
+    away = posed - np.array(pivot)
+    a = (share * whole)[:, None]
+    posed = np.array(pivot) + away * np.cos(a) + np.cross(axis, away) * np.sin(a) + axis * (away @ axis)[:, None] * (1 - np.cos(a))
+
+    # Кожата се притиска в корпуса, вместо да влиза в него.
+    q = to_phone(posed)
+    for _ in range(3):
+        deep = box_distance(q)
+        slope = np.stack([box_distance(q + step) - box_distance(q - step) for step in np.eye(3) * 0.01], 1)
+        slope /= np.maximum(np.linalg.norm(slope, axis=1, keepdims=True), 1e-6)
+        q += slope * np.maximum(0.004 - deep, 0)[:, None]
+    print(f"HOLD deepest point after that: {-box_distance(q).min():.3f} cm")
+
+    # a, b, c на телефона в Blender са (c, a, b): X напред, Y обърнат, Z нагоре.
+    to_blender = lambda q: q[:, [2, 0, 1]] / 100
+    mesh = hand.data
+    mesh.vertices.foreach_set("co", to_blender(q).astype(np.float32).ravel())
+    mesh.materials.clear()
+    mesh.materials.append(bpy.data.materials.new("Skin"))
+    mesh.uv_layers[0].name = "UV"
+    for name in [m.name for m in mesh.color_attributes]:
+        mesh.color_attributes.remove(mesh.color_attributes[name])
+    mesh.color_attributes.new("Wear", "BYTE_COLOR", "CORNER").data.foreach_set("color", np.tile([0, 0, 0, 1], len(mesh.loops)).astype(np.float32))
+    mesh.shade_smooth()
+    mesh.update()
+    hand.vertex_groups.clear()
+    hand.parent = None
+    hand.matrix_world = Matrix.Identity(4)
+
+    # Ръкавът е шит за лявата ръка: в осите на модела той сам става десен.
+    back_y = wrist[2]
+    m = Model("Sleeve") if "--shape-only" in sys.argv else sleeve(center)
+    if m.points:
+        P, N = np.array([tuple(p) for p in m.points]), np.array([tuple(n) for n in m.normals])
+        rest = np.stack([-P[:, 2] / SCALE / 100 + wrist[0], (P[:, 0] - 1.72) / SCALE / 100 + back_y, WRIST - P[:, 1] / SCALE / 100], 1)
+        rotate = np.array(turn.to_matrix())
+        rest = (rest - np.array(pivot)) @ rotate.T + np.array(pivot)
+        facing = np.stack([-N[:, 2], N[:, 0], -N[:, 1]], 1) @ rotate.T
+        # Model работи в осите на Unreal: X е c, Y е -a, Z е b.
+        q, n = to_phone(rest), facing @ axes
+        m.points, m.normals = [V((v[2], -v[0], v[1])) for v in q], [V((v[2], -v[0], v[1])) for v in n]
+        cloth = m.build()
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in (cloth, hand):
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = hand
+        bpy.ops.object.join()
+    hand.name = hand.data.name = "SM_Hold_Phone"
+    export(hand)
+    print("HOLD twist axis for ItemDefinition:", np.round((way[2], -way[0], way[1]), 3))
 
 
 def preview(folder, hand, clock):

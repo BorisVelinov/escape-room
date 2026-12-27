@@ -199,7 +199,7 @@ class Model:
     # ------------------------------------------------------------ Плочи
 
     def plate(self, outline, thickness, mat, frame=WORLD, hole=None, bevel=0.3, wear=1.0, margin=3.0):
-        """Плоча от контур, лицето е на височина thickness по c. Контурите са функции shrink -> точки."""
+        """Плоча от контур, лицето е на височина thickness по c. Контурите са функции shrink -> точки. hole може да е и списък от отвори."""
         def ring(points, inner, z, normal=None):
             count = len(points)
             result = []
@@ -227,7 +227,7 @@ class Model:
             self.add(P, N, F, U, mat, [wa, wb] * (count + 1), frame)
 
         up = (0, 0, 1)
-        loops = [(outline, False)] + ([(hole, True)] if hole else [])
+        loops = [(outline, False)] + [(one, True) for one in (hole if isinstance(hole, (list, tuple)) else [hole] if hole else [])]
         filled = []
         for shape, inner in loops:
             s = -1 if inner else 1
@@ -316,4 +316,22 @@ def rounded(width, height, radius, center=(0, 0), steps=7):
                 t = math.radians(start + 90 * k / steps)
                 points.append((center[0] + sx * (w - r) + r * math.cos(t), center[1] + sy * (h - r) + r * math.sin(t)))
         return points
+    return shape
+
+
+def chamfered(width, height, cut, soft=0.18):
+    """Правоъгълник с отрязани ъгли. Връща функция shrink -> точки, както rounded."""
+    def shape(shrink=0.0):
+        w, h = width / 2 - shrink, height / 2 - shrink
+        c = max(0.05, cut - shrink * 0.586)
+        corners = [V((w, -h + c)), V((w, h - c)), V((w - c, h)), V((-w + c, h)), V((-w, h - c)), V((-w, -h + c)), V((-w + c, -h)), V((w - c, -h))]
+        result = []
+        for k, q in enumerate(corners):
+            before, after = corners[k - 1], corners[(k + 1) % 8]
+            reach = min(soft, (before - q).length * 0.4, (after - q).length * 0.4)
+            a, b = q + (before - q).normalized() * reach, q + (after - q).normalized() * reach
+            for t in (0, 0.25, 0.5, 0.75, 1):
+                p = a.lerp(q, t).lerp(q.lerp(b, t), t)
+                result.append((p.x, p.y))
+        return result
     return shape

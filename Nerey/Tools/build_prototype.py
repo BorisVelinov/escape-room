@@ -111,7 +111,8 @@ def build_textures():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
-                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Access", "T_Access_arm", "T_Phone_View"):
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Access", "T_Access_arm",
+                 "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -125,8 +126,6 @@ def build_textures():
         elif kind.endswith("arm"):
             texture.set_editor_property("srgb", False)
             texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-        elif name == "T_Phone_View":
-            texture.set_editor_properties({"lod_group": unreal.TextureGroup.TEXTUREGROUP_UI, "compression_settings": unreal.TextureCompressionSettings.TC_EDITOR_ICON})
         save(texture)
 
 
@@ -190,7 +189,6 @@ SURFACES = {
     "Gunmetal": ("scuffed_cement", (0.1, 0.1, 0.105), 0.5, 1.0, 0.0, {"Normal": 0.12, "Dirt": 0.3, "Tiling": 6.0}),
     # Водата в трюма на коридора с пара
     "Bilge": ("scuffed_cement", (0.006, 0.0075, 0.0065), 0.1, 0.0, 0.0, {"Normal": 0.05, "Dirt": 0.2, "Tiling": 0.6}),
-    "PhoneShell": ("scuffed_cement", (0.018, 0.019, 0.042), 0.5, 0.0, 0.0, {"Normal": 0.1, "Dirt": 0.2, "Tiling": 10.0}),
     # Дихателният апарат и помощник-капитанът
     "Breather": ("green_metal_rust", (0.42, 0.24, 0.02), 0.8, 0.0, 0.16, {"Tiling": 1.5}),
     "OfficerCloth": ("denim_fabric_05", (0.014, 0.018, 0.03), 1.0, 0.0, 0.0, {"Tiling": 5.0}),
@@ -564,7 +562,9 @@ def build_reactor_materials():
 def build_access_materials():
     """Телефонът, картата и ключалката на реактора."""
     instance("MI_Access", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Access", "ARM": "Textures/T_Access_arm"})
-    surface_instance("PhoneShell")
+    instance("MI_Phone", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Phone_diffuse", "Normal": "Textures/T_Phone_nor_dx", "ARM": "Textures/T_Phone_arm"})
+    # Леко мътен плексиглас: личи къде липсва парче.
+    instance("MI_PhoneGlass", asset("Materials/M_Glass"), None, {"Color": (0.20, 0.24, 0.21)}, {"Opacity": 0.22})
 
 
 def smoke_material():
@@ -700,6 +700,8 @@ def slot_material(slot):
         return asset("Materials/M_Glow")
     if slot in ("Camo", "Webbing"):
         return asset(f"Materials/M_{slot}")
+    if slot == "Phone_glass":
+        return asset("Materials/MI_PhoneGlass")
     if slot == "Watch_glass":
         return asset("Materials/M_WatchGlass")
     if slot.endswith("_glass"):
@@ -837,13 +839,13 @@ ICON_TURN = {
 
 
 def build_items():
-    def item(name, title, kind, value, label, mesh, about, document="", material=None, picture=None):
+    def item(name, title, kind, value, label, mesh, about, document="", material=None, hold=None):
         data = create(f"Items/{name}", unreal.ItemDefinition, unreal.DataAssetFactory())
         icon = f"{ROOT}/Icons/T_Icon_{name[3:]}"
         pitch, yaw, roll = ICON_TURN.get(name, (-14, 24, 0))
         data.set_editor_properties({
             "display_name": title, "kind": kind, "value": value, "label": label, "mesh": asset(f"Models/{mesh}"), "description": about, "document": document,
-            "picture": asset(f"Textures/{picture}") if picture else None,
+            "hold": hold or unreal.HoldPose(),
             "material": asset(f"Materials/{material}") if material else None, "mesh_scale": unreal.Vector(1, 1, 1), "label_offset": 2.12 if kind == "Fuse" else 0.0,
             "icon": unreal.load_asset(icon) if EAL.does_asset_exist(icon) else None, "icon_rotation": unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)})
         save(data)
@@ -858,7 +860,10 @@ def build_items():
     item("DA_Tape", "Лента „Ден 70. Капитанът“", "Tape", 0, "", "SM_Tape", "Магнитна лента. Надписът е на ръка.")
     item("DA_Tape_2", "Лента „Реакторът. Капитанът“", "Tape", 0, "", "SM_Tape_2", "Втора магнитна лента. Почеркът е същият.")
     item("DA_ReactorCard", "Карта за реактора", "Card", 0, "", "SM_Reactor_Card", "Служебна карта. Четецът е до вратата на реактора.")
-    item("DA_Phone", "Стар телефон", "Document", 0, "", "SM_Phone", "Екранът е счупен и не светва. Копчетата се четат.", PHONE_NOTE, picture="T_Phone_View")
+    # В ръката. twist_axis е числото, което пише make_arm.py --hold.
+    phone = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
+                   close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
+    item("DA_Phone", "Стар телефон", "Tool", 0, "", "SM_Phone", "Служебен телефон. Екранът е счупен и не светва. Копчетата се четат.", hold=phone)
     item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch", "")
     for name, title, about, mesh, _, _, _, document in DECOYS:
         item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
@@ -980,7 +985,7 @@ def build_inventory(slot_class):
                        {"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 22, 0, 0)})
     caption = panel.text("ReadText", button, "Прочети", 20, pale)
     caption.get_editor_property("slot").set_editor_property("padding", unreal.Margin(46, 6, 46, 6))
-    panel.text("Help", rows, "Мишка: избор     E: прочети     I: затвори", 16, dim, bold=False, slot={"horizontal_alignment": CENTER})
+    panel.text("Help", rows, "Мишка: избор     E: прочети или вземи в ръка     I: затвори", 16, dim, bold=False, slot={"horizontal_alignment": CENTER})
     panel.finish()
     unreal.get_default_object(panel.bp.generated_class()).set_editor_property("item_slot_class", slot_class)
     save(panel.bp)
@@ -1166,8 +1171,6 @@ def build_ui():
         "brush_color": color(0.62, 0.56, 0.42), "padding": unreal.Margin(70, 46, 70, 40)})
     column = document.add("Column", unreal.VerticalBox, page)
     document.text("TitleText", column, "Дневник", 34, (0.05, 0.04, 0.03), slot={"horizontal_alignment": CENTER})
-    # Снимката се показва само при предмет с Picture.
-    document.add("PictureImage", unreal.Image, column, None, {"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 18, 0, 0)})
     body = document.text("BodyText", column, "", 25, (0.05, 0.04, 0.03), center=False, bold=False,
                          slot={"padding": unreal.Margin(0, 26, 0, 30)})
     body.set_editor_property("wrap_text_at", 860.0)
@@ -1642,7 +1645,8 @@ def build_radio_room():
     place(bp_class("BP_TapeRecorder"), "Tape_Recorder", (2352, back, top), (0, -90, 0), "Radio")
     lay("DA_Telegram", (2292, 80, top), (90, -82, 0))
     # Старият телефон е пред слушалките, с лице нагоре.
-    lay("DA_Phone", (2322, 86, top), (90, -76, 0))
+    # Мястото е точно същото като на предишния модел: така старите записи на играча остават годни.
+    pickup("DA_Phone", (2322.01, 85.96, top + 1.22), (90, -76, 0))
     table = "\n".join(f"{digit}    {MORSE[digit]}" for digit in range(10))
     sign("Morse_Table", (2300, 116.6, 152), -90, "SM_Morse_Table", table, "Морзов код", table)
     ambient("Radio_Idle_Sound", "S_Radio_Idle", (2246, 96, 90))

@@ -1,85 +1,11 @@
-"""Старият телефон със счупен екран, картата за реактора, втората лента и ключалката с букви до вратата на реактора.
+"""Картата за реактора, втората лента и ключалката с букви до вратата на реактора. Телефонът е в phone.py.
 
 Предметите са с лице по +X, както ги очаква ItemPickup. Ключалката е в осите на ReactorLock.cpp.
 """
-import math
-
-from access_layout import ARROWS, CLEAR, COLUMNS, FIRST_KEY, KEY, KEY_STEP, KEYS, MENU, PHONE, spot
+from access_layout import COLUMNS, FIRST_KEY, KEY_STEP, spot
+from phone import FACE, phone
 from radio import reel
-from shapes import V, Frame, Model, rounded
-
-FACE = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
-
-
-def silhouette(shrink=0.0):
-    """Контурът на телефона: леко стеснен в средата, по-заоблен долу."""
-    w, h = PHONE[0] / 2 - shrink, PHONE[1] / 2 - shrink
-    points = []
-    for k in range(96):
-        t = 2 * math.pi * k / 96
-        c, s = math.cos(t), math.sin(t)
-        power = 0.36 if s < 0 else 0.42
-        x, y = math.copysign(abs(c) ** power, c) * w, math.copysign(abs(s) ** power, s) * h
-        points.append((x * (1 - 0.05 * math.exp(-((y - 0.2) / 2.2) ** 2)), y))
-    return points
-
-
-def flat_uv(x, y):
-    l, t, r, b = spot("phone")
-    return l + (r - l) * (x / PHONE[0] + 0.5), 1 - (t + (b - t) * (0.5 - y / PHONE[1]))
-
-
-def dome(m, center, axes, spin, low, high):
-    """Изпъкнало копче, чието лице взима рисунката право отгоре."""
-    cos, sin = math.cos(math.radians(spin)), math.sin(math.radians(spin))
-    P, N, U, F = [], [], [], []
-    rings, around = ((1.0, low), (1.0, high - 0.05), (0.9, high), (0.5, high + 0.03), (0.0, high + 0.035)), 32
-    for ring, (share, c) in enumerate(rings):
-        for k in range(around):
-            t = 2 * math.pi * k / around
-            a, b = math.cos(t) * axes[0] * share, math.sin(t) * axes[1] * share
-            x, y = center[0] + a * cos - b * sin, center[1] + a * sin + b * cos
-            out = V((math.cos(t) * cos - math.sin(t) * sin, math.cos(t) * sin + math.sin(t) * cos, 0))
-            P.append((x, y, c))
-            N.append(tuple(out + V((0, 0, (0.0, 0.8, 4.0, 9.0, 99.0)[ring]))))
-            U.append(flat_uv(x, y))
-    for ring in range(len(rings) - 1):
-        for k in range(around):
-            n = (k + 1) % around
-            F.append([ring * around + k, ring * around + n, (ring + 1) * around + n, (ring + 1) * around + k])
-    m.add(P, N, F, U, "Access", 0.0, FACE)
-
-
-def phone():
-    m = Model("SM_Phone")
-    # Гръб, кант и леко изпъкнало лице. Лицето е с рисунката.
-    m.plate(silhouette, 0.7, "PhoneShell", FACE.at(c=-1.1), bevel=0.35, margin=0.2, wear=0)
-    m.plate(silhouette, 0.9, "PhoneShell", FACE.at(c=-0.45), bevel=0.12, margin=0.1, wear=0)
-    P, N, U, F = [], [], [], []
-    rings, count = (0.04, 0.22, 0.7, 1.5), 96
-    for ring, shrink in enumerate(rings):
-        for x, y in silhouette(shrink):
-            P.append((x, y, 0.45 + 0.1 * math.sqrt(ring / (len(rings) - 1))))
-            N.append((x * 0.12 * (1.6 - ring * 0.4), y * 0.05 * (1.6 - ring * 0.4), 1))
-            U.append(flat_uv(x, y))
-    for ring in range(len(rings) - 1):
-        for k in range(count):
-            n = (k + 1) % count
-            F.append([ring * count + k, ring * count + n, (ring + 1) * count + n, (ring + 1) * count + k])
-    # Средата е ветрило от една точка: така посоката на всяко парче е сигурна.
-    P.append((0, 0, 0.555))
-    N.append((0, 0, 1))
-    U.append(flat_uv(0, 0))
-    F += [[(len(rings) - 1) * count + k, (len(rings) - 1) * count + (k + 1) % count, len(P) - 1] for k in range(count)]
-    m.add(P, N, F, U, "Access", 0.0, FACE)
-    for _, _, x, y, spin in KEYS:
-        dome(m, (x, y), KEY, spin, 0.4, 0.68)
-    dome(m, MENU[:2], MENU[2:], 0, 0.4, 0.68)
-    for x, y in (CLEAR, ARROWS):
-        dome(m, (x, y), (0.5, 0.36), 0, 0.4, 0.66)
-    # Копчето отгоре.
-    m.box((0, PHONE[1] / 2, -0.2), (1.1, 0.16, 0.4), "Rubber", FACE, bevel=0.06, wear=0)
-    return m
+from shapes import Frame, Model, rounded
 
 
 def card():
