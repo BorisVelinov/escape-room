@@ -230,6 +230,20 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Скорост на „Висока“, 1920x1080 | ракетният пулт 90 FPS средно, 75 за най-бавния 1%; цялата игра 88 и 66; коридорът с пара 69 и 62 |
 | Не е проверено | игра от човек, билд (той е в етап Б), звукът: засега е от другите загадки |
 
+Загадка 6, етап Б (27.12.2026), в билд Development, извън редактора:
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 27 от 27, през Unreal |
+| Цялата игра | `Nerey.Playthrough` от предупреждението и менюто до люка, после рестарт и загуба. След него са сменени само шрифтът на екрана и кой държи ръката, ако играчът веднага отиде при ключ 2; повторени са бързите тестове, `Nerey.Missile` и `Nerey.Menu` |
+| Другите тестове | `Nerey.Menu`, `Nerey.Cabinets`, `Nerey.Intro`, `Nerey.Watch`, `Nerey.Held` минават |
+| Ръката | тестът проверява, че стиска точната дръжка и че не минава през пулта, решетката и стените |
+| Врати и предмети | `check_layout.py`: 0 проблема |
+| Скорост на „Висока“, 1920x1080 | ракетният пулт 86 FPS средно, 68 за най-бавния 1%; цялата игра 86 и 66; коридорът с пара 69 и 62 |
+| Звук | записан, без претоварване. След отмяната около 2 секунди са под -90 dB, после звукът се връща. Не е слушан от човек |
+| Билд Shipping | `check_shipping.py`: предупреждение, меню, интро, събуждане, часовник, ходене, пауза. `check_launch.py`: 0 замръзвания от 8 |
+| Замръзване на старта | 2 пъти в билд Development (познатият проблем, коренът не е намерен), после 0 от 6 |
+| Не е проверено | игра от човек, загадка 6 в самия Shipping (от същия код е като Development), друг компютър |
+
 ## Blender MCP
 - Връзката с Claude Code е в `.mcp.json` в корена на репото.
 - Телеметрията е изключена.
@@ -450,6 +464,9 @@ uv run --with pillow --with numpy python Nerey\Tools\models\passage_signs.py "C:
 uv run --with pillow --with numpy python Nerey\Tools\models\reactor_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\missile_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 uv run --with pillow --with numpy python Nerey\Tools\models\access_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
@@ -497,7 +514,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
 | Слабата светлина за четене на тъмно и тази за кожата | `EyeLightIntensity`, `HandLightIntensity` в `HeldItemComponent.h` |
 | Фенерът, докато се носи и гледа предмет | `FlashlightHoldPlace`, `FlashlightClosePlace`, `FlashlightCloseShare` в `NereyCharacter.cpp` |
 
-Само звуците на реактора: същата команда за `make_sounds.py` с `reactor` накрая.
+Само звуците на реактора: същата команда за `make_sounds.py` с `reactor` накрая. Само на ракетния отсек: `missile`.
 
 След всяко местене на мебел, врата или предмет трябва да пише „0 проблема“. Освен проблемите излизат и „бележки“ (12 на 27.12.2026): допирания, които не са грешка, например уплътнения и закопчалки.
 
@@ -519,7 +536,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -574,12 +591,15 @@ Claude Code вече чете записа, но се свързва само п
 - [x] Телефонът е истински предмет в ръката и е в билда.
 - [x] Авторът прие телефона в ръката.
 - [ ] Авторът казва за загадка 5: ръката, силата на бръмченето и сигнала, сиянието, трудността.
-- [ ] С прости форми остават стълбището и ракетният отсек. Ракетният отсек е за загадка 6, за стълбището няма задача.
+- [ ] С прости форми остава само стълбището. За него няма задача.
 - [ ] Загадки 7 и 8: външните камери са само записани в [GDD.md](GDD.md) и [ROADMAP.md](ROADMAP.md). Не се започват без изрична задача.
 - [x] Загадка 6, етап А: с прости форми.
-- [ ] Авторът пробва загадка 6 с `Play.bat` и казва „да“ за етап Б. Въпроси 11, 12 и 13 в [GDD.md](GDD.md).
+- [x] Загадка 6, етап Б: вид, ръка, звук и билд.
+- [ ] Авторът казва за загадка 6: шахтите, ръката, алармата, трудността. Въпроси 11, 12 и 13 в [GDD.md](GDD.md).
 
 ## Известни проблеми
+- **Игра гърми с „Array index out of bounds“ в пулт или друг апарат веднага след смяна на части в C++:** старият Blueprint помни махнатите имена. Изтрий неговия `.uasset` и пусни стъпки `blueprints,level`.
+- **Ръката пуска ключа сама в бърз тест:** героят „се събужда“ на 9-ата секунда и вдига часовника. Изчакай го в началото на теста.
 - **Бърз тест гърми с `IsValidIndex` в `UObjectArray.h`:** дълъг тест държи предмети, направени с `NewObject`, и чистенето на паметта ги изтрива. Пази ги с `TStrongObjectPtr`.
 - **Тест не уцелва малка част след ходене:** героят още спира, докато тестът се прицелва. Сложи `Wait(0.4)` след `WalkTo`.
 - **Играчът прекрачва отвор в пода:** отворът е по-тесен от около 80 см и капсулата се качва на отсрещния ръб (`WELL` в `passage_layout.py`).

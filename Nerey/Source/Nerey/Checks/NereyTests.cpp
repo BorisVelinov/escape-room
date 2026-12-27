@@ -1062,10 +1062,15 @@ bool FMissileConsoleTest::RunTest(const FString&)
 		TestTrue(TEXT("Казва какво е станало"), Hero->GetNote().ToString().Contains(Wrong == 2 ? TEXT("изплъзна") : TEXT("падна")));
 	}
 
-	// Пружината.
+	// Пружината. Играчът веднага отива при ключ 2: ръката му е за него.
 	Bag->Add(Items[4]);
 	Choose(Items[4]);
 	Press(0);
+	TickFor(Wrapper, 0.5f);
+	StandAt(1);
+	Hold(1, 2.f);
+	TestTrue(TEXT("Довършването на пружината не отнема ключ 2"), Console->IsTurned(1) && Hero->GetWatch()->IsHolding(Console->GetKeyPivot(1)));
+	StandAt(0);
 	TickFor(Wrapper, 10.f);
 	TestTrue(TEXT("Пружината държи ключа"), Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::Spring && !Bag->Contains(Items[4]));
 	TestFalse(TEXT("Заключената клавиатура не приема цифри"), Console->PressButton(7));

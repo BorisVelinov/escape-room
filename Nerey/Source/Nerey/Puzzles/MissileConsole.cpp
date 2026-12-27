@@ -407,6 +407,9 @@ void AMissileConsole::UpdateHolder(float DeltaTime)
 		return;
 	}
 	HolderTime += DeltaTime;
+	// Ако играчът вече държи друго или се е отдалечил, пружината се дозакача без ръката му.
+	const bool bHandFree = HandLock == INDEX_NONE && SwitchQueue.IsEmpty() && Operator.IsValid()
+		&& FVector::Dist(Operator->GetPawnViewLocation(), LockGrips[0]->GetComponentLocation()) <= KeyReach;
 	switch (HolderStage)
 	{
 	case EHolderStage::Carry:
@@ -422,7 +425,7 @@ void AMissileConsole::UpdateHolder(float DeltaTime)
 		{
 			HolderStage = EHolderStage::Turn;
 			HolderTime = 0.f;
-			if (Operator.IsValid())
+			if (bHandFree)
 			{
 				Operator->GetWatch()->Grab(KeyPivots[0], KeyGrip);
 			}
@@ -433,7 +436,10 @@ void AMissileConsole::UpdateHolder(float DeltaTime)
 		{
 			HolderStage = EHolderStage::Hold;
 			HolderTime = 0.f;
-			ReleaseHand();
+			if (HandLock == INDEX_NONE && SwitchQueue.IsEmpty())
+			{
+				ReleaseHand();
+			}
 		}
 		break;
 	case EHolderStage::Hold:
