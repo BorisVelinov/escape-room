@@ -1,7 +1,7 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
-Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor.
+Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile.
 """
 import io
 import sys
@@ -206,11 +206,67 @@ def reactor():
     save("S_Reactor_Power", fade(room(mix((0, 0.75 * rising), (0, 0.8 * rumble), (0.05, 0.4 * buzz), *hits), 1.4, 0.35), 0.001, 1.2), 0.98)
 
 
+def missile():
+    """Загадка 6: бръмченето на отсека, тежките ключове, пружината, каишът, отвертката, капачетата, алармата и отмяната."""
+    seconds = lambda x: np.arange(len(x)) / RATE
+    ramp = lambda x, times, values: x * np.interp(seconds(x), times, values)
+    slam, click = pack("metal_slam_01"), level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)])
+
+    # Дълбоко бръмчене: корпусът, свален с повече от октава, с бавно биене като от големи трансформатори.
+    deep = level(band(pitch(tape("G45-17", 14.5, 33), 0.42), 24, 260))
+    body = level(band(pitch(tape("G45-21", 25, 45), 0.55), 24, 120))
+    size = min(len(deep), len(body), 26 * RATE)
+    beat = 0.82 + 0.18 * np.sin(2 * np.pi * 0.5 * np.arange(size) / RATE)
+    save("S_Missile_Hum", loop((loudness(deep[:size], -12) + 0.7 * loudness(body[:size], -13)) * beat, 4.0), 0.8)
+
+    # Ключ: резетата се търкаля, тежко щракане, после металът кънти. Връщането е по-късо и по-глухо.
+    grind = level(band(pitch(tape("R16-30", 1.12, 1.5), 0.7), 110, 2400), 0.35)
+    ring = level(band(pitch(tape("R16-31", 0.33, 1.1), 0.62), 140, 4200), 0.4)
+    clack = level(band(pitch(slam, 0.86), 45, 5500))
+    save("S_Launch_Key", fade(room(mix((0, 0.5 * click), (0.02, fade(grind[:int(0.36 * RATE)], 0.03, 0.12)), (0.36, clack), (0.375, ring), (0.41, 0.5 * click)), 1.3, 0.4), 0.002, 0.4), 0.95)
+    save("S_Launch_Key_Back", fade(room(mix((0, fade(grind[:int(0.2 * RATE)], 0.01, 0.1)), (0.16, 0.8 * level(band(pitch(slam, 1.05), 60, 3000))), (0.17, 0.5 * ring)), 0.9, 0.35), 0.002, 0.3), 0.7)
+    save("S_Launch_Key_In", fade(room(mix((0, 0.6 * level(pack("metal_close_01"))), (0.12, 0.7 * click), (0.24, click)), 0.6, 0.3), 0.001, 0.1), 0.6)
+
+    # Пружина: метално скрибуцане, което се качва, докато се опъва, и звън, когато куката захапе.
+    squeak = tape("G27-02", 9.35, 10.85)
+    speed = np.interp(np.arange(int(0.75 * RATE)) / RATE, (0, 0.75), (0.75, 1.5))
+    stretch = squeak[np.clip(np.cumsum(speed), 0, len(squeak) - 1).astype(int)]
+    tone = np.arange(int(1.1 * RATE)) / RATE
+    twang = sum(a * np.sin(2 * np.pi * f * tone * (1 + 0.02 * np.exp(-tone * 9))) * np.exp(-tone * d) for f, a, d in ((410, 1, 5), (873, 0.6, 7), (1490, 0.35, 10), (2310, 0.2, 14)))
+    hook = level(band(pack("metal_hit_05"), 150, 6000))
+    save("S_Launch_Spring", fade(room(mix((0, 0.45 * hook), (0.04, 0.7 * level(ramp(band(stretch, 300, 6500), (0, 0.1, 0.65, 0.75), (0, 0.5, 1, 0.3)))), (0.62, 0.8 * hook), (0.63, 0.55 * level(twang))), 1.0, 0.3), 0.001, 0.3), 0.75)
+
+    leather = band(pitch(pack("wood_squeak_01"), 0.8), 150, 2200)
+    save("S_Launch_Strap", fade(room(mix((0, 0.6 * level(fade(leather, 0.02, 0.1))), (0.3, 0.5 * click)), 0.4, 0.2), 0.002, 0.1), 0.45)
+    clink = lambda factor: level(band(pitch(pack("metal_hit_05"), factor), 200, 8000))
+    save("S_Launch_Driver", fade(room(mix((0, 0.5 * clink(1.2)), (0.24, clink(1.35)), (0.41, 0.6 * clink(1.5)), (0.52, 0.4 * clink(1.42)), (0.60, 0.25 * clink(1.6))), 0.9, 0.35), 0.001, 0.2), 0.65)
+
+    save("S_Launch_Guard", fade(room(mix((0, 0.6 * click), (0.09, 0.8 * level(band(pitch(pack("metal_close_01"), 1.4), 250, 7000)))), 0.4, 0.2), 0.001, 0.05), 0.45)
+    save("S_Launch_Switch", fade(room(mix((0, level(band(pitch(slam, 1.35), 90, 5000))), (0.012, 0.7 * click)), 0.8, 0.3), 0.001, 0.2), 0.75)
+
+    # Гласна аларма: две ниски сирени и пауза. Опашката на ехото минава в началото, затова повторението е без шев.
+    horn = band(pitch(tape("G45-15", 1.9, 2.75), 0.62), 140, 2600)
+    pulse = fade(level(horn[:int(0.5 * RATE)]), 0.015, 0.08)
+    call = room(mix((0, pulse), (0.62, 0.9 * level(fade(pitch(pulse, 0.84), 0.01, 0.08)))), 1.2, 0.3)
+    size = int(2.4 * RATE)
+    whole = np.zeros(size)
+    for start in range(0, len(call), size):
+        piece = call[start:start + size]
+        whole[:len(piece)] += piece
+    save("S_Launch_Alarm", whole, 0.85)
+
+    # Отмяната: голямото реле пада и всичко угасва. Тишината след него я прави играта.
+    drop = level(band(pitch(slam, 0.4), 26, 2600))
+    save("S_Launch_Cancel", fade(room(mix((0, drop), (0.09, 0.7 * clack), (0.2, 0.5 * drop)), 1.2, 0.35), 0.001, 0.5), 0.98)
+
+
 def main():
     if sys.argv[1:] == ["intro"]:
         return intro()
     if sys.argv[1:] == ["reactor"]:
         return reactor()
+    if sys.argv[1:] == ["missile"]:
+        return missile()
     OUT.mkdir(parents=True, exist_ok=True)
     save("S_Alarm", alarm())
 
@@ -312,6 +368,7 @@ def main():
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
     reactor()
+    missile()
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
     intro()
 

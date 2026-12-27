@@ -1,8 +1,11 @@
 #include "Puzzles/MissileConsole.h"
 
+#include "AudioDevice.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/NereyUserSettings.h"
 #include "Core/StorySubsystem.h"
 #include "Engine/World.h"
 #include "Inventory/InventoryComponent.h"
@@ -12,37 +15,68 @@
 #include "Player/NereyCharacter.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/ShapeParts.h"
+#include "TimerManager.h"
 #include "UI/LabelComponent.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
 namespace
 {
+	// Местата са същите като в Tools/models/missile_layout.py: сменят се заедно.
 	constexpr double ConsoleTop = 84.0;
 	/** Ключалките са на 4 метра една от друга. Лявата за гледащия е към +Y. */
 	constexpr double LockY[] = { 200.0, -200.0 };
-	constexpr double LockX = 40.0;
-	constexpr double LockZ = ConsoleTop + 14.0;
+	constexpr double LockX = 43.0;
+	constexpr double LockZ = 98.0;
+	/** Средата на дръжката и краят ѝ, за който се закача пружината, спрямо оста на ключа. */
+	const FVector KeyGrip(6.0, 0.0, 0.0);
+	const FVector KeyEnd(6.0, -7.0, 0.0);
+	/** Къде по парапета е закачен другият край. */
+	const FVector RailPoint(47.0, 230.0, 107.0);
 	/** Превключвателите са вдясно от клавиатурата. */
 	constexpr double SwitchY[] = { -52.0, -74.0, -96.0, -118.0 };
+	constexpr double SwitchX = 27.0;
+	constexpr double SwitchZ = 120.0;
+	constexpr double GuardZ = 132.0;
+	const FVector SwitchGripPoint(8.0, 0.0, 0.0);
+	constexpr double SwitchAngle = 32.0;
+	constexpr double GuardAngle = 118.0;
+
+	/** Дълги са колкото моделите без опъване. */
+	constexpr double HolderLength = 24.0;
 
 	constexpr float KeyTurnTime = 0.45f;
-	/** Дръжката на ключа е отвесна, а завъртян е напречно. */
+	/** Дръжката на ключа е напречна, а завъртян е отвесна, с дланта наляво. */
 	constexpr double KeyTurnAngle = 90.0;
 	/** Колкото стига ръката: от едната ключалка другата не може да се държи. */
 	constexpr double KeyReach = 190.0;
-	/** Колко държат грешните предмети, след като ключът се завърти. */
+	/** Ако ръката не може да стигне дръжката, нещата пак стават. */
+	constexpr float HandWait = 0.9f;
+	/** Толкова трае носенето на пружината до ключа. */
+	constexpr float CarryTime = 0.6f;
+	/** Ръката остава за малко, преди да пусне. */
+	constexpr float HandLinger = 0.35f;
+	constexpr float SwitchLinger = 0.45f;
+	/** Колко държат грешните предмети, след като ръката пусне. */
 	constexpr float StrapTime = 1.6f;
 	constexpr float ScrewdriverTime = 0.9f;
 	/** След грешен ред времето тръгва пак чак след толкова секунди. */
 	constexpr float SwitchPause = 5.f;
 
+	constexpr float AlarmLocked = 0.22f;
+	constexpr float AlarmOpen = 1.35f;
+	/** Щракането от отмяната се чува, после идва тишината. */
+	constexpr float SilenceDelay = 0.35f;
+	constexpr float SoundReturn = 1.5f;
+
+	FText GetCancelledText()
+	{
+		return LOCTEXT("LaunchCancelled", "ИЗСТРЕЛВАНЕ: ОТМЕНЕНО\nСАМОУНИЩОЖЕНИЕ: АКТИВНО\nРАКЕТИТЕ СА НА БОРДА");
+	}
+
 	const FLinearColor MissileRed(1.f, 0.03f, 0.016f);
 	const FLinearColor MissileAmber(1.f, 0.45f, 0.06f);
 	const FLinearColor MissileGreen(0.1f, 1.f, 0.25f);
-
-	/** Къде е предметът, докато държи ключ 1: каиш, отвертка, пружина. */
-	const FVector HolderPlaces[] = { FVector(LockX + 4.0, 211.0, LockZ), FVector(LockX + 5.0, 205.0, LockZ - 2.0), FVector(LockX + 4.0, 214.0, LockZ) };
 }
 
 bool FLaunchRule::IsRightOrder(const TArray<int32>& Missiles)
@@ -95,35 +129,44 @@ AMissileConsole::AMissileConsole()
 	PuzzleNumber = 6;
 	ErrorTime = 5.f;
 
-	// Гледа по +X, нулата е на пода, в средата на стената зад пулта. С прости форми: моделите са за етап Б.
+	// Гледа по +X, нулата е на пода, в средата на стената зад пулта. Моделите се слагат в BP_MissileConsole.
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Body = ShapeParts::Make(*this, TEXT("Body"), RootComponent, FVector(31.0, 0.0, ConsoleTop / 2.0), FVector(62.0, 440.0, ConsoleTop));
 	Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-	Back = ShapeParts::Make(*this, TEXT("Back"), RootComponent, FVector(12.0, 0.0, ConsoleTop + 45.0), FVector(24.0, 330.0, 90.0));
 
-	const auto MakePart = [this](const FString& Name, const FVector& Center, const FVector& Size, ShapeParts::EShape Shape = ShapeParts::EShape::Cube, const FRotator& Turn = FRotator::ZeroRotator)
+	const auto MakePart = [this](const TCHAR* Name, int32 Index, USceneComponent* Parent, const FVector& Center, const FVector& Size, ShapeParts::EShape Shape = ShapeParts::EShape::Cube)
 	{
-		UStaticMeshComponent* Part = ShapeParts::Make(*this, *Name, RootComponent, Center, Size, Shape, Turn);
+		// Мерникът лови само невидимите зони.
+		UStaticMeshComponent* Part = ShapeParts::Make(*this, *FString::Printf(TEXT("%s%d"), Name, Index), Parent, Center, Size, Shape);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		return Part;
 	};
-	const auto MakePlate = [this](const FName Name, const FVector& Place, const FVector2D& Size, float Font, const FText& Text)
+	const auto MakePivot = [this](const FString& Name, const FVector& Place)
 	{
-		ULabelComponent* Plate = CreateDefaultSubobject<ULabelComponent>(Name);
-		Plate->SetupAttachment(RootComponent);
-		Plate->SetRelativeLocation(Place);
-		Plate->Setup(Size, Font);
-		Plate->Text = Text;
-		Plates.Add(Plate);
+		USceneComponent* Pivot = CreateDefaultSubobject<USceneComponent>(*Name);
+		Pivot->SetupAttachment(RootComponent);
+		Pivot->SetRelativeLocation(Place);
+		return Pivot;
+	};
+	const auto MakeGrip = [this](const FString& Name, const FVector& Place, const FVector& Extent)
+	{
+		UBoxComponent* Grip = CreateDefaultSubobject<UBoxComponent>(*Name);
+		Grip->SetupAttachment(RootComponent);
+		Grip->SetRelativeLocation(Place);
+		Grip->SetBoxExtent(Extent);
+		Grip->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Grip->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Grip->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		return Grip;
 	};
 
 	// Клавиатурата е обща със сейфа и терминала.
-	BuildPad(RootComponent, { FVector(24.6, 5.0, 160.0), FVector2D(66.0, 24.0), 34.f, FVector(24.9, 14.0, 138.0), FVector(25.0, -20.0, 118.0) });
+	BuildPad(RootComponent, { FVector(24.6, 5.0, 160.0), FVector2D(64.0, 22.0), 36.f, FVector(24.9, 14.0, 138.0), FVector(24.6, -20.0, 118.0) });
 	LampLight->SetIntensity(0.2f);
 	StatusScreen = CreateDefaultSubobject<ULabelComponent>(TEXT("StatusScreen"));
 	StatusScreen->SetupAttachment(RootComponent);
 	StatusScreen->SetRelativeLocation(FVector(24.6, 88.0, 138.0));
-	StatusScreen->Setup(FVector2D(88.0, 62.0), 64.f);
+	StatusScreen->Setup(FVector2D(86.0, 60.0), 56.f);
 	for (ULabelComponent* Screen : { Display.Get(), StatusScreen.Get() })
 	{
 		Screen->TextColor = FLinearColor(1.f, 0.55f, 0.12f);
@@ -133,46 +176,34 @@ AMissileConsole::AMissileConsole()
 	for (int32 Lock = 0; Lock < LockCount; ++Lock)
 	{
 		const double Y = LockY[Lock];
-		LockBoxes.Add(MakePart(FString::Printf(TEXT("LockBox%d"), Lock), FVector(LockX - 8.0, Y, LockZ), FVector(12.0, 26.0, 28.0)));
-		KeyParts.Add(MakePart(FString::Printf(TEXT("Key%d"), Lock), FVector(LockX + 3.0, Y, LockZ), FVector(9.0, 1.6, 9.0)));
+		KeyPivots.Add(MakePivot(FString::Printf(TEXT("KeyPivot%d"), Lock), FVector(LockX, Y, LockZ)));
+		Handles.Add(MakePart(TEXT("Handle"), Lock, KeyPivots[Lock], KeyGrip, FVector(3.4, 16.0, 3.4)));
+		KeyParts.Add(MakePart(TEXT("Key"), Lock, KeyPivots[Lock], FVector(10.0, 0.0, 0.0), FVector(6.0, 0.6, 3.0)));
 		KeyParts[Lock]->SetVisibility(false);
-		LockLamps.Add(MakePart(FString::Printf(TEXT("LockLamp%d"), Lock), FVector(LockX - 2.0, Y - 9.0, LockZ + 10.0), FVector(2.4, 3.0, 3.0), ShapeParts::EShape::Sphere));
-
-		UBoxComponent* Grip = CreateDefaultSubobject<UBoxComponent>(*FString::Printf(TEXT("LockGrip%d"), Lock));
-		Grip->SetupAttachment(RootComponent);
-		Grip->SetRelativeLocation(FVector(LockX, Y, LockZ));
-		Grip->SetBoxExtent(FVector(9.0, 13.0, 14.0));
-		Grip->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		Grip->SetCollisionResponseToAllChannels(ECR_Ignore);
-		Grip->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		LockGrips.Add(Grip);
-
-		// Табелата е на стената над ключалката, на височината на очите.
-		MakePlate(*FString::Printf(TEXT("LockNumber%d"), Lock), FVector(LockX - 1.8, Y + 7.0, LockZ + 10.0), FVector2D(8.0, 6.0), 40.f, FText::AsNumber(Lock + 1));
-		MakePlate(*FString::Printf(TEXT("LockPlate%d"), Lock), FVector(1.5, Lock == 0 ? 194.0 : -194.0, 148.0), FVector2D(50.0, 30.0), 38.f,
-			LOCTEXT("TwoKeysPlate", "ДВАТА КЛЮЧА СЕ ДЪРЖАТ\nЗАВЪРТЕНИ\nЕДНОВРЕМЕННО"));
+		LockLamps.Add(MakePart(TEXT("LockLamp"), Lock, RootComponent, FVector(37.4, Y - 11.5, 109.5), FVector(2.4, 3.0, 3.0), ShapeParts::EShape::Sphere));
+		LockGrips.Add(MakeGrip(FString::Printf(TEXT("LockGrip%d"), Lock), FVector(40.0, Y, LockZ), FVector(12.0, 15.0, 15.0)));
 	}
-
-	// Парапетът е на края на пулта, до ключ 1.
-	Rail.Add(MakePart(TEXT("RailBar"), FVector(LockX + 4.0, 228.0, ConsoleTop + 22.0), FVector(3.0, 3.0, 44.0), ShapeParts::EShape::Cylinder));
-	Rail.Add(MakePart(TEXT("RailFoot"), FVector(LockX + 4.0, 224.0, ConsoleTop - 3.0), FVector(5.0, 14.0, 5.0)));
-
-	// Каишът е пристегнат, отвертката е подпряна, пружината е опъната между ключа и парапета.
-	HolderParts.Add(MakePart(TEXT("HolderStrap"), HolderPlaces[0], FVector(4.0, 30.0, 0.8)));
-	HolderParts.Add(MakePart(TEXT("HolderScrewdriver"), HolderPlaces[1], FVector(2.0, 2.0, 24.0), ShapeParts::EShape::Cylinder, FRotator(0.0, 0.0, 35.0)));
-	HolderParts.Add(MakePart(TEXT("HolderSpring"), HolderPlaces[2], FVector(3.0, 3.0, 24.0), ShapeParts::EShape::Cylinder, FRotator(0.0, 0.0, 90.0)));
-	for (UStaticMeshComponent* Part : HolderParts)
+	Hook = MakePivot(TEXT("Hook"), RailPoint);
+	for (int32 Shape = 0; Shape < 3; ++Shape)
 	{
-		Part->SetVisibility(false);
+		HolderParts.Add(MakePart(TEXT("Holder"), Shape, RootComponent, RailPoint, FVector(3.0, 24.0, 3.0)));
+		HolderParts[Shape]->SetVisibility(false);
 	}
 
-	for (int32 Missile = 1; Missile <= FLaunchRule::MissileCount; ++Missile)
+	for (int32 Index = 0; Index < FLaunchRule::MissileCount; ++Index)
 	{
-		const double Y = SwitchY[Missile - 1];
-		Switches.Add(ShapeParts::Make(*this, *FString::Printf(TEXT("Switch%d"), Missile), RootComponent, FVector(29.0, Y, 122.0), FVector(10.0, 9.0, 13.0)));
-		MakePlate(*FString::Printf(TEXT("SwitchPlate%d"), Missile), FVector(24.6, Y, 143.0), FVector2D(18.0, 10.0), 34.f, FText::Format(LOCTEXT("SwitchName", "РАКЕТА\n{0}"), Missile));
+		const double Y = SwitchY[Index];
+		SwitchPivots.Add(MakePivot(FString::Printf(TEXT("SwitchPivot%d"), Index), FVector(SwitchX, Y, SwitchZ)));
+		Switches.Add(MakePart(TEXT("Switch"), Index, SwitchPivots[Index], FVector(4.0, 0.0, 0.0), FVector(9.0, 2.5, 2.5)));
+		Guards.Add(MakePart(TEXT("Guard"), Index, RootComponent, FVector(24.5, Y, GuardZ), FVector(2.0, 10.0, 2.0)));
+		SwitchLamps.Add(MakePart(TEXT("SwitchLamp"), Index, RootComponent, FVector(25.0, Y - 8.4, 109.5), FVector(2.0, 2.4, 2.4), ShapeParts::EShape::Sphere));
+		SwitchGrips.Add(MakeGrip(FString::Printf(TEXT("SwitchGrip%d"), Index + 1), FVector(29.0, Y, 117.0), FVector(8.0, 9.8, 17.0)));
 	}
-	MakePlate(TEXT("OrderPlate"), FVector(24.6, -85.0, 162.0), FVector2D(84.0, 12.0), 44.f, LOCTEXT("OrderPlate", "СПИРАНЕ: В ОБРАТЕН РЕД"));
+
+	Alarm = CreateDefaultSubobject<UAudioComponent>(TEXT("Alarm"));
+	Alarm->SetupAttachment(RootComponent);
+	Alarm->SetRelativeLocation(FVector(24.0, 60.0, 172.0));
+	Alarm->bAutoActivate = false;
 }
 
 void AMissileConsole::BeginPlay()
@@ -182,12 +213,27 @@ void AMissileConsole::BeginPlay()
 	{
 		LockLampMaterials.Add(Part->CreateDynamicMaterialInstance(0));
 	}
+	for (UStaticMeshComponent* Part : SwitchLamps)
+	{
+		SwitchLampMaterials.Add(Part->CreateDynamicMaterialInstance(0));
+	}
 	if (UStorySubsystem* Story = GetWorld()->GetSubsystem<UStorySubsystem>())
 	{
 		Story->OnProgress.AddUObject(this, &AMissileConsole::HandleProgress);
 		HandleProgress(Story->GetProgress());
 	}
+	UpdateSwitches(0.f);
 	UpdateLook();
+}
+
+void AMissileConsole::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Рестарт или друг запис по средата на тишината: следващата игра трябва да се чува.
+	if (FAudioDeviceHandle Device = SilenceTime > 0.f ? GetWorld()->GetAudioDevice() : FAudioDeviceHandle())
+	{
+		Device->SetTransientPrimaryVolume(UNereyUserSettings::Get().Volume);
+	}
+	Super::EndPlay(Reason);
 }
 
 void AMissileConsole::HandleProgress(int32 Progress)
@@ -202,7 +248,7 @@ ANereyCharacter* AMissileConsole::GetHero() const
 }
 
 UPrimitiveComponent* AMissileConsole::GetLockPart(int32 Lock) const { return LockGrips[Lock]; }
-UPrimitiveComponent* AMissileConsole::GetSwitchPart(int32 Missile) const { return Switches[Missile - 1]; }
+UPrimitiveComponent* AMissileConsole::GetSwitchPart(int32 Missile) const { return SwitchGrips[Missile - 1]; }
 
 EKeyHolder AMissileConsole::GetHolderKind(const UItemDefinition* Item)
 {
@@ -231,7 +277,7 @@ FText AMissileConsole::GetInteractionPrompt(const ANereyCharacter& Player, const
 		}
 		if (Lock == 0 && Holder == EKeyHolder::Spring)
 		{
-			return LOCTEXT("SpringHolds", "Пружината държи ключа");
+			return HolderStage == EHolderStage::Hold ? LOCTEXT("SpringHolds", "Пружината държи ключа") : FText::GetEmpty();
 		}
 		if (Lock == 0 && Holder != EKeyHolder::None)
 		{
@@ -244,7 +290,7 @@ FText AMissileConsole::GetInteractionPrompt(const ANereyCharacter& Player, const
 		}
 		return FText::Format(LOCTEXT("HoldKey", "Задръж: завърти ключ {0}"), Lock + 1);
 	}
-	if (const int32 Switch = Switches.IndexOfByKey(Part); Switch != INDEX_NONE)
+	if (const int32 Switch = SwitchGrips.IndexOfByKey(Part); Switch != INDEX_NONE)
 	{
 		if (!LaunchLock.IsOpen())
 		{
@@ -272,7 +318,7 @@ void AMissileConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Par
 			if (KeyItems.IsValidIndex(Lock) && Player.GetInventory()->Remove(KeyItems[Lock]))
 			{
 				Key.bIn = true;
-				UGameplayStatics::PlaySoundAtLocation(this, KeyInSound, KeyParts[Lock]->GetComponentLocation());
+				UGameplayStatics::PlaySoundAtLocation(this, KeyInSound, KeyPivots[Lock]->GetComponentLocation());
 				UpdateLook();
 			}
 			return;
@@ -288,89 +334,267 @@ void AMissileConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Par
 			return;
 		}
 		HandLock = Lock;
+		HandTime = 0.f;
+		SwitchQueue.Reset();
 		Player.HoldUse();
+		Player.GetWatch()->Grab(KeyPivots[Lock], KeyGrip);
 		return;
 	}
-	if (const int32 Switch = Switches.IndexOfByKey(Part); Switch != INDEX_NONE)
+	if (const int32 Switch = SwitchGrips.IndexOfByKey(Part); Switch != INDEX_NONE)
 	{
-		FlipSwitch(Switch + 1);
+		ReachFor(Player, Switch + 1);
 		return;
 	}
 	Super::Interact(Player, Part);
+}
+
+bool AMissileConsole::IsSilent() const
+{
+	return SilenceTime > SoundReturn && SilenceTime <= SoundReturn + SilenceDuration;
+}
+
+bool AMissileConsole::IsHandReady(const USceneComponent* Handle, float Waited) const
+{
+	return Waited > HandWait || (Operator.IsValid() && Operator->GetWatch()->IsHolding(Handle));
+}
+
+void AMissileConsole::ReleaseHand()
+{
+	if (Operator.IsValid())
+	{
+		Operator->GetWatch()->Release();
+	}
 }
 
 void AMissileConsole::StartHolder(ANereyCharacter& Player, UItemDefinition& Item, EKeyHolder Kind)
 {
 	Holder = Kind;
 	HolderItem = &Item;
-	HolderTime = 0.f;
+	HolderStage = EHolderStage::Carry;
+	HolderTime = HookShare = Slip = 0.f;
 	HandLock = INDEX_NONE;
+	SwitchQueue.Reset();
 	Player.GetInventory()->Remove(&Item);
-	UGameplayStatics::PlaySoundAtLocation(this, Kind == EKeyHolder::Spring ? SpringSound : KeyInSound, KeyParts[0]->GetComponentLocation());
+	PlaceHolder();
+	Player.GetWatch()->Grab(Hook, FVector::ZeroVector);
 	UpdateLook();
+}
+
+void AMissileConsole::PlaceHolder()
+{
+	const FVector End = KeyPivots[0]->GetRelativeTransform().TransformPosition(KeyEnd);
+	const float Share = FMath::SmoothStep(0.f, 1.f, HookShare);
+	// Ръката носи края по лека дъга към играча, а изплъзналият се предмет пада.
+	const FVector Place = FMath::Lerp(RailPoint - FVector(0.0, 10.0, 0.0), End, Share) + FVector(7.0, 0.0, 3.0) * FMath::Sin(Share * UE_PI);
+	Hook->SetRelativeLocation(Place);
+	if (Holder == EKeyHolder::None)
+	{
+		return;
+	}
+	UStaticMeshComponent* Part = HolderParts[static_cast<int32>(Holder) - 1];
+	const bool bStretch = Holder != EKeyHolder::Screwdriver;
+	const FVector Tip = Place + FVector(4.0, 5.0, -15.0) * (bStretch ? 0.5 : 0.2) * Slip;
+	const FVector Along = Tip - RailPoint;
+	Part->SetRelativeLocationAndRotation(RailPoint + (bStretch ? FVector::ZeroVector : FVector(0.0, 0.0, -21.0) * FMath::Square(Slip)),
+		FRotationMatrix::MakeFromYZ(Along, FVector::UpVector).Rotator());
+	Part->SetRelativeScale3D(FVector(1.0, bStretch ? Along.Size() / HolderLength : 1.0, 1.0));
 }
 
 void AMissileConsole::UpdateHolder(float DeltaTime)
 {
-	if (Holder == EKeyHolder::None || Holder == EKeyHolder::Spring || Keys[0].Turn < 1.f)
+	if (Holder == EKeyHolder::None)
 	{
 		return;
 	}
 	HolderTime += DeltaTime;
-	const bool bStrap = Holder == EKeyHolder::Strap;
-	const float Duration = bStrap ? StrapTime : ScrewdriverTime;
-	// Вижда се как предметът поддава, преди да пусне.
-	const float Slip = FMath::Square(HolderTime / Duration);
-	const int32 Shape = static_cast<int32>(Holder) - 1;
-	HolderParts[Shape]->SetRelativeLocation(HolderPlaces[Shape] + (bStrap ? FVector(5.0, 0.0, -3.0) : FVector(9.0, 0.0, -10.0)) * Slip);
-	if (HolderTime < Duration)
+	switch (HolderStage)
 	{
-		return;
-	}
-	HolderParts[Shape]->SetRelativeLocation(HolderPlaces[Shape]);
-	Holder = EKeyHolder::None;
-	UGameplayStatics::PlaySoundAtLocation(this, DropSound, KeyParts[0]->GetComponentLocation());
-	if (ANereyCharacter* Hero = GetHero())
+	case EHolderStage::Carry:
+		if (HookShare > 0.f || IsHandReady(Hook, HolderTime))
+		{
+			if (HookShare <= 0.f)
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, Holder == EKeyHolder::Spring ? SpringSound : Holder == EKeyHolder::Strap ? StrapSound : KeyInSound, Hook->GetComponentLocation());
+			}
+			HookShare = FMath::Min(1.f, HookShare + DeltaTime / CarryTime);
+		}
+		if (HookShare >= 1.f)
+		{
+			HolderStage = EHolderStage::Turn;
+			HolderTime = 0.f;
+			if (Operator.IsValid())
+			{
+				Operator->GetWatch()->Grab(KeyPivots[0], KeyGrip);
+			}
+		}
+		break;
+	case EHolderStage::Turn:
+		if (Keys[0].Turn >= 1.f && HolderTime > KeyTurnTime + HandLinger)
+		{
+			HolderStage = EHolderStage::Hold;
+			HolderTime = 0.f;
+			ReleaseHand();
+		}
+		break;
+	case EHolderStage::Hold:
 	{
-		Hero->GetInventory()->Add(HolderItem);
-		Hero->ShowNote(bStrap ? LOCTEXT("StrapSlips", "Каишът се изплъзна.") : LOCTEXT("ScrewdriverFalls", "Отвертката падна."), 3.f);
+		if (Holder == EKeyHolder::Spring)
+		{
+			break;
+		}
+		const bool bStrap = Holder == EKeyHolder::Strap;
+		const float Duration = bStrap ? StrapTime : ScrewdriverTime;
+		// Вижда се как предметът поддава, преди да пусне.
+		Slip = FMath::Square(FMath::Min(1.f, HolderTime / Duration));
+		if (HolderTime < Duration)
+		{
+			break;
+		}
+		Holder = EKeyHolder::None;
+		UGameplayStatics::PlaySoundAtLocation(this, bStrap ? StrapSound : ScrewdriverSound, KeyPivots[0]->GetComponentLocation(), 1.f, bStrap ? 0.8f : 1.f);
+		if (ANereyCharacter* Hero = GetHero())
+		{
+			Hero->GetInventory()->Add(HolderItem);
+			Hero->ShowNote(bStrap ? LOCTEXT("StrapSlips", "Каишът се изплъзна.") : LOCTEXT("ScrewdriverFalls", "Отвертката падна."), 3.f);
+		}
+		HolderItem = nullptr;
+		break;
 	}
-	HolderItem = nullptr;
-	UpdateLook();
+	}
+	PlaceHolder();
 }
 
 void AMissileConsole::UpdateKeys(float DeltaTime)
 {
+	HandTime += DeltaTime;
 	if (HandLock != INDEX_NONE)
 	{
 		const bool bNear = Operator.IsValid() && FVector::Dist(Operator->GetPawnViewLocation(), LockGrips[HandLock]->GetComponentLocation()) <= KeyReach;
-		if (!bNear || !Operator->IsUseHeld())
+		// Вдигне ли се часовникът, ръката вече не държи ключа.
+		if (!bNear || !Operator->IsUseHeld() || !Operator->GetWatch()->IsReaching())
 		{
 			HandLock = INDEX_NONE;
+			ReleaseHand();
 		}
 	}
 	for (int32 Lock = 0; Lock < LockCount; ++Lock)
 	{
 		FKeyState& Key = Keys[Lock];
-		const bool bWanted = Key.bIn && (Lock == HandLock || (Lock == 0 && Holder != EKeyHolder::None));
+		const bool bHand = Lock == HandLock && (Key.bWanted || IsHandReady(KeyPivots[Lock], HandTime));
+		const bool bFixed = Lock == 0 && Holder != EKeyHolder::None && (HolderStage == EHolderStage::Hold || (HolderStage == EHolderStage::Turn && (Key.bWanted || IsHandReady(KeyPivots[0], HolderTime))));
+		const bool bWanted = Key.bIn && (bHand || bFixed);
 		if (bWanted != Key.bWanted)
 		{
 			Key.bWanted = bWanted;
-			UGameplayStatics::PlaySoundAtLocation(this, KeyTurnSound, KeyParts[Lock]->GetComponentLocation(), bWanted ? 1.f : 0.7f, bWanted ? 1.f : 1.15f);
+			UGameplayStatics::PlaySoundAtLocation(this, bWanted ? KeyTurnSound : KeyBackSound, KeyPivots[Lock]->GetComponentLocation());
 		}
 		Key.Turn = FMath::FInterpConstantTo(Key.Turn, bWanted ? 1.f : 0.f, DeltaTime, 1.f / KeyTurnTime);
-		KeyParts[Lock]->SetRelativeRotation(FRotator(0.0, 0.0, KeyTurnAngle * Key.Turn));
+		KeyPivots[Lock]->SetRelativeRotation(FRotator(0.0, 0.0, KeyTurnAngle * FMath::SmoothStep(0.f, 1.f, Key.Turn)));
+	}
+}
+
+bool AMissileConsole::CanFlip(int32 Missile) const
+{
+	return !IsSolved() && bPower && LaunchLock.IsOpen() && IsAccepted() && Missile >= 1 && Missile <= FLaunchRule::MissileCount;
+}
+
+void AMissileConsole::ReachFor(ANereyCharacter& Player, int32 Missile)
+{
+	if (CanFlip(Missile))
+	{
+		Operator = &Player;
+		// Още докато ръката посяга, времето стои.
+		SwitchIdle = 0.f;
+		if (SwitchQueue.IsEmpty())
+		{
+			SwitchTime = 0.f;
+		}
+		SwitchQueue.Add(Missile);
+		Player.GetWatch()->Grab(SwitchPivots[SwitchQueue[0] - 1], SwitchGripPoint);
+	}
+}
+
+void AMissileConsole::UpdateSwitches(float DeltaTime)
+{
+	SwitchTime += DeltaTime;
+	if (!SwitchQueue.IsEmpty())
+	{
+		const int32 Missile = SwitchQueue[0];
+		if (!CanFlip(Missile))
+		{
+			SwitchQueue.Reset();
+			ReleaseHand();
+		}
+		else if (IsHandReady(SwitchPivots[Missile - 1], SwitchTime))
+		{
+			SwitchQueue.RemoveAt(0);
+			SwitchTime = 0.f;
+			FlipSwitch(Missile);
+			if (!SwitchQueue.IsEmpty() && Operator.IsValid())
+			{
+				Operator->GetWatch()->Grab(SwitchPivots[SwitchQueue[0] - 1], SwitchGripPoint);
+			}
+		}
+	}
+	else if (Operator.IsValid() && SwitchTime > SwitchLinger)
+	{
+		for (const USceneComponent* Pivot : SwitchPivots)
+		{
+			if (Operator->GetWatch()->IsHolding(Pivot))
+			{
+				ReleaseHand();
+			}
+		}
+	}
+	for (int32 Index = 0; Index < FLaunchRule::MissileCount; ++Index)
+	{
+		const bool bUp = IsSwitchUp(Index + 1);
+		const bool bInHand = SwitchQueue.Contains(Index + 1) || (Operator.IsValid() && Operator->GetWatch()->IsHolding(SwitchPivots[Index]));
+		const float GuardWanted = bUp || bInHand ? 1.f : 0.f;
+		if (GuardWanted > 0.f && GuardShown[Index] <= 0.f && DeltaTime > 0.f)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, GuardSound, Guards[Index]->GetComponentLocation());
+		}
+		SwitchShown[Index] = FMath::FInterpConstantTo(SwitchShown[Index], bUp ? 1.f : 0.f, DeltaTime, 7.f);
+		// Капачето чака превключвателя да се върне под него.
+		GuardShown[Index] = FMath::FInterpConstantTo(GuardShown[Index], GuardWanted > 0.f || SwitchShown[Index] > 0.f ? 1.f : 0.f, DeltaTime, 4.5f);
+		SwitchPivots[Index]->SetRelativeRotation(FRotator(FMath::Lerp(-SwitchAngle, SwitchAngle, static_cast<double>(SwitchShown[Index])), 0.0, 0.0));
+		Guards[Index]->SetRelativeRotation(FRotator(GuardAngle * FMath::SmoothStep(0.f, 1.f, GuardShown[Index]), 0.0, 0.0));
+	}
+}
+
+void AMissileConsole::UpdateSound(float DeltaTime)
+{
+	const bool bWanted = bPower && !IsSolved();
+	if (bWanted != Alarm->IsPlaying() && Alarm->GetSound())
+	{
+		bWanted ? Alarm->Play() : Alarm->Stop();
+	}
+	AlarmVolume = FMath::FInterpTo(AlarmVolume, LaunchLock.IsOpen() ? AlarmOpen : AlarmLocked, DeltaTime, 4.f);
+	Alarm->SetVolumeMultiplier(FMath::Max(AlarmVolume, 0.01f));
+
+	if (SilenceTime <= 0.f)
+	{
+		return;
+	}
+	SilenceTime = FMath::Max(0.f, SilenceTime - DeltaTime);
+	// Времето върви назад: щракането, тишината и после звукът се връща постепенно.
+	const float Passed = SilenceDelay + SilenceDuration + SoundReturn - SilenceTime;
+	const float Share = Passed < SilenceDelay ? 1.f : FMath::Clamp((Passed - SilenceDelay - SilenceDuration) / SoundReturn, 0.f, 1.f);
+	if (FAudioDeviceHandle Device = GetWorld()->GetAudioDevice())
+	{
+		Device->SetTransientPrimaryVolume(UNereyUserSettings::Get().Volume * Share);
 	}
 }
 
 bool AMissileConsole::FlipSwitch(int32 Missile)
 {
-	if (IsSolved() || !bPower || !LaunchLock.IsOpen() || !IsAccepted() || Missile < 1 || Missile > FLaunchRule::MissileCount)
+	if (!CanFlip(Missile))
 	{
 		return false;
 	}
 	SwitchIdle = 0.f;
-	UGameplayStatics::PlaySoundAtLocation(this, SwitchSound, Switches[Missile - 1]->GetComponentLocation());
+	UGameplayStatics::PlaySoundAtLocation(this, SwitchSound, SwitchPivots[Missile - 1]->GetComponentLocation());
 	if (Order.Remove(Missile) == 0)
 	{
 		Order.Add(Missile);
@@ -400,9 +624,18 @@ void AMissileConsole::Finish()
 	{
 		// Преди записа: кодът вече не трябва и на часовника остава новото съобщение.
 		Hero->GetWatch()->RememberCode(FString());
-		Hero->GetWatch()->ShowMessage(LOCTEXT("LaunchCancelledWatch", "ИЗСТРЕЛВАНЕ: ОТМЕНЕНО\nСАМОУНИЩОЖЕНИЕ: АКТИВНО\nРАКЕТИТЕ СА НА БОРДА"));
+		Hero->GetWatch()->SetMessage(GetCancelledText());
 	}
+	SilenceTime = SilenceDelay + SilenceDuration + SoundReturn;
 	ReportResult(EPuzzleResult::Solved);
+	// Ръката с часовника се вдига чак след тишината.
+	GetWorldTimerManager().SetTimer(MessageTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+	{
+		if (const ANereyCharacter* Hero = GetHero())
+		{
+			Hero->GetWatch()->ShowMessage(GetCancelledText());
+		}
+	}), SilenceDelay + SilenceDuration, false);
 }
 
 void AMissileConsole::HandleRestored()
@@ -416,6 +649,8 @@ void AMissileConsole::HandleRestored()
 	Keys[0].Turn = 1.f;
 	Keys[0].bWanted = true;
 	Holder = EKeyHolder::Spring;
+	HolderStage = EHolderStage::Hold;
+	HookShare = 1.f;
 	Order.Reset();
 	for (int32 Index = FLaunchRule::MissileCount - 1; Index >= 0; --Index)
 	{
@@ -424,8 +659,11 @@ void AMissileConsole::HandleRestored()
 	if (ANereyCharacter* Hero = GetHero())
 	{
 		Hero->GetWatch()->RememberCode(FString());
-		Hero->GetWatch()->SetMessage(LOCTEXT("LaunchCancelledWatch", "ИЗСТРЕЛВАНЕ: ОТМЕНЕНО\nСАМОУНИЩОЖЕНИЕ: АКТИВНО\nРАКЕТИТЕ СА НА БОРДА"));
+		Hero->GetWatch()->SetMessage(GetCancelledText());
 	}
+	UpdateKeys(0.f);
+	PlaceHolder();
+	UpdateSwitches(1.f);
 	UpdateLook();
 }
 
@@ -437,7 +675,7 @@ FText AMissileConsole::GetStatusText() const
 	}
 	if (IsSolved())
 	{
-		return LOCTEXT("LaunchCancelled", "ИЗСТРЕЛВАНЕ: ОТМЕНЕНО\nСАМОУНИЩОЖЕНИЕ: АКТИВНО\nРАКЕТИТЕ СА НА БОРДА");
+		return GetCancelledText();
 	}
 	FString Lines;
 	for (int32 Missile = 1; Missile <= FLaunchRule::MissileCount; ++Missile)
@@ -498,9 +736,13 @@ void AMissileConsole::UpdateLook()
 	{
 		HolderParts[Shape]->SetVisibility(static_cast<int32>(Holder) == Shape + 1);
 	}
-	for (int32 Missile = 1; Missile <= Switches.Num(); ++Missile)
+	for (int32 Missile = 1; Missile <= SwitchLampMaterials.Num(); ++Missile)
 	{
-		Switches[Missile - 1]->SetRelativeRotation(FRotator(IsSwitchUp(Missile) ? 35.0 : -35.0, 0.0, 0.0));
+		if (UMaterialInstanceDynamic* Glass = SwitchLampMaterials[Missile - 1])
+		{
+			Glass->SetVectorParameterValue(TEXT("Color"), IsSwitchUp(Missile) ? MissileGreen : MissileRed);
+			Glass->SetScalarParameterValue(TEXT("Glow"), bPower ? 5.f : 0.f);
+		}
 	}
 }
 
@@ -509,10 +751,12 @@ void AMissileConsole::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	UpdateKeys(DeltaTime);
 	UpdateHolder(DeltaTime);
+	UpdateSwitches(DeltaTime);
+	UpdateSound(DeltaTime);
 	SwitchIdle += DeltaTime;
 	if (!IsSolved() && bPower)
 	{
-		const bool bSwitching = !Order.IsEmpty() || SwitchIdle < SwitchPause;
+		const bool bSwitching = !Order.IsEmpty() || !SwitchQueue.IsEmpty() || SwitchIdle < SwitchPause;
 		switch (LaunchLock.Advance(IsTurned(0) && IsTurned(1), bSwitching, DeltaTime))
 		{
 		case ELaunchEvent::Unlocked:

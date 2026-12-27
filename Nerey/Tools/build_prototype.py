@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
 import passage_layout as passage  # noqa: E402
+import missile_layout as missile  # noqa: E402
 import reactor_layout as reactor  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, MISSILE_LOCKERS, RADIO_DESK  # noqa: E402
 
@@ -111,7 +112,7 @@ def build_textures():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
-                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Access", "T_Access_arm",
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Missile", "T_Missile_arm", "T_Access", "T_Access_arm",
                  "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
@@ -559,6 +560,11 @@ def build_reactor_materials():
     instance("MI_Reactor", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Reactor", "ARM": "Textures/T_Reactor_arm"})
 
 
+def build_missile_materials():
+    """Табелите и номерата на загадка 6."""
+    instance("MI_Missile", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Missile", "ARM": "Textures/T_Missile_arm"})
+
+
 def build_access_materials():
     """Телефонът, картата и ключалката на реактора."""
     instance("MI_Access", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Access", "ARM": "Textures/T_Access_arm"})
@@ -676,6 +682,7 @@ def build_materials():
     build_radio_materials()
     build_passage_materials()
     build_reactor_materials()
+    build_missile_materials()
     build_access_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
@@ -744,7 +751,7 @@ def build_models():
 
 # ---------------------------------------------------------------- Звуци
 
-LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35, "S_Reactor_Hum": 0.9, "S_Reactor_Pumps": 0.7}
+LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35, "S_Reactor_Hum": 0.9, "S_Reactor_Pumps": 0.7, "S_Missile_Hum": 1.0, "S_Launch_Alarm": 0.8}
 NEAR = ("S_Clock", "S_Drip", "S_Radio_Idle")
 FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro")
 
@@ -794,12 +801,26 @@ def build_sounds():
     core.set_editor_property("attenuation", settings)
     save(core)
 
+    # Ракетният отсек е висок и гол: бръмченето и алармата се чуват в целия, а ехото е дълго.
+    hall = create("Audio/SA_Missile", unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
+    settings = hall.get_editor_property("attenuation")
+    settings.set_editor_properties({
+        "attenuate": True, "spatialize": True, "falloff_distance": 900.0, "attenuation_shape_extents": unreal.Vector(480, 0, 0),
+        "distance_algorithm": unreal.AttenuationDistanceModel.NATURAL_SOUND, "enable_reverb_send": True})
+    hall.set_editor_property("attenuation", settings)
+    save(hall)
+    echo = create("Audio/RE_Missile", unreal.ReverbEffect, unreal.ReverbEffectFactory())
+    echo.set_editor_properties({"gain": 0.42, "decay_time": 3.4, "density": 1.0, "diffusion": 0.55, "decay_hf_ratio": 0.75, "reflections_gain": 0.3})
+    save(echo)
+
     for name in names:
         wave = asset(f"Audio/{name}")
         if name in LOOPS:
             wave.set_editor_properties({"looping": True, "volume": LOOPS[name]})
             if name in NEAR:
                 wave.set_editor_property("attenuation_settings", near)
+            elif name in ("S_Missile_Hum", "S_Launch_Alarm"):
+                wave.set_editor_property("attenuation_settings", hall)
             elif name.startswith("S_Reactor"):
                 wave.set_editor_property("attenuation_settings", core)
             elif name == "S_Steam":
@@ -1347,22 +1368,36 @@ def build_reactor_blueprint():
 
 
 def build_missile_blueprint():
-    """Загадка 6 с прости форми: кубовете от C++ само получават боя без износване. Моделите са за етап Б."""
+    """Загадка 6: модели от missile.py върху частите от C++, и въздухът на отсека."""
     bp, cdo = blueprint("BP_MissileConsole", unreal.MissileConsole)
     cdo.set_editor_properties({
         "key_items": [asset("Items/DA_Key_1"), asset("Items/DA_Key_2")], "button_sound": asset("Audio/S_Terminal_Key"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok"),
-        "key_in_sound": asset("Audio/S_Fuse"), "key_turn_sound": asset("Audio/S_Lever"), "switch_sound": asset("Audio/S_Switch"), "drop_sound": asset("Audio/S_Fuse"),
-        "spring_sound": asset("Audio/S_Valve_1"), "cancel_sound": asset("Audio/S_Reactor_Shutdown")})
-    for parts, paint in ((["body", "back"], "CableGrey"), (["lock_boxes"], "Gunmetal"), (["rail", "key_parts", "holder_parts"], "Stainless"), (["switches", "buttons"], "Ceramic")):
-        for part in parts:
-            found = cdo.get_editor_property(part)
-            for one in found if part not in ("body", "back") else [found]:
-                one.set_material(0, asset(f"Materials/MI_{paint}"))
-    cdo.get_editor_property("holder_parts")[0].set_material(0, asset("Materials/MI_Leather"))
-    for lamp_part in [cdo.get_editor_property("lamp"), *cdo.get_editor_property("lock_lamps")]:
-        lamp_part.set_material(0, asset("Materials/M_Glow"))
+        "key_in_sound": asset("Audio/S_Launch_Key_In"), "key_turn_sound": asset("Audio/S_Launch_Key"), "key_back_sound": asset("Audio/S_Launch_Key_Back"), "guard_sound": asset("Audio/S_Launch_Guard"),
+        "switch_sound": asset("Audio/S_Launch_Switch"), "strap_sound": asset("Audio/S_Launch_Strap"), "screwdriver_sound": asset("Audio/S_Launch_Driver"),
+        "spring_sound": asset("Audio/S_Launch_Spring"), "cancel_sound": asset("Audio/S_Launch_Cancel")})
+    cdo.get_editor_property("alarm").set_editor_property("sound", asset("Audio/S_Launch_Alarm"))
+    shape_up(cdo.get_editor_property("body"), "SM_Launch_Console", (0, 0, 0))
+    for parts, mesh in (("handles", "Handle"), ("key_parts", "Key"), ("switches", "Switch")):
+        for part in cdo.get_editor_property(parts):
+            shape_up(part, f"SM_Launch_{mesh}", (0, 0, 0))
+    for part in cdo.get_editor_property("guards"):
+        shape_up(part, "SM_Launch_Guard")
+    for part, name in zip(cdo.get_editor_property("holder_parts"), ("Strap", "Driver", "Spring")):
+        shape_up(part, f"SM_Launch_{name}")
+    for part in [cdo.get_editor_property("lamp"), *cdo.get_editor_property("lock_lamps"), *cdo.get_editor_property("switch_lamps")]:
+        shape_up(part, "SM_Pilot_Glass")
+    for button in cdo.get_editor_property("buttons"):
+        shape_up(button, "SM_Safe_Button")
+    for caption in cdo.get_editor_property("button_labels"):
+        caption.set_editor_properties({"text_color": color(0.75, 0.74, 0.68), "back_color": color(0.018, 0.018, 0.018)})
     for screen in (cdo.get_editor_property("display"), cdo.get_editor_property("status_screen")):
         screen.set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_MissileHall", unreal.MissileHall)
+    cdo.set_editor_property("echo", asset("Audio/RE_Missile"))
+    cdo.get_editor_property("hum").set_editor_property("sound", asset("Audio/S_Missile_Hum"))
+    cdo.get_editor_property("mist").set_material(0, asset("Materials/M_Smoke"))
     finish_blueprint(bp)
 
 
@@ -1825,6 +1860,11 @@ def build_missile_room():
     Връща това, което чака загадка 5.
     """
     x0, x1, half = passage.MISSILE
+    for name in ("Missile_Bay", "Missile_Marks", "Missile_Grating", "Missile_Pit", "Missile_Catwalk", "Missile_Services"):
+        model(f"SM_{name}", folder="Missile", solid=False)
+    # По решетката се ходи върху невидима плоскост, а тръбите и маркучът по десния борд са зад невидима стена.
+    blocker("Block_Missile_Floor", (missile.BAY[0], -missile.BAY[2], -10), (missile.BAY[1], missile.BAY[2], 0), "Missile")
+    blocker("Block_Missile_Starboard", (-1500, half - 18, 0), (-620, half, 200), "Missile")
     for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Well", "Missile_Lockers", "Missile_Crate", "Duty_Bunk"):
         model(f"SM_{name}", folder="Missile")
     heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
@@ -1837,19 +1877,15 @@ def build_missile_room():
     hx, hy = passage.HATCH
     ballast = door("Ballast_Hatch", (hx - passage.HATCH_RADIUS, hy, 0), "SM_Missile_Hatch", leaf=(passage.HATCH_RADIUS, 0, 0), locked=True, lid=True, open_angle=85.0, open_duration=2.2, unlock_delay=3.0,
                    open_sound=asset("Audio/S_Door"), locked_text="Люкът към баласта е заключен.")
+    place(bp_class("BP_MissileHall"), "Missile_Hall", (-1000, 0, 0), folder="Missile")
     zone = place(unreal.EndZone, "End_Zone", (hx, hy, -190))
     zone.set_actor_scale3d(unreal.Vector(0.3, 0.3, 0.4))
     console = place(bp_class("BP_MissileConsole"), "Missile_Console", (-1080, -half, 0), (0, 90, 0), "Missile")
     console.set_editor_property("receivers", [ballast])
-    # Помощник-капитанът е в дъното на отсека, завит през глава с противопожарно одеяло. Ключът с етикета е до ръката му.
-    for name in ("First_Officer", "Fire_Blanket"):
-        model(f"SM_{name}", (-1556, -420, 0), (0, 0, 0), "Missile")
-    model("SM_Officer_Cap", (-1500, -345, 0), (0, 130, 0), "Missile")
-    lay("DA_Locker_Tag", (-1530, -365, 0), (90, 20, 0))
-    # Шкаф 4 и нещата в него. Номерата са над вратичките.
-    for k in range(MISSILE_LOCKERS["count"]):
-        number = place(unreal.ReadableSign, f"Locker_Number_{k + 1}", (MISSILE_LOCKERS["front"] - 0.2, MISSILE_LOCKERS["first"] + k * MISSILE_LOCKERS["step"], 184), (0, 180, 0), "Signs")
-        number.set_editor_properties({"text": str(k + 1), "size": unreal.Vector2D(12, 8), "font_size": 52.0})
+    # Помощник-капитанът седи в дъното на отсека с гръб до стената, а фуражката е върху лицето му. Ключът с етикета е в лявата му длан.
+    for name in ("First_Officer", "Officer_Cap"):
+        model(f"SM_{name}", (-1556, -492, 0), folder="Missile")
+    lay("DA_Locker_Tag", (-1535, -450, 38), (90, 60, 0))
     shelf = MISSILE_LOCKERS["first"] + 3 * MISSILE_LOCKERS["step"]
     lay("DA_Key_2", (-492, shelf + 6, 8), (0, 20, 0))
     lay("DA_Officer_Note", (-492, shelf - 7, 8), (90, 180, 0))
@@ -1868,11 +1904,23 @@ def build_missile_room():
     plate("console", (sum(passage.GRILLE_DOOR) / 2, passage.GRILLE[2] + 2.6, 222), 90)
     plate("ballast", (-1392, -half + 0.1, 160), 90)
     # Гаси ги загадка 5, а белите светват една след друга от реактора към носа.
-    waiting = [grille, lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 239.5), intensity=6.0, solved_delay=4.4)]
+    waiting = [grille, lamp("BP_Beacon", "Lamp_Missile_Beacon", (-1000, 0, 291.5), intensity=8.0, solved_delay=4.4)]
     waiting += [red_lamp(f"Lamp_Missile_Red_{i}", (x, y, 239.5), power, 650, delay)
                 for i, (x, y, power, delay) in enumerate(((-620, 400, 9.0, 5.0), (-1420, 330, 8.0, 3.8), (-1190, -375, 14.0, 4.4), (-1540, 0, 7.0, 3.4)))]
     waiting += [late_lamp(f"Lamp_Missile_{i}", (x, y, 239.5), power, 560, delay)
-                for i, (x, y, power, delay) in enumerate(((-1540, -60, 13.0, 3.4), (-1420, 420, 13.0, 3.8), (-900, 0, 16.0, 4.4), (-1000, -400, 11.0, 4.7), (-640, 320, 13.0, 5.0), (-620, -300, 13.0, 5.4), (-1290, -390, 10.0, 4.6), (-1560, -300, 9.0, 3.6)))]
+                for i, (x, y, power, delay) in enumerate(((-1540, -60, 13.0, 3.4), (-1420, 420, 13.0, 3.8), (-1000, -400, 11.0, 4.7), (-640, 320, 13.0, 5.0), (-620, -300, 13.0, 5.4), (-1290, -390, 10.0, 4.6), (-1575, -330, 12.0, 3.6)))]
+    # Високо над шахтите и слаба светлина изпод решетките.
+    waiting += [late_lamp(f"Lamp_Missile_High_{i}", (x, y, z), power, 580, delay, 90)
+                for i, (x, y, z, power, delay) in enumerate(((-1290, 0, 462, 17.0, 3.9), (-1000, 97, 501, 26.0, 4.4), (-1000, -97, 501, 26.0, 4.6), (-710, 0, 462, 17.0, 4.9)))]
+    waiting += [lamp("BP_Pilot", f"Lamp_Missile_Pit_{i}", (x, y, -46), (90, 0, 0), color=color(0.62, 0.85, 1.0), intensity=2.6, solved_delay=4.4) for i, (x, y) in enumerate(((-1235, 5), (-1000, 210), (-1000, -210), (-765, 5)))]
+    for one in waiting[1:]:
+        if one.get_actor_label().startswith("Lamp_Missile_Pit"):
+            one.get_editor_property("light").set_editor_properties({"attenuation_radius": 330.0, "source_radius": 6.0})
+        elif not one.get_editor_property("emergency"):
+            # Студена светлина: токът се е върнал, но тук няма никой.
+            one.set_editor_property("color", color(0.74, 0.88, 1.0))
+            if "High" in one.get_actor_label():
+                one.get_editor_property("light").set_editor_property("volumetric_scattering_intensity", 0.35)
     return waiting
 
 
@@ -2096,7 +2144,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

@@ -5,6 +5,7 @@
 """
 import math
 
+from missile_layout import spot as missile_spot
 from passage_layout import (DOORWAY, GRILLE, GRILLE_DOOR, HATCH, HATCH_RADIUS, LAYOUT, MISSILE, SHAFT, SHAFTS, SIDE, SIDE_X, STAIR, THICK, TOP, VESTIBULE, WELL, spot)
 from cabin_layout import spot as cabin_spot
 from cabinets import MISSILE_LOCKERS
@@ -270,41 +271,6 @@ def vestibule_services():
 
 # ------------------------------------------------------------------ Ракетният отсек
 
-def missile_room():
-    x0, x1, half = MISSILE
-    walls, floors, shafts = Model("SM_Missile_Walls"), Model("SM_Missile_Floor"), Model("SM_Missile_Shafts")
-    # Преградата към прохода: дебелината ѝ е към носа, от другата страна е проходът.
-    door_wall(walls, forward(x1), -half, half, 240, (SIDE[0] + SIDE[1]) / 2, swing=True)
-    door_wall(walls, aft(x0), -half, half, 240, 0, back=False)
-    panel(walls, port(-half), x0, x1, 0, 240, 200)
-    panel(walls, starboard(half), x0, x1, 0, 240, 200)
-    roof(walls, x0, x1, -half, half, 240)
-    # Подът е от четири части около отвора на люка към баласта.
-    hx, hy = HATCH
-    for a, b, c, d in ((x0, hx - WELL, -half, half), (hx + WELL, x1, -half, half), (hx - WELL, hx + WELL, -half, hy - WELL), (hx - WELL, hx + WELL, hy + WELL, half)):
-        deck(floors, a, b, c, d)
-    for number, (x, y) in enumerate(SHAFTS):
-        base = FLOOR.at(x, y)
-        shafts.lathe([(SHAFT, 0), (SHAFT, 104)], "PaintLower", base, 64, 0)
-        shafts.lathe([(SHAFT, 104), (SHAFT, 107)], "PaintStripe", base, 64, 0.2)
-        shafts.lathe([(SHAFT, 107), (SHAFT, 240)], "PaintUpper", base, 64, 0)
-        for z in (0, 226):
-            shafts.lathe([(SHAFT, z), (SHAFT + 8, z), (SHAFT + 8, z + 14), (SHAFT, z + 14)], "PaintDoor", base, 64, 0.7)
-        for k in range(24):
-            a = 2 * math.pi * k / 24
-            shafts.bolt(FLOOR.at(x + math.cos(a) * (SHAFT + 4), y + math.sin(a) * (SHAFT + 4), 14), 1.3)
-        # Капак за проверка, обърнат към десния борд.
-        face = Frame((x, y + SHAFT - 5, 92), (1, 0, 0), (0, 0, 1), (0, 1, 0))
-        shafts.plate(rounded(66, 100, 12), 9, "PaintDoor", face, bevel=0.8)
-        handwheel(shafts, face.at(c=12), 14)
-        for a in (-27, 27):
-            for b in (-42, 0, 42):
-                shafts.bolt(face.at(a, b, 9), 1.2)
-        shafts.box((0, 82, 5), (30, 30, 3), "Steel", face, bevel=0.2)
-        shafts.picture(29, 29, spot(f"shaft_{number + 1}"), "Passage", face.at(b=82, c=6.7))
-    return [walls, floors, shafts]
-
-
 def ballast_well():
     """Шахтата под люка с прости форми. Баластната палуба (загадка 7) още я няма, затова долу е тъмно и затворено."""
     m = Model("SM_Missile_Well")
@@ -331,6 +297,9 @@ def lockers():
     m.box((back - 0.5, y, 95), (1, y1 - y0, 190), "PaintGrey", bevel=0.2, wear=0)
     for z, h in ((4, 8), (184, 12)):
         m.box((x, y, z), (depth, y1 - y0, h), "PaintGrey", bevel=0.4, wear=0.4)
+    for k in range(count):
+        number = Frame((front - 0.2, first + step * k, 184), (0, 1, 0), (0, 0, 1), (-1, 0, 0))
+        m.picture(13.3, 10, missile_spot(f"locker_{k + 1}"), "Missile", number.at(c=0.3))
     for k in range(count + 1):
         m.box((x, y0 + step * k, 95), (depth, 1.5, 178), "PaintGrey", bevel=0.2, wear=0.3)
     return m
@@ -421,25 +390,6 @@ def grille():
     return [m, leaf]
 
 
-def console():
-    """Пултът с двете ключалки, още без ток. Прости форми: загадка 6 още не е направена."""
-    m = Model("SM_Missile_Console")
-    m.box((-1000, -468, 40), (240, 60, 80), "PaintGrey", bevel=1)
-    top = Frame((-1000, -462, 84), (-1, 0, 0), (0, -0.92, 0.39), (0, 0.39, 0.92))
-    m.box((0, 0, 0), (240, 62, 8), "PaintGrey", top, bevel=1)
-    m.box((-1000, -492, 135), (240, 14, 78), "PaintGrey", bevel=1)
-    m.box((-1000, -484.6, 138), (76, 1.2, 46), "Rubber", bevel=0.3, wear=0)
-    for a in (-95, 95):
-        key = top.at(a=a, c=4)
-        m.lathe([(7, 0), (7, 1.6), (6, 2), (0, 2)], "Red", key, 28, 0.5)
-        m.lathe([(3, 2), (3, 3.4), (0, 3.5)], "Brass", key, 20, 0.3)
-        m.box((0, 0, 3.6), (0.7, 3.4, 0.3), "Rubber", key, bevel=0.02, wear=0)
-    for i in range(4):
-        for j in range(3):
-            m.lathe([(2, 0), (2, 2), (0, 2.1)], "Bakelite", top.at(-36 + i * 24, -14 + j * 14, 4), 16, 0.1)
-    return m
-
-
 # ------------------------------------------------------------------ Табелите
 
 def plates():
@@ -459,4 +409,4 @@ def plates():
 
 
 def build_passage():
-    return [*stairwell(), bulkhead_collar(), *vestibule(), *bypass(), *missile_room(), *grille(), console(), ballast_well(), hatch("SM_Missile_Hatch", HATCH_RADIUS), lockers(), duty_bunk(), crate(), *missile_items(), *plates()]
+    return [*stairwell(), bulkhead_collar(), *vestibule(), *bypass(), *grille(), ballast_well(), hatch("SM_Missile_Hatch", HATCH_RADIUS), lockers(), duty_bunk(), crate(), *missile_items(), *plates()]

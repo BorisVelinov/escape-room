@@ -1,11 +1,12 @@
 """Нещата от историята: дихателният апарат на Виктор, помощник-капитанът в ракетния отсек, фуражката му и люкът за тавана и пода.
 
-Помощник-капитанът е показан дискретно, без кръв и без лице: завил се е през глава с противопожарно одеяло. Виждат се само ботушите.
+Помощник-капитанът е показан дискретно, без кръв и рани: седи до стената, а фуражката е върху лицето му (от 27.12.2026, преди това беше завит с одеяло).
 Тялото е от Human Base Meshes на Blender Studio (CC0), същият пакет като ръката. Дрехите и позата се правят тук.
 """
 import math
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector, noise
@@ -26,13 +27,15 @@ BONES = {
     "thigh": ((0.09, 0.01, 0.88), (0.13, 0.0, 0.47), "hips"), "shin": ((0.13, 0.0, 0.47), (0.16, 0.03, 0.08), "thigh"),
     "foot": ((0.16, 0.03, 0.08), (0.18, -0.12, 0.02), "shin"),
 }
-# Колко се сгъва всяка става около оста X на модела, в градуси: (лява, дясна). Минус е напред.
-POSE = {"chest": 14, "neck": 16, "head": 14, "arm": (-52, -78), "forearm": (-58, -34), "hand": (-12, -8), "thigh": (-52, -34), "shin": (72, 52), "foot": (18, 22)}
+# Колко се сгъва всяка става около оста X на модела, в градуси: (лява, дясна). Плюс навежда тялото напред, минус вдига ръцете и краката напред.
+POSE = {"hips": -13, "chest": 11, "neck": -5, "head": -17, "arm": (4, -2), "forearm": (-50, -44), "hand": (-6, -12), "thigh": (-68, -142), "shin": (0, 131), "foot": (6, 24)}
 # Прибиране към тялото, в градуси.
-GATHER = {"arm": (24, 52), "forearm": (0, 14), "thigh": (3, 17)}
+GATHER = {"arm": (4, 8), "forearm": (30, 24), "thigh": (-5, -3)}
+# Фуражката върху лицето: средата ѝ спрямо средата на главата в метри (напред, нагоре) и наклонът ѝ в градуси.
+CAP = (0.043, 0.030, 63)
 
 
-STORY = ("SM_First_Officer", "SM_Fire_Blanket", "SM_Officer_Cap", "SM_Breather", "SM_Hatch")
+STORY = ("SM_First_Officer", "SM_Officer_Cap", "SM_Breather", "SM_Hatch")
 
 
 def smoothstep(a, b, x):
@@ -117,63 +120,8 @@ def dress(mesh):
     mesh.update()
 
 
-def fire_blanket(body):
-    """Одеялото пада върху тялото с истинска симулация на плат. Стъпалата остават навън."""
-    scene = bpy.context.scene
-    points = np.array([v.co[:] for v in body.data.vertices])
-    bpy.ops.mesh.primitive_plane_add(size=4)
-    ground = bpy.context.object
-    ground.modifiers.new("hit", "COLLISION")
-    body.modifiers.new("hit", "COLLISION")
-    for o in (ground, body):
-        o.collision.thickness_outer = 0.006
-        o.collision.cloth_friction = 18
-    # Краката са към по-малкото X. Одеялото покрива от подбедриците до над главата.
-    left = points[:, 0].min() + 0.36
-    right = points[:, 0].max() + 0.14
-    bpy.ops.mesh.primitive_grid_add(x_subdivisions=96, y_subdivisions=84, size=1, location=((left + right) / 2, 0.0, points[:, 2].max() + 0.05))
-    cloth = bpy.context.object
-    cloth.scale = (right - left, 1.34, 1)
-    cloth.rotation_euler = (0, 0, 0.07)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    settings = cloth.modifiers.new("cloth", "CLOTH")
-    settings.settings.quality = 8
-    settings.settings.mass = 0.5
-    settings.settings.tension_stiffness = settings.settings.compression_stiffness = 22
-    settings.settings.bending_stiffness = 1.6
-    settings.settings.air_damping = 3
-    settings.collision_settings.distance_min = 0.006
-    settings.collision_settings.use_self_collision = True
-    settings.collision_settings.self_distance_min = 0.006
-    scene.frame_start, scene.frame_end = 1, 90
-    settings.point_cache.frame_start, settings.point_cache.frame_end = 1, 90
-    for frame in range(1, 91):
-        scene.frame_set(frame)
-    done = bpy.data.meshes.new_from_object(cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    done.transform(cloth.matrix_world)
-    bpy.data.objects.remove(cloth)
-    bpy.data.objects.remove(ground)
-    body.modifiers.remove(body.modifiers["hit"])
-    scene.frame_set(1)
-    blanket = bpy.data.objects.new("SM_Fire_Blanket", done)
-    bpy.context.collection.objects.link(blanket)
-    thick = blanket.modifiers.new("thick", "SOLIDIFY")
-    thick.thickness, thick.offset = 0.006, 1
-    bpy.ops.object.select_all(action="DESELECT")
-    bpy.context.view_layer.objects.active = blanket
-    blanket.select_set(True)
-    bpy.ops.object.modifier_apply(modifier=thick.name)
-    blanket.data.materials.clear()
-    blanket.data.materials.append(bpy.data.materials.get("FireBlanket") or bpy.data.materials.new("FireBlanket"))
-    for polygon in blanket.data.polygons:
-        polygon.use_smooth = True
-    dress(blanket.data)
-    blanket.data.name = blanket.name
-    return blanket
-
-
 def first_officer():
-    """Помощник-капитанът. Нулата е на пода под средата му, лежи по X с глава към +X."""
+    """Помощник-капитанът. Нулата е на пода до стената зад гърба му, а той гледа към +Y. Връща и къде е лицето му."""
     body, rest, points = posed_body()
     mesh = body.data
     x, y, z = np.abs(rest[:, 0]), rest[:, 1], rest[:, 2]
@@ -198,21 +146,32 @@ def first_officer():
     loose += np.where(coat & ~arm, 0.012 * (1 - smoothstep(0.96, 1.06, z)), 0) + np.where(trousers, 0.012 * (1 - smoothstep(0.30, 0.38, z)), 0)
     points = points + normals * (loose + folds)[:, None]
     mesh.vertices.foreach_set("co", points.ravel())
-    # Пръстите на краката се губят в ботуша: стъпалата се заглаждат силно и пак се надуват.
-    group = body.vertex_groups.new(name="Boots")
-    group.add([int(i) for i in np.nonzero(z < 0.14)[0]], 1.0, "REPLACE")
-    round_off = body.modifiers.new("boots", "SMOOTH")
-    round_off.vertex_group, round_off.factor, round_off.iterations = "Boots", 0.5, 140
-    bpy.context.view_layer.objects.active = body
-    bpy.ops.object.modifier_apply(modifier=round_off.name)
-    mesh = body.data
-    mesh.update()
-    points = np.array([v.co[:] for v in mesh.vertices]) + np.array([v.normal[:] for v in mesh.vertices]) * np.where(z < 0.14, 0.022, 0)[:, None]
+    # Пръстите на краката се губят в ботуша: стъпалото се свива, а върху него идва гладка обвивка.
+    shells = []
+    for side in (-1, 1):
+        foot = np.nonzero((z < 0.115) & (rest[:, 0] * side > 0))[0]
+        shell = bmesh.new()
+        for i in foot:
+            shell.verts.new(points[i])
+        hull = bmesh.ops.convex_hull(shell, input=shell.verts)
+        bmesh.ops.delete(shell, geom=[g for g in {*hull["geom_interior"], *hull["geom_unused"]} if isinstance(g, bmesh.types.BMVert)], context="VERTS")
+        bmesh.ops.remove_doubles(shell, verts=shell.verts, dist=0.012)
+        bmesh.ops.triangulate(shell, faces=shell.faces)
+        bmesh.ops.subdivide_edges(shell, edges=shell.edges, cuts=3, use_grid_fill=True)
+        for _ in range(9):
+            bmesh.ops.smooth_vert(shell, verts=shell.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        shell.normal_update()
+        for v in shell.verts:
+            v.co += v.normal * 0.013
+        made = bpy.data.meshes.new("Boot")
+        shell.to_mesh(made)
+        shell.free()
+        shells.append(bpy.data.objects.new("Boot", made))
+        bpy.context.collection.objects.link(shells[-1])
+        points[foot] += (points[foot].mean(0) - points[foot]) * 0.3
     mesh.vertices.foreach_set("co", points.ravel())
+    mesh.update()
 
-    # Лягане на лявата страна, с гръб към +X.
-    lay = Matrix.Rotation(math.radians(90), 4, "Y")
-    mesh.transform(lay)
     kinds = ("OfficerCloth", "OfficerTrousers", "Boot", "BodySkin", "Hair")
     mesh.materials.clear()
     for name in kinds:
@@ -227,25 +186,49 @@ def first_officer():
     bpy.ops.object.modifier_apply(modifier=smooth.name)
     mesh = body.data
 
-    # Тежестта: долната страна е сплескана от пода.
+    # Обвивките на ботушите стават част от тялото.
+    for shell in shells:
+        shell.data.materials.append(mesh.materials[2])
+        for polygon in shell.data.polygons:
+            polygon.use_smooth = True
+    bpy.ops.object.select_all(action="DESELECT")
+    for one in (*shells, body):
+        one.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    mesh = body.data
+    # Тежестта: седнал е, долната страна е сплескана от пода, а гърбът от стената.
     points = np.array([v.co[:] for v in mesh.vertices])
     low = points[:, 2].min()
     points[:, 2] = np.maximum(points[:, 2] - low - 0.035, 0.0) + 0.002 * (points[:, 2] - low)
-    points[:, :2] -= (points[:, :2].min(0) + points[:, :2].max(0)) / 2
+    wall = np.sort(points[:, 1])[-len(points) // 200]
+    points[:, 1] = np.minimum(points[:, 1] - wall, 0.0) - 0.002
     mesh.vertices.foreach_set("co", points.ravel())
     dress(mesh)
     body.name = mesh.name = "SM_First_Officer"
-    return body
+    skin = np.array(sorted({v for p in mesh.polygons if p.material_index in (3, 4) for v in p.vertices}))
+    spots = np.array([v.co[:] for v in mesh.vertices])[skin]
+    face = spots[spots[:, 2] > 0.55].mean(0)
+    palm = spots[(spots[:, 2] < 0.55) & (spots[:, 0] > 0)].mean(0)
+    # В осите на Unreal, в сантиметри: по тях build_prototype.py слага ключа с етикета.
+    for what, c in (("head", face), ("left palm", palm)):
+        print(f"OFFICER {what}: {c[0] * 100:.1f}, {-c[1] * 100:.1f}, {c[2] * 100:.1f}")
+    return body, face
 
 
-def officer_cap():
+def officer_cap(face):
+    """Фуражката е в осите на помощник-капитана: слага се на същото място като него."""
     m = Model("SM_Officer_Cap")
     m.lathe([(0, 0.4), (9.0, 0.4), (9.4, 0), (9.6, 0.2), (9.6, 4.2)], "OfficerCloth", WORLD, 40, 0, smooth=60)
     m.lathe([(9.65, 0.6), (9.85, 0.8), (9.85, 3.8), (9.65, 4.0)], "Rubber", WORLD, 40, 0)
     m.lathe([(9.6, 4.2), (12.6, 7.4), (12.9, 8.2), (12.2, 8.8), (6, 9.4), (0, 9.5)], "OfficerCloth", WORLD, 40, 0, smooth=60)
     visor = Frame((8.2, 0, 1.0), (0, 1, 0), (0.94, 0, -0.34), (0.34, 0, 0.94))
     m.plate(rounded(17, 11, 5.4, (0, 1.5)), 0.5, "Bakelite", visor, bevel=0.2, wear=0)
-    return m
+    cap = m.build()
+    # Дъното гледа към лицето, козирката е надолу, към гърдите.
+    ahead, up, lean = CAP
+    cap.data.transform(Matrix.Translation(Vector(face) + Vector((0, -ahead, up))) @ Matrix.Rotation(math.radians(lean), 4, "X") @ Matrix.Rotation(math.radians(-90), 4, "Z"))
+    return cap
 
 
 def breather():
@@ -288,5 +271,5 @@ def hatch(name="SM_Hatch", radius=48):
 
 
 def build_story():
-    officer = first_officer()
-    return [officer, fire_blanket(officer), officer_cap().build(), breather().build(), hatch().build()]
+    officer, face = first_officer()
+    return [officer, officer_cap(face), breather().build(), hatch().build()]

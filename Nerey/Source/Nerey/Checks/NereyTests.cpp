@@ -979,6 +979,13 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	Hero->GetCharacterMovement()->DisableMovement();
 	UInventoryComponent* Bag = Hero->GetInventory();
 	Hero->GetWatch()->RememberCode(TEXT("725"));
+	// Героят се събужда след 9 секунди и вдига часовника: тогава ръката пуска всичко.
+	TickFor(Wrapper, 9.5f);
+	if (Hero->GetWatch()->IsRaised())
+	{
+		Hero->GetWatch()->Toggle();
+	}
+	TickFor(Wrapper, 1.5f);
 
 	const auto Says = [&](const TCHAR* Text) { return Console->GetShownText().ToString().Contains(Text); };
 	const auto StandAt = [&](int32 Lock) { Hero->SetActorLocation(FVector(100.0, Lock == 0 ? 200.0 : -200.0, 90.0)); };
@@ -1012,7 +1019,7 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	// Един ключ.
 	Press(0);
 	TestTrue(TEXT("Ключ 1 е в пулта, а не в инвентара"), Console->HasKey(0) && !Bag->Contains(Items[0]));
-	Hold(0, 0.8f);
+	Hold(0, 1.6f);
 	TestTrue(TEXT("Един ключ: чака се вторият"), Console->IsTurned(0) && Says(TEXT("ЧАКА СЕ\nВТОРИ КЛЮЧ")));
 	Hold(0, 4.f);
 	TestFalse(TEXT("Един ключ не отключва"), Console->GetLaunchLock().IsOpen());
@@ -1041,9 +1048,16 @@ bool FMissileConsoleTest::RunTest(const FString&)
 		Bag->Add(Items[Wrong]);
 		Choose(Items[Wrong]);
 		Press(0);
-		TickFor(Wrapper, 0.6f);
+		TickFor(Wrapper, 0.3f);
+		TestFalse(TEXT("Ръката първо носи предмета, ключът още не е завъртян"), Console->IsTurned(0));
+		float Waited = 0.f;
+		while (!Console->IsTurned(0) && Waited < 4.f)
+		{
+			TickFor(Wrapper, 0.1f);
+			Waited += 0.1f;
+		}
 		TestTrue(TEXT("Грешният предмет държи за малко"), Console->IsTurned(0) && Console->GetHolder() != EKeyHolder::None && !Bag->Contains(Items[Wrong]));
-		TickFor(Wrapper, 2.5f);
+		TickFor(Wrapper, 3.5f);
 		TestTrue(TEXT("После ключът се връща, а предметът е пак в инвентара"), !Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::None && Bag->Contains(Items[Wrong]));
 		TestTrue(TEXT("Казва какво е станало"), Hero->GetNote().ToString().Contains(Wrong == 2 ? TEXT("изплъзна") : TEXT("падна")));
 	}
@@ -1057,10 +1071,10 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	TestFalse(TEXT("Заключената клавиатура не приема цифри"), Console->PressButton(7));
 	TestFalse(TEXT("Заключените превключватели не мърдат"), Console->FlipSwitch(2));
 	StandAt(1);
-	Hold(1, 2.f);
+	Hold(1, 2.5f);
 	TickFor(Wrapper, 1.f);
 	TestFalse(TEXT("Под 3 секунди не отключват"), Console->GetLaunchLock().IsOpen());
-	Hold(1, 4.f);
+	Hold(1, 5.f);
 	TestTrue(TEXT("Двата ключа за 3 секунди отключват"), Console->GetLaunchLock().IsOpen() && Says(TEXT("ОТКЛЮЧЕН")));
 	TickFor(Wrapper, 1.f);
 	TestTrue(TEXT("После ключ 2 може да се пусне"), !Console->IsTurned(1) && Console->GetLaunchLock().IsOpen());
@@ -1071,7 +1085,7 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	TestTrue(TEXT("Към 57-ата секунда още работи"), Console->GetLaunchLock().IsOpen());
 	TickFor(Wrapper, 6.f);
 	TestTrue(TEXT("След 60 секунди е заключен, а пружината стои"), !Console->GetLaunchLock().IsOpen() && Console->IsTurned(0) && Console->GetHolder() == EKeyHolder::Spring && Console->GetEntered().IsEmpty());
-	Hold(1, 4.f);
+	Hold(1, 5.f);
 	TestTrue(TEXT("Само ключ 2 го отключва пак"), Console->GetLaunchLock().IsOpen());
 
 	// Кодът.
@@ -1088,7 +1102,9 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	TestTrue(TEXT("725 е приет, но загадката не е решена"), Console->IsCodeAccepted() && !Console->IsSolved() && Hatch->IsLocked());
 
 	// Превключвателите: времето стои, докато се ползват.
-	Console->FlipSwitch(3);
+	Console->Interact(*Hero, Console->GetSwitchPart(3));
+	TestTrue(TEXT("Превключвателят чака ръката"), Console->IsHandBusy() && !Console->IsSwitchUp(3));
+	TickFor(Wrapper, 1.2f);
 	const float Left = Console->GetLaunchLock().Left;
 	TickFor(Wrapper, 70.f);
 	TestTrue(TEXT("Докато се ползват, 60-те секунди не изтичат"), Console->GetLaunchLock().Left == Left && Console->IsSwitchUp(3) && Console->GetStatusText().ToString().Contains(TEXT("РАКЕТА 3: СПРЯНА")));
@@ -1124,10 +1140,15 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	}
 	const FString Done = TEXT("ИЗСТРЕЛВАНЕ: ОТМЕНЕНО САМОУНИЩОЖЕНИЕ: АКТИВНО РАКЕТИТЕ СА НА БОРДА");
 	TestTrue(TEXT("2, 4, 1, 3 спира изстрелването"), Console->IsSolved() && Story->GetProgress() == 6 && Story->IsLaunchStopped());
+	TestTrue(TEXT("Още не е тихо: първо се чува релето"), !Console->IsSilent());
 	TestEqual(TEXT("Екранът"), Console->GetStatusText().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
 	TestEqual(TEXT("Часовникът показва същото"), Hero->GetWatch()->GetShownMessage().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
 	FActorRecord Record;
 	Hatch->SaveState(Record);
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("После идва тишината, а ръката с часовника чака"), Console->IsSilent() && !Hero->GetWatch()->IsRaised());
+	TickFor(Wrapper, 2.f);
+	TestTrue(TEXT("След 2 секунди часовникът се вдига"), Hero->GetWatch()->IsRaised());
 	TickFor(Wrapper, 12.f);
 	TestTrue(TEXT("Люкът се отваря"), Hatch->IsFullyOpen() && !Hatch->IsLocked());
 	TestEqual(TEXT("И след свалянето съобщението остава"), Hero->GetWatch()->GetShownMessage().ToString().Replace(TEXT("\n"), TEXT(" ")), Done);
