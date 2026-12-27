@@ -205,7 +205,12 @@ void ANereyCharacter::UpdateNote(float DeltaTime)
 
 const FText& ANereyCharacter::GetShownSubtitle() const
 {
-	return Subtitle.IsEmpty() || !UNereyUserSettings::Get().bSubtitles ? Note : Subtitle;
+	if (!Subtitle.IsEmpty() && UNereyUserSettings::Get().bSubtitles)
+	{
+		return Subtitle;
+	}
+	// Бележката изчаква и докато предметът е отблизо, за да не закрива точно това, за което говори.
+	return HeldItem->IsInspecting() ? FText::GetEmpty() : Note;
 }
 
 void ANereyCharacter::UpdateGaze()

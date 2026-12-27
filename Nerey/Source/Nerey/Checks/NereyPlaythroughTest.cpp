@@ -887,6 +887,7 @@ private:
 			}
 			return true;
 		});
+		Check(TEXT("Отблизо бележката не закрива копчетата"), [] { return GetHero()->GetShownSubtitle().IsEmpty(); });
 		TakeShot(TEXT("66b_phone_close"));
 		Do(TEXT("посока на погледа"), [this] { SavedView = GetPlayer()->GetControlRotation(); });
 		Add(TEXT("обръща го с мишката"), [Held](double) { SendKey(EKeys::MouseX, IE_Axis, -12.f); return Held()->GetTwist() > 150.f; }, 5.0);

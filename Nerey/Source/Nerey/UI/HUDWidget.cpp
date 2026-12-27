@@ -11,6 +11,7 @@
 #include "Input/Events.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
+#include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -85,6 +86,13 @@ void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	SaveText->SetRenderOpacity(static_cast<float>(FMath::Clamp(SaveNotice - SinceSave, 0.0, 1.0)));
 	Crosshair->SetVisibility(Current->IsAwake() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	Crosshair->SetRenderScale(FVector2D(Prompt.IsEmpty() ? 1.0 : 2.0));
+
+	// Отблизо предметът е на целия екран: нищо не бива да закрива буквите по него.
+	const float Clear = 1.f - Current->GetHeldItem()->GetClose();
+	for (UWidget* Part : TArray<UWidget*>{ ItemsBox, SelectedText, Crosshair })
+	{
+		Part->SetRenderOpacity(Clear);
+	}
 
 	const FVector2D Eyelid(1.0, 1.0 - Current->GetEyeOpenness());
 	UpperEyelid->SetRenderScale(Eyelid);
