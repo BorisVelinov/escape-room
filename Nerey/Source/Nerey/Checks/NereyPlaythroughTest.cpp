@@ -1854,7 +1854,7 @@ private:
 		});
 		Wait(1.0);
 		ClimbDown();
-		PlayPuzzle7({ 1, 2, 3, 4 });
+		PlayPuzzle7({ 1, 2, 4, 3 });
 		StopRecording(TEXT("Ballast"));
 		WalkToTheBridge();
 	}

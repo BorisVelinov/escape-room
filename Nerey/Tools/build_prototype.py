@@ -582,7 +582,7 @@ def water_material():
     meters = g.mul(g.node("Min", {"A": g.node("ComponentMask", {"": (depth[0], "Color")}, r=True), "B": 10000.0}), g.scalar("Murk", 0.001))
     through = g.node("Power", {"Base": left, "Exp": meters})
     glow = g.node("Distance", {"A": g.node("TextureCoordinate"), "B": g.node("Constant2Vector", r=0.5, g=0.55)})
-    water = g.mul(g.vector("Water", 0.004, 0.015, 0.010), g.clamp(g.invert(g.mul(glow, 1.15))))
+    water = g.mul(g.vector("Water", 0.010, 0.036, 0.024), g.clamp(g.invert(g.mul(glow, 1.15))))
     color_in = g.node("ComponentMask", {"": (scene[0], "Color")}, r=True, g=True, b=True)
     g.output(g.add(g.mul(color_in, through), g.mul(water, g.invert(through))), "EMISSIVE_COLOR")
     return g.finish()
@@ -600,8 +600,21 @@ def sea_particle_material():
     noise = g.clamp(g.mul(g.add((cloud[0], "R"), -0.2), 1.9))
     alpha = g.mul(g.mul(edge, g.lerp(0.35, 1.0, noise)), g.node("PerInstanceCustomData", data_index=0, const_default_value=1.0))
     light = g.node("Power", {"Base": 0.55, "Exp": g.mul(g.node("PixelDepth"), 0.001)})
-    g.output(g.mul(g.mul(g.vector("Color", 0.85, 1.05, 0.80), light), g.lerp(0.55, 1.0, noise)), "EMISSIVE_COLOR")
+    g.output(g.mul(g.mul(g.vector("Color", 1.4, 1.7, 1.3), light), g.lerp(0.55, 1.0, noise)), "EMISSIVE_COLOR")
     g.output(g.node("DepthFade", {"Opacity": g.clamp(alpha), "FadeDistance": 40.0}), "OPACITY")
+    return g.finish()
+
+
+def sea_speck_material():
+    """Частици и мехурчета. Не са прозрачни: така водата знае колко близо са и не ги гаси на фона на тъмнината."""
+    g = Graph("M_SeaSpeck")
+    g.material.set_editor_properties({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "blend_mode": unreal.BlendMode.BLEND_MASKED, "two_sided": True})
+    MEL.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    edge = g.clamp(g.invert(g.mul(g.node("Distance", {"A": g.node("TextureCoordinate"), "B": g.node("Constant2Vector", r=0.5, g=0.5)}), 2.05)))
+    shown = g.mul(edge, g.node("PerInstanceCustomData", data_index=0, const_default_value=1.0))
+    # Ръбът на мехурчето е по-светъл от средата му.
+    g.output(g.mul(g.vector("Color", 0.10, 0.13, 0.11), g.lerp(1.6, 0.6, edge)), "EMISSIVE_COLOR")
+    g.output(g.add(shown, 0.2), "OPACITY_MASK")
     return g.finish()
 
 
@@ -638,6 +651,7 @@ def build_ballast_materials():
     """Загадка 7: водата и дъното отвън и екранът с камерите."""
     water_material()
     sea_particle_material()
+    sea_speck_material()
     instance("MI_CameraFeed", camera_material())
     surface_instance("Seabed")
     surface_instance("HullTile")
@@ -1515,7 +1529,7 @@ def build_ballast_blueprints():
         for part in cdo.get_editor_property(parts):
             part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
     for name in ("snow", "bubbles", "silt"):
-        cdo.get_editor_property(name).set_material(0, asset("Materials/M_SeaParticle"))
+        cdo.get_editor_property(name).set_material(0, asset("Materials/M_SeaParticle" if name == "silt" else "Materials/M_SeaSpeck"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_Ladder", unreal.Ladder)

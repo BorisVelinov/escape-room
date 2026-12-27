@@ -129,7 +129,7 @@ void USeaParticles::ShowSilt(const FVector& Eyes, const FVector& Source, float T
 		const double Up = (1.0 - FMath::Exp(-Time * 0.7)) * FMath::Lerp(20.0, 210.0, FMath::Square(Chance(Index, 3)));
 		const FVector Place = Source + FVector(FMath::Cos(Angle) * Out, FMath::Sin(Angle) * Out, Up);
 		const float Share = Time / SiltLife;
-		Put(Eyes, Place, FMath::Lerp(110.0, 420.0, FMath::Sqrt(FMath::Min(1.f, Share * 2.f))), 0.42f * FMath::Min(Time * 3.f, 1.f) * FMath::Square(1.f - Share), Chance(Index, 4));
+		Put(Eyes, Place, FMath::Lerp(110.0, 420.0, FMath::Sqrt(FMath::Min(1.f, Share * 2.f))), 0.8f * FMath::Min(Time * 3.f, 1.f) * FMath::Square(1.f - Share), Chance(Index, 4));
 	}
 	Finish();
 }
