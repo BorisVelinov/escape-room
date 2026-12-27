@@ -325,6 +325,26 @@ Unreal Editor се отваря, C++ проектът се компилира и
 ### Бързо стигане до загадка 6
 От меню „Продължи“ избери „След загадка 5: Реактор“ от билда от 27.12.2026, 23:46 или по-нов. По-старите записи не се зареждат. С автоматичния играч: тестът `Nerey.Missile`.
 
+### Бързо стигане до загадка 7
+Старите записи не се зареждат: нивото е сменено на 28.12.2026. Мини загадки 1 до 6 веднъж в новата версия, после „Продължи“ и „След загадка 6: Ракетен отсек“. С автоматичния играч: тестът `Nerey.Ballast`.
+
+Люкът е зад решетката, до ключ 1. Стъпи в него и героят слиза сам. Решение: 1, 4, 2, 3 с изравняване след всяка.
+
+### Как се настройва баластът
+| Какво | Къде |
+|---|---|
+| Деления на ракета, граница на помпите | `FBallastRule` в `Puzzles/BallastRule.h` |
+| Кога се отваря капакът, кога излиза ракетата, кога се сменя камерата, кога е ударът | `FReleaseTimeline` в `Puzzles/BallastRule.h` |
+| 3 сек лост, 2 сек помпа, 30 сек аварийно изравняване, градуси за деление | началото на `BallastConsole.h` |
+| Най-голям наклон и колко остава при „намалено тресене“ | `FHullTilt` в `Core/HullSubsystem.h` |
+| Колко тежко се накланя корпусът | `HullStiffness`, `HullDamping` в `HullSubsystem.cpp` |
+| Местата по пулта | `BallastConsole.cpp` и `Tools/models/ballast_layout.py`, заедно |
+| Местата на камерите, прожекторите, пътят на ракетата | `World/OuterSea.cpp` |
+| Мътна вода и видимост | `water_material()` в `build_prototype.py` (`LeftAfter10m`, `Water`) |
+| Екранът: редове, зърно, капки, прекъсване | `camera_material()` и `World/CameraScreen.cpp` |
+| Частици, мехурчета, тиня | `World/SeaParticles.cpp`, `sea_particle_material()` |
+| Колко често се рисува картината и колко е голяма | `PictureRate`, `PictureSize` в `OuterSea.h` |
+
 ### Как се настройва ракетният пулт
 | Какво | Къде |
 |---|---|
@@ -375,7 +395,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 
 Бързи тестове (216-те комбинации на реактора, броенето и пултът му, подсказки, аларма, намалено мигане, връщане от запис, комбинации, табло, сейф, врата с карта, налягане и вентили, морзов ритъм, филтър, магнетофон, терминал, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Puzzle5+Nerey.Puzzle6+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Puzzle5+Nerey.Puzzle6+Nerey.Puzzle7+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -392,6 +412,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey.Bypass` | от тамбура през прохода, ракетния отсек и загадка 5 до края | `Playthrough` |
 | `Nerey.Reactor` | само загадка 5, от ракетния отсек до края на прототипа, с трите подсказки. Около 2 минути. В лога излиза `Reactor FPS` | `Playthrough` |
 | `Nerey.Missile` | само загадка 6, от ракетния отсек до люка, с всички грешки и едно изтичане на 60-те секунди. Около 2 минути. В лога излиза `Missile console FPS`. Снимките са `b1` до `b16` | `Playthrough` |
+| `Nerey.Ballast` | само загадка 7 с реда 1, 2, 3, 4: люкът, наклонът, аварийното изравняване, двете камери, записите по средата, пътят до мостика и краят. Около 4 минути. В лога излиза `Ballast with cameras FPS`. Снимките са `c1` до `c14` | `Playthrough` |
 | `Nerey.Playthrough` | цялата игра. Пуска се сам или пръв: предупреждението за мигащи светлини е само веднъж на пускане | `Playthrough` |
 | `Nerey.Menu` | менюто, настройките, подсказките, записите (и след загадка 5), връщането към по-стар запис и алармата, около 2 минути. Снимките са `s01` до `s15` | `Playthrough` |
 | `Nerey.Intro` | цялото интро без прескачане, трите края, важните предмети. Звукът е в `Intro.wav` | `Playthrough` |
@@ -558,7 +579,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `ballast_materials` за водата и екрана с камерите (а `ballast_blueprints` прави само Blueprints на загадка 7), `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -614,13 +635,14 @@ Claude Code вече чете записа, но се свързва само п
 - [x] Авторът прие телефона в ръката.
 - [ ] Авторът казва за загадка 5: ръката, силата на бръмченето и сигнала, сиянието, трудността.
 - [ ] С прости форми остава само стълбището. За него няма задача.
-- [ ] Загадки 7 и 8: външните камери са само записани в [GDD.md](GDD.md) и [ROADMAP.md](ROADMAP.md). Не се започват без изрична задача.
+- [ ] Загадка 8: камерите ѝ са само записани в [GDD.md](GDD.md) и [ROADMAP.md](ROADMAP.md). Не се започва без изрична задача.
 - [x] Загадка 6, етап А: с прости форми.
 - [x] Загадка 6, етап Б: вид, ръка, звук и билд.
 - [x] Шестте загадки са решени и в готовата игра (28.12.2026).
 - [ ] Авторът казва за загадка 6: шахтите, помощник-капитанът, ръката, силата на алармата, тишината, намират ли се ключът в дланта и пружината, стигат ли 60-те секунди.
 - [ ] Авторът да отговори на въпроси 11 (одеялото), 12 (петте заключени шкафа) и 13 (ключ 2 преди реактора) в [GDD.md](GDD.md).
-- [ ] Загадка 7 (баласт): само след изрична задача. Под люка сега има само шахта и екранът за край.
+- [x] Загадка 7, етап А: с прости форми.
+- [ ] Загадка 7, етап Б: само след „да“ от автора. Въпроси 14, 15 и 16 в [GDD.md](GDD.md).
 
 ## Известни проблеми
 - **Python скрипт спира с `OSError: [Errno 22] Invalid argument` при запис:** друга програма държи файла за миг. Нищо не е повредено. Пробвай пак след половин секунда и провери дали предишните промени в същия скрипт са минали.

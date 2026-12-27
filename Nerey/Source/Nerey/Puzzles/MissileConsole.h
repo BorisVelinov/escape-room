@@ -271,4 +271,6 @@ private:
 	/** Секунди от последното пипане на превключвател. */
 	float SwitchIdle = 1000.f;
 	bool bPower = false;
+	/** След загадка 7 ракетите вече не са на борда. */
+	bool bEmpty = false;
 };

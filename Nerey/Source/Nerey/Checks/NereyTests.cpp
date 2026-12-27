@@ -3,6 +3,7 @@
 #include "Checks/MorseListener.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/HintSubsystem.h"
+#include "Core/HullSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereySave.h"
 #include "Core/NereySettings.h"
@@ -17,6 +18,7 @@
 #include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/WristWatchComponent.h"
+#include "Puzzles/BallastConsole.h"
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
@@ -30,7 +32,9 @@
 #include "UObject/StrongObjectPtr.h"
 #include "World/AlarmSpeaker.h"
 #include "World/HingedDoor.h"
+#include "World/LooseItem.h"
 #include "World/NereyLamp.h"
+#include "World/OuterSea.h"
 #include "World/SteamLeak.h"
 
 namespace
@@ -1173,6 +1177,307 @@ bool FMissileConsoleTest::RunTest(const FString&)
 	return true;
 }
 
+namespace
+{
+	/** Всички 24 реда на четирите ракети. */
+	TArray<TArray<int32>> AllReleaseOrders()
+	{
+		TArray<TArray<int32>> Orders;
+		for (int32 A = 1; A <= 4; ++A)
+		{
+			for (int32 B = 1; B <= 4; ++B)
+			{
+				for (int32 C = 1; C <= 4; ++C)
+				{
+					const int32 D = 10 - A - B - C;
+					if (A != B && A != C && B != C && D >= 1 && D <= 4 && D != A && D != B && D != C)
+					{
+						Orders.Add({ A, B, C, D });
+					}
+				}
+			}
+		}
+		return Orders;
+	}
+
+	/** Пуска помпите докрай към равновесието. */
+	void PumpToLevel(ABallastConsole& Console)
+	{
+		for (int32 Axis = 0; Axis < 2; ++Axis)
+		{
+			const int32 Tilt = Console.GetRule().GetTilt()[Axis];
+			for (int32 Step = 0; Step < FMath::Abs(Tilt); ++Step)
+			{
+				Console.StartPump(Axis, FMath::Sign(Tilt));
+			}
+		}
+	}
+}
+
+/** Правилото на баласта: всички 24 реда, границите на помпите и наклонът. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBallastRuleTest, "Nerey.Puzzle7.Rule", UnitFlags)
+bool FBallastRuleTest::RunTest(const FString&)
+{
+	const FIntPoint Corners[] = { FIntPoint(2, -2), FIntPoint(2, 2), FIntPoint(-2, -2), FIntPoint(-2, 2) };
+	for (int32 Missile = 1; Missile <= 4; ++Missile)
+	{
+		FBallastRule Rule;
+		TestTrue(TEXT("От равно се освобождава"), Rule.Release(Missile));
+		TestTrue(FString::Printf(TEXT("Ракета %d вдига своя ъгъл с 2 деления"), Missile), Rule.GetTilt() == Corners[Missile - 1]);
+		TestFalse(TEXT("При наклон следващата е блокирана"), Rule.Release(5 - Missile) || Rule.CanRelease(5 - Missile));
+	}
+
+	FBallastRule Pumps;
+	for (int32 Axis = 0; Axis < 2; ++Axis)
+	{
+		for (const int32 Way : { -1, 1 })
+		{
+			int32 Steps = 0;
+			while (Pumps.MovePump(Axis, Way) && Steps < 10)
+			{
+				++Steps;
+			}
+			TestTrue(TEXT("Помпата спира на 2 деления от средата"), Pumps.Pump[Axis] == 2 * Way && !Pumps.CanPump(Axis, Way));
+		}
+	}
+	TestTrue(TEXT("Водата натиска своята страна надолу"), Pumps.GetTilt() == FIntPoint(-2, -2));
+
+	const TArray<TArray<int32>> Orders = AllReleaseOrders();
+	TestEqual(TEXT("Проверени редове"), Orders.Num(), 24);
+	int32 Clean = 0;
+	for (const TArray<int32>& Order : Orders)
+	{
+		const int32 Emergencies = FBallastRule().CountEmergencies(Order);
+		TestTrue(TEXT("Всеки ред може да се довърши"), Emergencies != INDEX_NONE && Emergencies <= 2);
+		// Без аварийно изравняване: втората и четвъртата са от срещуположния ъгъл.
+		const bool bPaired = Order[0] + Order[1] == 5 && Order[2] + Order[3] == 5;
+		TestEqual(FString::Printf(TEXT("Ред %s"), *FBallastRule::ToText(Order)), Emergencies == 0, bPaired);
+		Clean += Emergencies == 0 ? 1 : 0;
+	}
+	TestEqual(TEXT("Редове без аварийно изравняване"), Clean, 8);
+	TestEqual(TEXT("Препоръчаният ред"), FBallastRule::ToText(FBallastRule().GetBestOrder()), FString(TEXT("1, 4, 2, 3")));
+
+	// Наклонът на корпуса.
+	const double Angle = FMath::DegreesToRadians(FVector2D(2.0, 2.0).Size() * ABallastConsole::DegreesPerMark);
+	TestTrue(TEXT("Две деления в двете посоки са около 6 градуса"), FMath::IsNearlyEqual(FMath::RadiansToDegrees(Angle), FHullTilt::MaxAngle, 0.1));
+	TestTrue(TEXT("Вдигнат нос: предметите тръгват към кърмата"), FHullTilt::GetDownhill(FVector2D(5.0, 0.0)).X < -0.08 && FMath::IsNearlyZero(FHullTilt::GetDownhill(FVector2D(5.0, 0.0)).Y, 0.001));
+	TestTrue(TEXT("Вдигнат десен борд: предметите тръгват наляво"), FHullTilt::GetDownhill(FVector2D(0.0, 5.0)).Y < -0.08);
+	return true;
+}
+
+/** Целият пулт на баласта: лостът, помпите, блокирането, аварийното изравняване, всички редове и записът по средата. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBallastConsoleTest, "Nerey.Puzzle7.Console", UnitFlags)
+bool FBallastConsoleTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	UStorySubsystem* Story = World->GetSubsystem<UStorySubsystem>();
+	UHullSubsystem* Hull = World->GetSubsystem<UHullSubsystem>();
+	for (int32 Number = 1; Number <= 6; ++Number)
+	{
+		Story->CompletePuzzle(Number);
+	}
+	const auto Place = [&](AHingedDoor*& Door)
+	{
+		const FTransform Where(FVector(900.0, 0.0, 0.0));
+		Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Where);
+		FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+		FindFProperty<FIntProperty>(AHingedDoor::StaticClass(), TEXT("OpensAfterPuzzle"))->SetPropertyValue_InContainer(Door, 7);
+		Door->FinishSpawning(Where);
+	};
+	AHingedDoor* Bridge = nullptr;
+	Place(Bridge);
+	ABallastConsole* Console = World->SpawnActor<ABallastConsole>(FVector::ZeroVector, FRotator::ZeroRotator);
+	ALooseItem* Mug = World->SpawnActor<ALooseItem>(FVector(300.0, 0.0, 0.0), FRotator::ZeroRotator);
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>(FVector(110.0, 112.0, 90.0), FRotator::ZeroRotator);
+	Hero->GetCharacterMovement()->DisableMovement();
+	TickFor(Wrapper, 9.5f);
+	const auto Run = [&](float Seconds) { for (float Time = 0.f; Time < Seconds; Time += 0.1f) { Wrapper.TickTestWorld(0.1f); } };
+	const auto Press = [&](UPrimitiveComponent* Part) { Console->Interact(*Hero, Part); };
+	const auto Hold = [&](float Seconds)
+	{
+		Press(Console->GetReleaseGrip());
+		for (float Time = 0.f; Time < Seconds; Time += 0.02f)
+		{
+			Hero->HoldUse();
+			Wrapper.TickTestWorld(0.02f);
+		}
+	};
+	const auto Says = [&](const TCHAR* Text) { return Console->GetStatusText().ToString().Contains(Text); };
+	const auto Asks = [&](UPrimitiveComponent* Part) { return Console->GetInteractionPrompt(*Hero, Part).ToString(); };
+
+	// Лостът.
+	Hold(3.5f);
+	TestTrue(TEXT("Без избрана ракета лостът не прави нищо"), Console->GetRule().Released.IsEmpty() && Asks(Console->GetReleaseGrip()).Contains(TEXT("избери ракета")));
+	Press(Console->GetMissileButton(1));
+	Hold(2.6f);
+	Run(0.3f);
+	TestTrue(TEXT("Под 3 секунди ракетата остава"), Console->GetRule().Released.IsEmpty() && Console->GetSelected() == 1);
+	Hold(3.2f);
+	TestTrue(TEXT("След 3 секунди е освободена"), Console->GetRule().Released == TArray<int32>({ 1 }) && Console->IsReleasing());
+	Run(3.f);
+	TestTrue(TEXT("Докато е в шахтата, няма наклон"), Console->GetRule().IsLevel() && Hull->GetTilt().IsNearlyZero());
+	TestFalse(TEXT("Втора не се пуска, докато първата пада"), Console->SelectMissile(4) && Console->ReleaseSelected());
+	Run(12.f);
+	TestTrue(TEXT("Носът и левият борд са вдигнати с 2"), Console->GetRule().GetTilt() == FIntPoint(2, -2) && Console->GetTiltText().ToString() == TEXT("ВДИГНАТО: НОС 2, ЛЯВО 2"));
+	TestTrue(TEXT("Корпусът се накланя до около 6 градуса"), FMath::IsNearlyEqual(Hull->GetTilt().Size(), 6.0, 0.2) && Hull->GetTilt().X > 0.0 && Hull->GetTilt().Y < 0.0);
+	TestTrue(TEXT("Предметите се плъзгат надолу: към кърмата и надясно"), Mug->GetOffset().X < -10.0 && Mug->GetOffset().Y > 10.0);
+	const bool bCalm = UNereyUserSettings::Get().bCalm;
+	UNereyUserSettings::Get().bCalm = false;
+	const double Full = FMath::RadiansToDegrees(Hull->GetViewTurn().GetAngle());
+	UNereyUserSettings::Get().bCalm = true;
+	const double Soft = FMath::RadiansToDegrees(Hull->GetViewTurn().GetAngle());
+	UNereyUserSettings::Get().bCalm = bCalm;
+	TestTrue(TEXT("Намаленото тресене смекчава наклона"), Full > 5.5 && Soft < 2.2 && Soft > 1.0);
+	Run(14.f);
+	TestTrue(TEXT("Ракетата е на дъното, но наклонът блокира следващата"), !Console->IsReleasing() && Says(TEXT("БЛОКИРАНО")) && Asks(Console->GetReleaseGrip()).Contains(TEXT("изравни")));
+	Hold(3.5f);
+	TestEqual(TEXT("Лостът при наклон не пуска"), Console->GetRule().Released.Num(), 1);
+
+	// Помпите.
+	Press(Console->GetPumpGrip(0, 1));
+	Run(1.f);
+	TestTrue(TEXT("Едно деление трае около 2 секунди"), Console->IsPumping() && Console->GetRule().Pump.X == 0 && Console->GetShownTilt().X < 1.7);
+	Run(1.3f);
+	TestTrue(TEXT("Водата е в носа с 1"), !Console->IsPumping() && Console->GetRule().Pump.X == 1 && Console->GetRule().GetTilt().X == 1);
+	Press(Console->GetPumpGrip(0, 1));
+	TestTrue(TEXT("Третото деление не се приема"), Asks(Console->GetPumpGrip(0, 1)).Contains(TEXT("края")) && !Console->StartPump(0, 1));
+	Press(Console->GetPumpGrip(1, -1));
+	Press(Console->GetPumpGrip(1, -1));
+
+	// Запис по средата: наклонът, водата и освободените ракети.
+	Run(1.f);
+	FActorRecord Middle;
+	Console->SaveState(Middle);
+	ABallastConsole* Loaded = World->SpawnActor<ABallastConsole>(FVector(5000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Loaded->LoadState(Middle);
+	TestTrue(TEXT("Записът по средата помни ракетите, водата и наклона"), Loaded->GetRule().Released == Console->GetRule().Released && Loaded->GetRule().Pump == Console->GetRule().Pump
+		&& Loaded->GetRule().Lift == Console->GetRule().Lift && !Loaded->IsSolved() && !Loaded->IsReleasing() && !Loaded->IsPumping());
+	PumpToLevel(*Loaded);
+	Run(5.f);
+	TestTrue(TEXT("И от него се играе нататък"), Loaded->GetRule().IsLevel() && Loaded->SelectMissile(4) && Loaded->ReleaseSelected());
+	Loaded->Destroy();
+	TestTrue(TEXT("Наклонът е нула"), Console->GetRule().IsLevel() && !Console->IsPumping());
+	Run(8.f);
+	TestTrue(TEXT("Корпусът пак е равен"), Hull->GetTilt().Size() < 0.05);
+
+	// Ракета от същата страна: помпите не стигат.
+	Console->SelectMissile(2);
+	TestTrue(TEXT("2 след 1 се пуска"), Console->ReleaseSelected());
+	Run(FReleaseTimeline::Lift + 1.f);
+	TestTrue(TEXT("Помпите не стигат"), !Console->GetRule().CanLevel() && Says(TEXT("ПОМПИТЕ НЕ СТИГАТ")));
+	FActorRecord Stuck;
+	Console->SaveState(Stuck);
+	Run(ABallastConsole::EmergencyDelay);
+	TestTrue(TEXT("Аварийното изравняване тръгва само"), Console->IsEmergency() && Says(TEXT("АВАРИЙНО ИЗРАВНЯВАНЕ")) && !Console->StartPump(0, 1));
+	Run(28.f);
+	TestTrue(TEXT("Трае 30 секунди"), Console->IsEmergency());
+	Run(3.f);
+	TestTrue(TEXT("Наклонът и помпите са в средата и играта продължава"), !Console->IsEmergency() && Console->GetRule().IsLevel() && Console->GetRule().Pump == FIntPoint::ZeroValue && !Console->IsSolved());
+	ABallastConsole* Other = World->SpawnActor<ABallastConsole>(FVector(5000.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Other->LoadState(Stuck);
+	Run(40.f);
+	TestTrue(TEXT("И запис преди аварийното изравняване не засяда"), Other->GetRule().IsLevel() && Other->GetRule().Released.Num() == 2);
+	Other->Destroy();
+
+	// До края.
+	for (const int32 Missile : { 3, 4 })
+	{
+		Console->SelectMissile(Missile);
+		TestTrue(TEXT("Останалите също се пускат"), Console->ReleaseSelected());
+		Run(FReleaseTimeline::End + 0.5f);
+		TestFalse(TEXT("Преди изравняване не е решена"), Console->IsSolved());
+		PumpToLevel(*Console);
+		Run(40.f);
+	}
+	TestTrue(TEXT("Четирите са на дъното и е равно: решена"), Console->IsSolved() && Story->GetProgress() == 7 && Says(TEXT("РАКЕТИТЕ СА НА ДЪНОТО")) && Says(TEXT("ПОНЕ 3 КМ")));
+	TestTrue(TEXT("Часовникът показва същото"), Hero->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ОТДАЛЕЧИ СЕ НА ПОНЕ 3 КМ")));
+	TestFalse(TEXT("Мостикът е отключен"), Bridge->IsLocked());
+	Console->Destroy();
+
+	// Всички 24 реда на истинския пулт.
+	int32 Clean = 0;
+	for (const TArray<int32>& Order : AllReleaseOrders())
+	{
+		ABallastConsole* One = World->SpawnActor<ABallastConsole>(FVector::ZeroVector, FRotator::ZeroRotator);
+		bool bEmergency = false;
+		const auto Watch = [&](float Seconds) { for (float Time = 0.f; Time < Seconds; Time += 0.25f) { Wrapper.TickTestWorld(0.25f); bEmergency |= One->IsEmergency(); } };
+		for (const int32 Missile : Order)
+		{
+			const bool bReady = One->SelectMissile(Missile) && One->ReleaseSelected();
+			TestTrue(FString::Printf(TEXT("Ред %s: ракета %d се пуска"), *FBallastRule::ToText(Order), Missile), bReady);
+			Watch(FReleaseTimeline::Lift + 1.f);
+			PumpToLevel(*One);
+			Watch(One->GetRule().CanLevel() ? FReleaseTimeline::End : FReleaseTimeline::End + 14.f);
+		}
+		TestTrue(FString::Printf(TEXT("Ред %s стига до края"), *FBallastRule::ToText(Order)), One->IsSolved());
+		Clean += bEmergency ? 0 : 1;
+		One->Destroy();
+	}
+	TestEqual(TEXT("Точно 8 реда минават без аварийно изравняване"), Clean, 8);
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
+/** Сцената отвън: къде лягат ракетите, колко далеч са и какво помни записът. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOuterSeaTest, "Nerey.Puzzle7.Sea", UnitFlags)
+bool FOuterSeaTest::RunTest(const FString&)
+{
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	AOuterSea* Sea = Wrapper.GetTestWorld()->SpawnActor<AOuterSea>(FVector(0.0, 0.0, -50000.0), FRotator::ZeroRotator);
+	TestEqual(TEXT("20 м над платото на 250 м"), Sea->GetDepth(), 230);
+	for (int32 Missile = 1; Missile <= 4; ++Missile)
+	{
+		Sea->Launch(Missile);
+		const double Side = Missile % 2 ? -1.0 : 1.0;
+		const FVector Rest = Sea->GetMissilePose(Missile, FReleaseTimeline::Impact).GetLocation();
+		TestTrue(TEXT("Пада от своята страна и остава, където е записано"), Rest.Y * Side > 1000.0 && Rest.Equals(Sea->GetRest(Missile), 1.0));
+		bool bClear = true;
+		for (float Time = FReleaseTimeline::Free; Time <= FReleaseTimeline::Impact; Time += 0.1f)
+		{
+			// Корпусът е цилиндър с радиус 6 м и ос на 0.5 м, а палубата е на 6.55 м.
+			const FTransform Pose = Sea->GetMissilePose(Missile, Time);
+			for (double Along = -300.0; Along <= 300.0; Along += 50.0)
+			{
+				const FVector Point = Pose.TransformPosition(FVector(0.0, 0.0, Along));
+				// Легналата ракета е дебела надолу, а изправената само встрани.
+				const double Lying = FMath::Sqrt(1.0 - FMath::Square(Pose.GetUnitAxis(EAxis::Z).Z));
+				const bool bOverDeck = FMath::Abs(Point.Y) < 320.0 + 40.0;
+				const bool bFree = bOverDeck ? Point.Z - 88.0 * Lying > 655.0 : FVector2D(Point.Y, Point.Z - 50.0).Size() > 600.0 + 50.0;
+				if (bClear && !bFree)
+				{
+					AddInfo(FString::Printf(TEXT("Допир: ракета %d, %.1f сек, %s"), Missile, Time, *Point.ToCompactString()));
+				}
+				bClear &= bFree;
+			}
+		}
+		TestTrue(FString::Printf(TEXT("Ракета %d не минава през корпуса"), Missile), bClear);
+	}
+	Sea->FinishRelease();
+	const double Near = Sea->GetDistanceToMissilesKm();
+	TestTrue(TEXT("В началото ракетите са до подводницата"), Near < 0.05);
+	Sea->SetBoat(FTransform(FVector(350000.0, 0.0, 0.0)));
+	TestTrue(TEXT("Разстоянието расте с движението ѝ"), Sea->GetDistanceToMissilesKm() > FStoryRules::SafeDistanceKm);
+	FActorRecord Record;
+	Sea->SaveState(Record);
+	AOuterSea* Loaded = Wrapper.GetTestWorld()->SpawnActor<AOuterSea>(FVector(0.0, 0.0, -90000.0), FRotator::ZeroRotator);
+	Loaded->LoadState(Record);
+	TestTrue(TEXT("Записът помни местата на ракетите и подводницата"), Loaded->IsLaunched(3) && Loaded->GetRest(3).Equals(Sea->GetRest(3), 1.0) && FMath::IsNearlyEqual(Loaded->GetDistanceToMissilesKm(), Sea->GetDistanceToMissilesKm(), 0.001));
+	TestFalse(TEXT("Без зрител сцената спи"), Sea->IsAwake());
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInventoryTest, "Nerey.Systems.Inventory", UnitFlags)
 bool FInventoryTest::RunTest(const FString&)
 {
@@ -1396,7 +1701,34 @@ bool FHintTest::RunTest(const FString&)
 	}
 	Story->CompletePuzzle(6);
 	Hints->Tick(0.f);
-	TestTrue(TEXT("Накрая е люкът към баласта"), Hints->GetStep() == UHintSubsystem::EStep::BallastHatch);
+	TestTrue(TEXT("После е люкът към баласта"), Hints->GetStep() == UHintSubsystem::EStep::BallastHatch);
+	ABallastConsole* Ballast = World->SpawnActor<ABallastConsole>(FVector(9000.0, 0.0, -300.0), FRotator::ZeroRotator);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Далеч от пулта стъпката е същата"), Hints->GetStep() == UHintSubsystem::EStep::BallastHatch);
+	Hero->SetActorLocation(FVector(9500.0, 0.0, -210.0));
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Долу идват ракетите"), Hints->GetStep() == UHintSubsystem::EStep::ReleaseMissiles && Hints->GetShown() == 0);
+	Pass(421.0);
+	const TCHAR* BallastTexts[] = { TEXT("Всяка ракета вдига своя ъгъл"), TEXT("След 1 пусни 4, след 2 пусни 3"), TEXT("Пусни поред 1, 4, 2, 3. Изравнявай с помпите след всяка") };
+	for (const TCHAR* Text : BallastTexts)
+	{
+		Hints->Ask(true);
+		TestTrue(FString(TEXT("Подсказка: ")) + Text, Hints->GetText().ToString().Contains(Text));
+	}
+	Ballast->SelectMissile(2);
+	Ballast->ReleaseSelected();
+	TickFor(Wrapper, FReleaseTimeline::Lift + 0.5f);
+	Hints->Tick(0.f);
+	TestEqual(TEXT("Освободената ракета е напредък"), Hints->GetLevel(), 0);
+	Pass(421.0);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		Hints->Ask(true);
+	}
+	TestTrue(TEXT("Решението е за останалите ракети"), Hints->GetText().ToString().Contains(TEXT("Пусни поред 3, 1, 4")));
+	Story->CompletePuzzle(7);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("Накрая е мостикът"), Hints->GetStep() == UHintSubsystem::EStep::BridgeHatch);
 	Wrapper.ForwardErrorMessages(this);
 	return true;
 }

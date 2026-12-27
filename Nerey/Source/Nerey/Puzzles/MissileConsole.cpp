@@ -239,6 +239,7 @@ void AMissileConsole::EndPlay(const EEndPlayReason::Type Reason)
 void AMissileConsole::HandleProgress(int32 Progress)
 {
 	bPower |= Progress >= PoweredAfterPuzzle;
+	bEmpty |= Progress > PuzzleNumber;
 	UpdateLook();
 }
 
@@ -681,7 +682,7 @@ FText AMissileConsole::GetStatusText() const
 	}
 	if (IsSolved())
 	{
-		return GetCancelledText();
+		return bEmpty ? LOCTEXT("LaunchEmpty", "ИЗСТРЕЛВАНЕ: ОТМЕНЕНО\nСАМОУНИЩОЖЕНИЕ: АКТИВНО\nШАХТИТЕ СА ПРАЗНИ") : GetCancelledText();
 	}
 	FString Lines;
 	for (int32 Missile = 1; Missile <= FLaunchRule::MissileCount; ++Missile)

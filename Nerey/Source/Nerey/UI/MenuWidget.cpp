@@ -137,7 +137,9 @@ void UMenuWidget::FillSaves()
 	for (const FSaveEntry& Entry : GetWorld()->GetSubsystem<USaveSubsystem>()->ListSaves())
 	{
 		USaveRowWidget* Row = CreateWidget<USaveRowWidget>(this, RowClass);
-		const FText Title = FText::Format(LOCTEXT("SaveTitle", "След загадка {0}: {1}"), Entry.Progress, FStoryRules::GetPuzzleName(Entry.Progress));
+		const FText Title = Entry.Part > 0
+			? FText::Format(LOCTEXT("SavePartTitle", "Загадка {0}: {1}, ракети на дъното: {2}"), Entry.Progress + 1, FStoryRules::GetPuzzleName(Entry.Progress + 1), Entry.Part)
+			: FText::Format(LOCTEXT("SaveTitle", "След загадка {0}: {1}"), Entry.Progress, FStoryRules::GetPuzzleName(Entry.Progress));
 		const FText Date = FText::FromString(Entry.SavedAt.ToString(TEXT("%d.%m.%Y, %H:%M")));
 		const FText Details = Entry.bUsable
 			? FText::Format(LOCTEXT("SaveDetails", "Остават {0}     {1}"), FText::FromString(FCountdown::Format(Entry.RemainingSeconds)), Date)

@@ -14,6 +14,7 @@
 #include "Components/Slider.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/HintSubsystem.h"
+#include "Core/HullSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereyUserSettings.h"
 #include "Core/SaveSubsystem.h"
@@ -40,6 +41,7 @@
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
+#include "Puzzles/BallastConsole.h"
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
@@ -57,7 +59,10 @@
 #include "UI/ScreenWidget.h"
 #include "UnrealClient.h"
 #include "World/AlarmSpeaker.h"
+#include "World/CameraScreen.h"
 #include "World/HingedDoor.h"
+#include "World/Ladder.h"
+#include "World/LooseItem.h"
 #include "World/MissileHall.h"
 #include "World/NereyAtmosphere.h"
 #include "World/NereyLamp.h"
@@ -200,6 +205,27 @@ namespace
 		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1423.0, 5.0) && FMath::IsNearlyEqual(D.GetActorLocation().Y, -400.0, 5.0); });
 	}
 
+	ABallastConsole* GetBallast()
+	{
+		return FindActor<ABallastConsole>([](ABallastConsole&) { return true; });
+	}
+
+	AOuterSea* GetSea()
+	{
+		return GetBallast()->GetScreen()->GetSea();
+	}
+
+	/** Стълбата към баласта е под нулата, а към мостика е над нея. */
+	ALadder* GetLadder(bool bBridge)
+	{
+		return FindActor<ALadder>([bBridge](ALadder& L) { return (L.GetActorLocation().X > 0.0) == bBridge; });
+	}
+
+	AHingedDoor* GetBridgeHatch()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2642.0, 5.0) && D.GetActorLocation().Z > 200.0; });
+	}
+
 	/** Средното чекмедже на бюрото в радиорубката. */
 	AHingedDoor* GetTapeDrawer()
 	{
@@ -238,7 +264,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, IntroOnly, SystemsOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, BallastOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -257,7 +283,9 @@ namespace
 	void AimAt(const FVector& Target)
 	{
 		const FVector Eyes = GetHero()->GetCamera()->GetComponentLocation();
-		GetPlayer()->SetControlRotation((Target - Eyes).Rotation());
+		// При наклонен корпус погледът е завъртян спрямо отвеса, както при истински играч.
+		const FQuat Turn = GetGameWorld()->GetSubsystem<UHullSubsystem>()->GetViewTurn();
+		GetPlayer()->SetControlRotation(Turn.UnrotateVector(Target - Eyes).Rotation());
 	}
 
 	void Shot(const TCHAR* Name)
@@ -286,6 +314,7 @@ public:
 		case ERoute::BypassOnly: BuildBypassSteps(); break;
 		case ERoute::ReactorOnly: BuildReactorSteps(); break;
 		case ERoute::MissileOnly: BuildMissileSteps(); break;
+		case ERoute::BallastOnly: BuildBallastSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
 		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
 		default: BuildSteps(); break;
@@ -302,6 +331,7 @@ public:
 			ReportFrameTime(TEXT("Bypass and missile room"), BypassTimes);
 			ReportFrameTime(TEXT("Reactor"), ReactorTimes);
 			ReportFrameTime(TEXT("Missile console"), MissileTimes);
+			ReportFrameTime(TEXT("Ballast with cameras"), BallastTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -317,6 +347,10 @@ public:
 		if (bMissilePart)
 		{
 			MissileTimes.Add(FApp::GetDeltaTime());
+		}
+		if (bBallastPart)
+		{
+			BallastTimes.Add(FApp::GetDeltaTime());
 		}
 		if (bReactorPart)
 		{
@@ -1537,12 +1571,178 @@ private:
 		TakeShot(TEXT("b16_hatch"));
 		Check(TEXT("Преди люка играта още върви"), [] { return GetPhase() == EGamePhase::Playing; });
 		Do(TEXT("тръгва към люка"), [] { AimAt(FVector(-1362.0, -400.0, 165.0)); SendKey(EKeys::W, IE_Pressed); });
-		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 8.0);
+		Add(TEXT("стъпил е в люка"), [](double) { return GetLadder(false)->IsClimbing(); }, 8.0);
 		Do(TEXT("пусни W"), [] { SendKey(EKeys::W, IE_Released); });
+		Wait(1.0);
+		TakeShot(TEXT("b17_ladder"));
+		Add(TEXT("слиза по стълбата"), [](double) { return !GetLadder(false)->IsClimbing(); }, 8.0);
+		Wait(0.5);
+		Check(TEXT("Стои на баластната палуба"), [] { return FMath::Abs(GetHero()->GetActorLocation().Z + 212.0) < 8.0 && GetPhase() == EGamePhase::Playing && !GetHero()->GetCharacterMovement()->IsFalling(); });
+	}
+
+	void UseBallast(const FString& Name, TFunction<UPrimitiveComponent*()> GetPart)
+	{
+		Use(Name, [GetPart] { return GetPart()->Bounds.Origin; }, [GetPart](UPrimitiveComponent* Part) { return Part == GetPart(); });
+	}
+
+	/** Избира ракета и държи лоста 3 секунди. */
+	void ReleaseMissile(int32 Missile)
+	{
+		UseBallast(FString::Printf(TEXT("бутон на ракета %d"), Missile), [Missile] { return GetBallast()->GetMissileButton(Missile); });
+		Do(TEXT("поглед към лоста"), [] { AimAt(GetBallast()->GetReleaseGrip()->Bounds.Origin); });
+		Wait(0.25);
+		Check(TEXT("Лостът е под мерника"), [] { return GetHero()->GetInteraction()->GetFocusedPart() == GetBallast()->GetReleaseGrip(); });
+		Do(TEXT("държи E"), [] { SendKey(EKeys::E, IE_Pressed); });
+		Add(TEXT("ракетата е освободена"), [Missile](double) { return GetBallast()->GetRule().Released.Contains(Missile); }, 4.0);
+		Do(TEXT("пуска E"), [] { SendKey(EKeys::E, IE_Released); });
+	}
+
+	void WaitRelease(float Time)
+	{
+		Add(FString::Printf(TEXT("чака %.0f сек след освобождаването"), Time), [Time](double) { return GetBallast()->GetReleaseTime() >= Time; }, 30.0);
+	}
+
+	/** Гледа екрана и снима. */
+	void ShootScreen(const TCHAR* Name)
+	{
+		Do(TEXT("поглед към екрана"), [] { AimAt(FVector(-489.0, 0.0, -142.0)); });
+		Wait(0.35);
+		TakeShot(Name);
+	}
+
+	/** Изравнява с истинските помпи. Нужното се смята в мига на стъпката. */
+	void Balance()
+	{
+		for (int32 Axis = 0; Axis < 2; ++Axis)
+		{
+			for (int32 Step = 0; Step < FBallastRule::LiftPerMissile; ++Step)
+			{
+				UseBallast(TEXT("помпа"), [Axis] { return GetBallast()->GetPumpGrip(Axis, GetBallast()->GetRule().Lift[Axis] >= GetBallast()->GetRule().Pump[Axis] ? 1 : -1); });
+			}
+		}
+		Add(TEXT("наклонът е нула"), [](double) { return GetBallast()->GetRule().IsLevel() && !GetBallast()->IsPumping(); }, 8.0);
+	}
+
+	void PlayPuzzle7(const TArray<int32>& Order)
+	{
+		Do(TEXT("поглед към носа"), [] { AimAt(FVector(-700.0, -200.0, -170.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("c1_ballast"));
+		WalkTo(TEXT("пътеката по левия борд"), [] { return FVector(-1340.0, -342.0, 0.0); }, 10.f);
+		WalkTo(TEXT("покрай шахтите"), [] { return FVector(-640.0, -342.0, 0.0); }, 12.f);
+		Check(TEXT("Далеч от екрана външната сцена спи"), [] { return !GetSea()->IsAwake() || FVector::Dist(GetHero()->GetActorLocation(), GetBallast()->GetScreen()->GetActorLocation()) < 520.0; });
+		WalkTo(TEXT("пулта"), [] { return FVector(-605.0, 0.0, 0.0); }, 8.f);
+		Wait(0.8);
+		Check(TEXT("До екрана камерата е жива"), [] { return GetBallast()->GetScreen()->IsLive() && GetSea()->IsAwake() && GetBallast()->GetScreen()->GetSignal() > 0.05f; });
+		Do(TEXT("начало на баласта"), [this] { bBallastPart = true; });
+		ShootScreen(TEXT("c2_console"));
+		UseBallast(TEXT("копчето за камерата"), [] { return GetBallast()->GetCameraButton(); });
+		Wait(0.6);
+		Check(TEXT("Камерата се сменя ръчно"), [] { return GetSea()->GetCamera() == EOuterCamera::Sea; });
+		ShootScreen(TEXT("c3_seabed"));
+		for (int32 Index = 0; Index < Order.Num(); ++Index)
+		{
+			const int32 Missile = Order[Index];
+			const bool bFirst = Index == 0;
+			ReleaseMissile(Missile);
+			Check(TEXT("Екранът сам показва палубата"), [] { return GetSea()->GetCamera() == EOuterCamera::Deck; });
+			if (bFirst)
+			{
+				WaitRelease(3.4f);
+				ShootScreen(TEXT("c4_hatch"));
+				WaitRelease(6.2f);
+				ShootScreen(TEXT("c5_launch"));
+				WaitRelease(9.6f);
+				ShootScreen(TEXT("c6_topple"));
+				WaitRelease(12.5f);
+				Check(TEXT("Стаята се вижда наклонена, а предметите са тръгнали"), []
+				{
+					const FVector Up = GetHero()->GetCamera()->GetUpVector();
+					return GetGameWorld()->GetSubsystem<UHullSubsystem>()->GetTilt().Size() > 5.0 && FMath::Abs(Up.Y) + FMath::Abs(Up.X) > 0.03
+						&& FindActor<ALooseItem>([](ALooseItem& Item) { return Item.GetOffset().Size() > 10.0; }) != nullptr;
+				});
+				Do(TEXT("поглед назад"), [] { AimAt(FVector(-1300.0, 40.0, -190.0)); });
+				Wait(0.4);
+				TakeShot(TEXT("c7_tilt"));
+				Do(TEXT("поглед към пулта"), [] { AimAt(FVector(-489.0, 60.0, -150.0)); });
+				Wait(0.4);
+				TakeShot(TEXT("c7_tilt_console"));
+				WaitRelease(FReleaseTimeline::SeaCamera + 0.3f);
+				Check(TEXT("Екранът сам минава на дъното"), [] { return GetSea()->GetCamera() == EOuterCamera::Sea; });
+				WaitRelease(20.6f);
+				ShootScreen(TEXT("c8_sinking"));
+				WaitRelease(24.2f);
+				ShootScreen(TEXT("c9_silt"));
+			}
+			WaitRelease(FReleaseTimeline::Lift + 0.5f);
+			const bool bLast = Index == Order.Num() - 1;
+			const bool bPair = Index > 0 && Order[Index - 1] + Missile == 5;
+			// Втората и четвъртата от същата страна: помпите не стигат.
+			if (Index % 2 == 1 && !bPair)
+			{
+				Add(TEXT("аварийно изравняване"), [](double) { return GetBallast()->IsEmergency(); }, 10.0);
+				ShootScreen(TEXT("c10_emergency"));
+				Do(TEXT("часовник за 30-те секунди"), [this] { SavedClock = FPlatformTime::Seconds(); });
+				Add(TEXT("изравнява се само"), [](double) { return !GetBallast()->IsEmergency(); }, 33.0);
+				Check(TEXT("Били са 30 секунди"), [this] { return FMath::IsNearlyEqual(FPlatformTime::Seconds() - SavedClock, 29.5, 1.5) && GetBallast()->GetRule().IsLevel(); });
+			}
+			else
+			{
+				Balance();
+			}
+			WaitRelease(FReleaseTimeline::End);
+			if (!bLast)
+			{
+				Check(TEXT("Има запис и по средата"), [Index] { return GetSaves()->GetLastSlot().EndsWith(TEXT("_6")) && GetSaves()->GetSecondsSinceSave() < 40.0 && GetSaves()->ListSaves()[0].Part == Index + 1; });
+			}
+		}
+		Add(TEXT("загадка 7 е решена"), [](double) { return GetBallast()->IsSolved(); }, 3.0);
+		Wait(1.2);
+		Check(TEXT("Часовникът казва същото и се побира, а таймерът тече"), []
+		{
+			return GetHero()->GetWatch()->IsRaised() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ОТДАЛЕЧИ СЕ НА ПОНЕ 3 КМ"))
+				&& GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit() && GetCountdown()->IsRunning() && GetPhase() == EGamePhase::Playing;
+		});
+		TakeShot(TEXT("c11_watch"));
+		Check(TEXT("Има запис след загадка 7"), [] { return GetSaves()->GetLastSlot().EndsWith(TEXT("_7")); });
+		Check(TEXT("Мостикът е отключен"), [] { return !GetBridgeHatch()->IsLocked(); });
+		Tap(EKeys::Tab);
+		Wait(1.0);
+		ShootScreen(TEXT("c12_done"));
+		Do(TEXT("край на баласта"), [this] { bBallastPart = false; });
+	}
+
+	/** Обратно нагоре и по обходния проход до люка на мостика. */
+	void WalkToTheBridge()
+	{
+		WalkTo(TEXT("левия борд"), [] { return FVector(-640.0, -342.0, 0.0); }, 12.f);
+		WalkTo(TEXT("стълбата"), [] { return FVector(-1355.0, -342.0, 0.0); }, 10.f);
+		Check(TEXT("Екранът е заспал"), [] { return !GetSea()->IsAwake() && !GetBallast()->GetScreen()->IsLive(); });
+		Use(TEXT("стълбата нагоре"), [] { return GetLadder(false)->GetActorLocation() + FVector(0.0, 0.0, 150.0); }, [](UPrimitiveComponent* Part) { return Part == GetLadder(false)->GetGrip(); });
+		Add(TEXT("качва се"), [](double Time) { return Time > 1.0 && !GetLadder(false)->IsClimbing(); }, 12.0);
+		Wait(0.5);
+		Check(TEXT("Пак е в ракетния отсек"), [] { return FMath::Abs(GetHero()->GetActorLocation().Z - 90.0) < 6.0 && !GetHero()->GetCharacterMovement()->IsFalling(); });
+		WalkTo(TEXT("покрай пулта"), [] { return FVector(-1000.0, -365.0, 100.0); }, 12.f);
+		WalkTo(TEXT("през решетката"), [] { return FVector(-1000.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("десния борд"), [] { return FVector(-1000.0, 420.0, 100.0); }, 15.f);
+		WalkTo(TEXT("вратата към прохода"), [] { return FVector(-610.0, 400.0, 100.0); }, 12.f);
+		Use(TEXT("вратата към прохода"), [] { return FVector(-460.0, 430.0, 130.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetMissileDoor(); });
+		Wait(3.4);
+		WalkTo(TEXT("прага"), [] { return FVector(-560.0, 430.0, 100.0); }, 10.f);
+		WalkTo(TEXT("завоя"), [] { return FVector(2570.0, 430.0, 100.0); }, 15.f);
+		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
+		WalkTo(TEXT("стълбата към мостика"), [] { return FVector(2640.0, -20.0, 100.0); }, 10.f);
+		Check(TEXT("Преди мостика играта още върви"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+		Do(TEXT("поглед към люка"), [] { AimAt(FVector(2690.0, -50.0, 215.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("c13_bridge_hatch"));
+		Use(TEXT("стълбата към мостика"), [] { return FVector(2690.0, -82.0, 150.0); }, [](UPrimitiveComponent* Part) { return Part == GetLadder(true)->GetGrip(); });
+		Wait(2.6);
+		TakeShot(TEXT("c14_bridge_open"));
+		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 10.0);
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
-		Check(TEXT("Екранът за край"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа"); });
-		Check(TEXT("Краят е под люка към баласта"), [] { const FVector Place = GetHero()->GetActorLocation(); return Place.Z < 0.0 && FVector::Dist2D(Place, FVector(-1362.0, -400.0, 0.0)) < 30.0; });
+		Check(TEXT("Екранът за край е след люка на мостика"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа") && GetHero()->GetActorLocation().Z > 250.0 && GetBridgeHatch()->IsOpen(); });
 	}
 
 	void WalkToTheEnd()
@@ -1553,6 +1753,8 @@ private:
 		WalkToTheConsole();
 		PlayPuzzle6();
 		ClimbDown();
+		PlayPuzzle7({ 1, 4, 2, 3 });
+		WalkToTheBridge();
 	}
 
 	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. Solved: колко загадки са зад него. */
@@ -1638,6 +1840,23 @@ private:
 		PlayPuzzle6();
 		StopRecording(TEXT("Missile"));
 		ClimbDown();
+	}
+
+	/** Само загадка 7, с грешен ред: така се вижда и аварийното изравняване. */
+	void BuildBallastSteps()
+	{
+		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 220.f); });
+		SkipTo(FVector(-1100.0, -365.0, 92.0), 6);
+		Do(TEXT("токът и люкът"), [] { GetReactor()->RestoreSolved(); GetLaunch()->RestoreSolved(); GetGrilleDoor()->Interact(*GetHero(), nullptr);
+			// Червените лампи в електроотсека угасват със загадка 1: те са зад преградата на баласта.
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld())) { if (Lamp->IsEmergency()) { Lamp->OnPuzzleRestored(); } }
+		});
+		Wait(1.0);
+		ClimbDown();
+		PlayPuzzle7({ 1, 2, 3, 4 });
+		StopRecording(TEXT("Ballast"));
+		WalkToTheBridge();
 	}
 
 	/** Цялото интро без прескачане, екраните за трите края и важните предмети. */
@@ -2044,6 +2263,52 @@ private:
 		Wait(0.7);
 		TakeShot(TEXT("s16_restored_launch"));
 
+		// Загадка 7: запис по средата, после до края и пак запис.
+		Do(TEXT("при баласта"), [] { GetHero()->SetActorLocation(FVector(-605.0, 0.0, -208.0), false, nullptr, ETeleportType::TeleportPhysics); });
+		Wait(0.5);
+		const auto Release = [this](int32 Missile)
+		{
+			Do(TEXT("ракета"), [Missile] { GetBallast()->SelectMissile(Missile); GetBallast()->ReleaseSelected(); });
+			WaitRelease(FReleaseTimeline::Lift + 0.2f);
+			Do(TEXT("помпите"), []
+			{
+				for (int32 Axis = 0; Axis < 2; ++Axis)
+				{
+					const int32 Tilt = GetBallast()->GetRule().GetTilt()[Axis];
+					for (int32 Step = 0; Step < FMath::Abs(Tilt); ++Step) { GetBallast()->StartPump(Axis, FMath::Sign(Tilt)); }
+				}
+			});
+			WaitRelease(FReleaseTimeline::End);
+		};
+		Release(1);
+		Check(TEXT("Записът по средата е направен"), [this] { SecondSlot = GetSaves()->GetLastSlot(); return SecondSlot.EndsWith(TEXT("_6")) && GetSaves()->ListSaves()[0].Part == 1; });
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		TakeShot(TEXT("s17_middle_save"));
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("От записа по средата: ракета 1 е на дъното, помпите са където бяха"), []
+		{
+			return GetBallast()->GetRule().Released == TArray<int32>({ 1 }) && GetBallast()->GetRule().Pump == FIntPoint(2, -2) && GetBallast()->GetRule().IsLevel() && !GetBallast()->IsSolved()
+				&& GetSea()->IsLaunched(1) && !GetSea()->IsLaunched(4) && GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 6;
+		});
+		Release(4);
+		Release(2);
+		Release(3);
+		Add(TEXT("загадка 7"), [](double) { return GetBallast()->IsSolved(); }, 3.0);
+		Do(TEXT("записът след нея"), [this] { SecondSlot = GetSaves()->GetLastSlot(); });
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("От записа след загадка 7 мостикът е отключен, а часовникът помни задачата"), [this]
+		{
+			return SecondSlot.EndsWith(TEXT("_7")) && GetBallast()->IsSolved() && !GetBridgeHatch()->IsLocked() && GetSea()->IsLaunched(3)
+				&& GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ПОНЕ 3 КМ")) && GetLaunch()->GetStatusText().ToString().Contains(TEXT("ШАХТИТЕ СА ПРАЗНИ"));
+		});
+
 		// Последните 10 минути.
 		Do(TEXT("последните минути"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 60.0); });
 		Wait(3.0);
@@ -2298,7 +2563,7 @@ private:
 		Check(TEXT("Историята е стигнала до загадка 4"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 4; });
 		StopRecording(TEXT("Playthrough"));
 		WalkToTheEnd();
-		Check(TEXT("Загадки 1 до 6 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 6; });
+		Check(TEXT("Загадки 1 до 7 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 7; });
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 
 		// Рестарт и загуба.
@@ -2342,6 +2607,7 @@ private:
 	TArray<double> BypassTimes;
 	TArray<double> ReactorTimes;
 	TArray<double> MissileTimes;
+	TArray<double> BallastTimes;
 	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
@@ -2367,6 +2633,7 @@ private:
 	bool bBypassPart = false;
 	bool bReactorPart = false;
 	bool bMissilePart = false;
+	bool bBallastPart = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -2419,6 +2686,15 @@ bool FMissilePlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::MissileOnly));
+	return true;
+}
+
+/** Само загадка 7: от люка до мостика, с аварийно изравняване. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBallastPlayTest, "Nerey.Ballast", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FBallastPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BallastOnly));
 	return true;
 }
 

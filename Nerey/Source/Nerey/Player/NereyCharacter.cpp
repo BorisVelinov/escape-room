@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Core/HintSubsystem.h"
+#include "Core/HullSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereySave.h"
 #include "Core/NereyUserSettings.h"
@@ -219,6 +220,11 @@ void ANereyCharacter::UpdateGaze()
 	const float Raise = Watch->GetRaise();
 	const float Pitch = Controller ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f;
 	Camera->SetRelativeRotation(FRotator(FMath::Lerp(Pitch, FMath::Min(Pitch, 0.f) * 0.3f + WatchGazePitch, Raise), 0.f, 0.f));
+	if (const UHullSubsystem* Hull = GetWorld()->GetSubsystem<UHullSubsystem>(); Hull && !Hull->GetTilt().IsNearlyZero())
+	{
+		// Героят стои по отвеса, а подводницата се накланя около него.
+		Camera->SetWorldRotation(Hull->GetViewTurn() * Camera->GetComponentQuat());
+	}
 	const float Close = HeldItem->GetClose();
 	Camera->SetFieldOfView(FMath::Lerp(FMath::Lerp(ViewAngle, WatchViewAngle, Raise), HeldItem->GetCloseViewAngle(), Close));
 	Flashlight->SetIntensity(FlashlightPower * FMath::Lerp(FMath::Lerp(1.f, FlashlightWatchShare, Raise), FlashlightCloseShare, Close));

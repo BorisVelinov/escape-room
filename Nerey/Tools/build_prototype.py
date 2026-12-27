@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 
 import passage_layout as passage  # noqa: E402
 import missile_layout as missile  # noqa: E402
+import ballast_layout as ballast  # noqa: E402
 import reactor_layout as reactor  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, MISSILE_LOCKERS, RADIO_DESK  # noqa: E402
 
@@ -198,6 +199,9 @@ SURFACES = {
     "BodySkin": ("scuffed_cement", (0.36, 0.25, 0.2), 0.9, 0.0, 0.0, {"Normal": 0.1}),
     "Hair": ("poly_wool_herringbone", (0.016, 0.012, 0.01), 1.0, 0.0, 0.0, {"Tiling": 6.0}),
     "FireBlanket": ("poly_wool_herringbone", (0.2, 0.185, 0.155), 1.0, 0.0, 0.0, {"Dirt": 0.4, "Tiling": 3.0}),
+    # Дъното пред външните камери
+    "HullTile": ("scuffed_cement", (0.05, 0.054, 0.05), 1.0, 0.0, 0.0, {"Normal": 0.6, "Dirt": 0.6, "Tiling": 0.5}),
+    "Seabed": ("scuffed_cement", (0.16, 0.15, 0.115), 1.0, 0.0, 0.0, {"Normal": 1.0, "Dirt": 0.6, "Tiling": 1.0}),
 }
 # Същите бои и метали, но мокри: коридорът с пара. Името в моделите е с Wet_ отпред.
 WET = ("PaintUpper", "PaintLower", "PaintStripe", "PaintGrey", "DarkSteel", "Floor", "Galvanized", "Steel", "PipeGreen", "PipeBrown", "PipeBlue", "Copper", "Brass", "Red")
@@ -565,6 +569,80 @@ def build_missile_materials():
     instance("MI_Missile", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Missile", "ARM": "Textures/T_Missile_arm"})
 
 
+def water_material():
+    """Мътна вода пред външните камери: светлината гасне с разстоянието, а водата сама свети слабо от прожекторите."""
+    g = Graph("M_SeaWater")
+    # Преди прозрачните неща: мехурчетата и тинята не се губят на фона на далечната тъмнина.
+    g.material.set_editor_properties({"material_domain": unreal.MaterialDomain.MD_POST_PROCESS, "blendable_location": unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF})
+    scene = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    depth = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
+    # Колко светлина остава след 10 метра. Червеното изчезва първо.
+    left = g.vector("LeftAfter10m", 0.22, 0.46, 0.36)
+    # Където няма нищо, дълбочината е безкрайна и сметката се чупи: стига 100 метра.
+    meters = g.mul(g.node("Min", {"A": g.node("ComponentMask", {"": (depth[0], "Color")}, r=True), "B": 10000.0}), g.scalar("Murk", 0.001))
+    through = g.node("Power", {"Base": left, "Exp": meters})
+    glow = g.node("Distance", {"A": g.node("TextureCoordinate"), "B": g.node("Constant2Vector", r=0.5, g=0.55)})
+    water = g.mul(g.vector("Water", 0.004, 0.015, 0.010), g.clamp(g.invert(g.mul(glow, 1.15))))
+    color_in = g.node("ComponentMask", {"": (scene[0], "Color")}, r=True, g=True, b=True)
+    g.output(g.add(g.mul(color_in, through), g.mul(water, g.invert(through))), "EMISSIVE_COLOR")
+    return g.finish()
+
+
+def sea_particle_material():
+    """Частици, мехурчета и тиня пред външните камери. Прожекторът е до обектива, затова близкото е по-светло."""
+    g = Graph("M_SeaParticle")
+    g.material.set_editor_properties({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True})
+    MEL.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    uv = g.node("TextureCoordinate")
+    edge = g.clamp(g.invert(g.mul(g.node("Distance", {"A": uv, "B": g.node("Constant2Vector", r=0.5, g=0.5)}), 2.05)))
+    seed = g.node("PerInstanceCustomData", data_index=1, const_default_value=0.0)
+    cloud = g.texture("Clouds", "Textures/T_Puff_arm", g.add(g.mul(uv, 0.45), seed), SAMPLER.SAMPLERTYPE_MASKS)
+    noise = g.clamp(g.mul(g.add((cloud[0], "R"), -0.2), 1.9))
+    alpha = g.mul(g.mul(edge, g.lerp(0.35, 1.0, noise)), g.node("PerInstanceCustomData", data_index=0, const_default_value=1.0))
+    light = g.node("Power", {"Base": 0.55, "Exp": g.mul(g.node("PixelDepth"), 0.001)})
+    g.output(g.mul(g.mul(g.vector("Color", 0.85, 1.05, 0.80), light), g.lerp(0.55, 1.0, noise)), "EMISSIVE_COLOR")
+    g.output(g.node("DepthFade", {"Opacity": g.clamp(alpha), "FadeDistance": 40.0}), "OPACITY")
+    return g.finish()
+
+
+def camera_material():
+    """Екранът с външните камери: редове, зърно, капки по стъклото на камерата и прекъсване на сигнала (Signal)."""
+    g = Graph("M_CameraFeed")
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    uv, time = g.node("TextureCoordinate"), g.node("Time")
+    signal = g.scalar("Signal", 0.0)
+    flicker = g.node("CollectionParameter", collection=comfort_parameters(), parameter_name="Flicker")
+    across = g.node("ComponentMask", {"": uv}, r=False, g=True)
+    # При прекъсване редовете се разместват.
+    tear = g.mul(g.mul(g.node("Sine", {"": g.add(g.mul(across, 7.0), g.mul(time, 5.0))}, period=1.0), g.invert(signal)), 0.05)
+    drops = g.texture("Drops", "Textures/T_Drops_nor_dx", g.mul(uv, 0.7), SAMPLER.SAMPLERTYPE_NORMAL)
+    bend = g.mul(g.node("ComponentMask", {"": (drops[0], "RGB")}, r=True, g=True), 0.012)
+    at = g.add(g.add(uv, bend), g.node("AppendVector", {"A": tear, "B": 0.0}))
+    # Стар обектив: четири леко разместени копия омекотяват ръбовете.
+    taps = [g.texture("Picture", "Textures/T_scuffed_cement_diffuse", g.add(at, g.node("Constant2Vector", r=a * 0.0008, g=b * 0.0014))) for a, b in ((1, 0.4), (-0.4, 1), (-1, -0.4), (0.4, -1))]
+    picture = g.mul(g.add(g.add((taps[0][0], "RGB"), (taps[1][0], "RGB")), g.add((taps[2][0], "RGB"), (taps[3][0], "RGB"))), 0.25)
+    # Зърното скача 24 пъти в секунда.
+    jump = g.mul(g.node("Floor", {"": g.mul(time, 24.0)}), 0.377)
+    grain = g.grey(g.texture("Grain", "Textures/T_scuffed_cement_diffuse", g.add(g.mul(uv, 6.0), jump)))
+    grain = g.mul(g.add(grain, -0.2), 0.16)
+    lines = g.add(g.mul(g.node("Sine", {"": g.mul(across, 270.0)}, period=1.0), 0.09), 0.91)
+    live = g.add(picture, g.mul(g.mul(grain, flicker), 0.55))
+    lost = g.mul(g.clamp(g.add(g.mul(grain, 2.0), 0.02)), g.node("Constant3Vector", constant=color(0.5, 0.75, 0.6)))
+    shown = g.clamp(g.lerp(lost, live, signal))
+    # Заспалият екран е тъмен.
+    g.output(g.mul(g.mul(shown, lines), g.mul(g.scalar("Glow", 1.5), g.clamp(g.mul(signal, 12.0)))), "EMISSIVE_COLOR")
+    return g.finish(nanite=True)
+
+
+def build_ballast_materials():
+    """Загадка 7: водата и дъното отвън и екранът с камерите."""
+    water_material()
+    sea_particle_material()
+    instance("MI_CameraFeed", camera_material())
+    surface_instance("Seabed")
+    surface_instance("HullTile")
+
+
 def build_access_materials():
     """Телефонът, картата и ключалката на реактора."""
     instance("MI_Access", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Access", "ARM": "Textures/T_Access_arm"})
@@ -683,6 +761,7 @@ def build_materials():
     build_passage_materials()
     build_reactor_materials()
     build_missile_materials()
+    build_ballast_materials()
     build_access_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
@@ -716,7 +795,7 @@ def slot_material(slot):
     return asset(f"Materials/MI_{slot}")
 
 
-EXACT = ("SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
+EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
 
 
 def build_models():
@@ -1401,6 +1480,49 @@ def build_missile_blueprint():
     finish_blueprint(bp)
 
 
+def build_ballast_blueprints():
+    """Загадка 7, етап А: формите са прости, а звуците са от другите загадки."""
+    bp, cdo = blueprint("BP_BallastConsole", unreal.BallastConsole)
+    cdo.set_editor_properties({
+        "button_sound": asset("Audio/S_Terminal_Key"), "lever_sound": asset("Audio/S_Reactor_Lever_1"), "wrong_sound": asset("Audio/S_Wrong"), "hatch_sound": asset("Audio/S_Door"),
+        "air_sound": asset("Audio/S_Steam_Burst"), "impact_sound": asset("Audio/S_Reactor_Shutdown"), "emergency_sound": asset("Audio/S_Reactor_Warning"), "done_sound": asset("Audio/S_Terminal_Ok"),
+        "creak_sounds": sounds("S_Creak")})
+    cdo.get_editor_property("pump_loop").set_editor_property("sound", asset("Audio/S_Reactor_Pumps"))
+    cdo.get_editor_property("water_loop").set_editor_property("sound", asset("Audio/S_Steam"))
+    shape_up(cdo.get_editor_property("body"), "SM_Ballast_Console", (0, 0, 0))
+    shape_up(cdo.get_editor_property("tilt_dial"), "SM_Ballast_Dial")
+    for part in [cdo.get_editor_property("release_lever"), *cdo.get_editor_property("pump_levers")]:
+        shape_up(part, "SM_Reactor_Lever", (0, 0, 0))
+    for part in [cdo.get_editor_property("tilt_point"), *cdo.get_editor_property("missile_lamps")]:
+        shape_up(part, "SM_Pilot_Glass")
+    for part in [*cdo.get_editor_property("missile_buttons"), cdo.get_editor_property("camera_button")]:
+        part.set_material(0, asset("Materials/MI_ButtonPlastic"))
+    for screen in [cdo.get_editor_property("status_screen"), cdo.get_editor_property("tilt_screen"), *cdo.get_editor_property("pump_screens")]:
+        screen.set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_CameraScreen", unreal.CameraScreen)
+    cdo.get_editor_property("glass").set_static_mesh(asset("Models/SM_Camera_Screen"))
+    for name in ("name_label", "date_label", "depth_label"):
+        cdo.get_editor_property(name).set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_OuterSea", unreal.OuterSea)
+    cdo.set_editor_property("water_material", asset("Materials/M_SeaWater"))
+    cdo.get_editor_property("seabed").set_static_mesh(asset("Models/SM_Outer_Seabed"))
+    cdo.get_editor_property("hull_shape").set_static_mesh(asset("Models/SM_Outer_Hull"))
+    for parts, mesh in (("lids", "Lid"), ("missiles", "Missile")):
+        for part in cdo.get_editor_property(parts):
+            part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
+    for name in ("snow", "bubbles", "silt"):
+        cdo.get_editor_property(name).set_material(0, asset("Materials/M_SeaParticle"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_Ladder", unreal.Ladder)
+    cdo.set_editor_property("step_sounds", sounds("S_Step"))
+    finish_blueprint(bp)
+
+
 def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
@@ -1457,6 +1579,7 @@ def build_blueprints():
     build_reactor_blueprint()
     build_lock_blueprint()
     build_missile_blueprint()
+    build_ballast_blueprints()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1768,11 +1891,25 @@ def build_stairs():
     return [lamp("BP_Lamp", "Lamp_Stairs", (520, 0, 239.5), intensity=22.0)]
 
 
-def hatch(label, location, roll, after, text):
-    """Люкът към мостика, който още не е направен. Отключва се по реда на историята, но засега зад него няма нищо и той не мърда."""
-    actor = place(bp_class("BP_HingedDoor"), label, location, (0, 0, roll))
-    shape_up(actor.get_editor_property("leaf"), "SM_Hatch", (0, 0, 0))
-    actor.set_editor_properties({"locked": True, "opens_after_puzzle": after, "open_angle": 0.0, "blocks_player": False, "locked_text": text})
+def ladder(label, foot, shaft, top_step, low_step, height, over):
+    """Стълба през люк. foot: на долния под, другите места са спрямо него."""
+    actor = place(bp_class("BP_Ladder"), label, foot)
+    actor.set_editor_properties({"height": height, "shaft": vec(shaft), "top_step": vec(top_step), "low_step": vec(low_step), "hatch": over})
+    return actor
+
+
+def bridge_hatch():
+    """Люкът към мостика: отключва го загадка 7 и се отваря нагоре. Самият мостик е загадка 8, затова зад люка е краят на прототипа."""
+    x, y = ballast.BRIDGE
+    # Лежи върху горния под, с колелото надолу в отвора: така се отваря нагоре, без да опира в тавана.
+    lid = door("Bridge_Hatch", (x - ballast.BRIDGE_RADIUS, y, 264), "SM_Hatch", leaf=(ballast.BRIDGE_RADIUS, 0, 0), locked=True, lid=True, opens_after_puzzle=7, open_angle=-85.0, open_duration=2.0,
+               blocks_player=False, open_sound=asset("Audio/S_Door"), locked_text="Люкът към мостика е заключен.")
+    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=0), False)
+    model("SM_Bridge_Well", folder="Vestibule")
+    ladder("Bridge_Ladder", (x, y - 50, 0), (0, 50, 0), (62, 50, 256), (0, 50, 0), 256, lid)
+    zone = place(unreal.EndZone, "End_Zone", (x + 62, y, 405))
+    # Високо е: играта свършва чак когато героят е минал през люка.
+    zone.set_actor_scale3d(unreal.Vector(1.2, 1.0, 0.3))
 
 
 def build_vestibule():
@@ -1793,7 +1930,7 @@ def build_vestibule():
     for name in ("Bypass_Walls", "Bypass_Floor", "Bypass_Pipes"):
         model(f"SM_{name}", folder="Bypass")
     heavy_door("Torpedo_Door", 2740, 0, passage.THICK, locked=True, locked_text="Запечатана отвътре. Никой не отговаря.")
-    hatch("Bridge_Hatch", (2690, -32, 240), 180, 7, "Люкът към мостика е заключен.")
+    bridge_hatch()
     plate("torpedo", (2739.4, 0, 228), 180)
     plate("sealed", (2739.4, 96, 150), 180)
     plate("command", (2466, 149.9, 166), -90)
@@ -1854,8 +1991,49 @@ def build_reactor(waiting):
     console.set_editor_property("receivers", lamps + waiting)
 
 
+def loose(name, location, rotation=(0, 0, 0), **props):
+    """Дребен предмет, който се плъзга при наклон. reach: докъде стига, по X и Y."""
+    actor = place(unreal.LooseItem, f"Loose_{name}_{location[0]}", location, rotation, "Ballast")
+    actor.get_editor_property("shape").set_static_mesh(asset(f"Models/SM_{name}"))
+    reach = props.pop("reach", None)
+    if reach:
+        props["range"] = unreal.Vector2D(*reach)
+    actor.set_editor_properties({"stop_sound": asset("Audio/S_Launch_Driver"), **props})
+    return actor
+
+
+def build_ballast_room():
+    """Загадка 7: баластната палуба под ракетния отсек, пултът с камерите и сцената отвън. Връща лампите, които чакат загадка 5."""
+    x0, x1, half = ballast.ROOM
+    low, top = ballast.LOW, ballast.TOP - 0.5
+    for name in ("Walls", "Floor", "Shafts"):
+        model(f"SM_Ballast_{name}", folder="Ballast")
+    model("SM_Ballast_Pipes", folder="Ballast", solid=False)
+    # Дебелите тръби по десния борд са зад невидима стена.
+    blocker("Block_Ballast_Starboard", (x0, half - 46, low), (x1, half, low + 220), "Ballast")
+    # Сцената отвън е далеч под нивото. Вижда я само екранът.
+    sea = place(bp_class("BP_OuterSea"), "Outer_Sea", (0, 0, -60000), folder="Ballast")
+    screen = place(bp_class("BP_CameraScreen"), "Camera_Screen", (x1 - ballast.WALL - 1.6, 0, low + ballast.SCREEN[2]), (0, 180, 0), "Ballast")
+    screen.set_editor_property("sea", sea)
+    console = place(bp_class("BP_BallastConsole"), "Ballast_Console", (x1, 0, low), (0, 180, 0), "Ballast")
+    console.set_editor_property("screen", screen)
+    desk = low + ballast.DESK
+    loose("metal_jug", (x1 - 44, -44, desk), (0, 30, 0), reach=(16, 14), hold_angle=2.2)
+    loose("small_oil_can_01", (x1 - 46, 40, desk), (0, 80, 0), reach=(14, 10), hold_angle=1.6)
+    loose("modified_thermos", (x1 - 150, 120, low + 4), (0, 0, 90), reach=(60, 70), hold_angle=0.6, roll_radius=4.0)
+    loose("pipe_wrench", (x1 - 190, -150, low + 1), (0, 40, 0), reach=(40, 70), hold_angle=3.0)
+    for y in (-205, 205):
+        loose("Ballast_Hook", (x1 - 130, y, top), hanging=True)
+    ambient("Ballast_Drip_Sound", "S_Drip", (-1000, 60, low + 5))
+    plate("ballast", (-1240, -half + 0.1, low + 160), 90)
+    plate("bow", (x1 - 0.1, 300, low + 160), 180)
+    plate("stern", (x0 + 0.6, 0, low + 160), 0)
+    return [late_lamp(f"Lamp_Ballast_{i}", (x, y, top), power, 400, 4.0 + 0.3 * i)
+            for i, (x, y, power) in enumerate(((-1480, -240, 13.0), (-1000, 0, 13.0), (-590, -120, 10.0), (-590, 140, 10.0), (-1480, 240, 11.0), (-1290, -342, 6.0)))]
+
+
 def build_missile_room():
-    """Ракетният отсек и загадка 6. До загадка 5 е без ток: светят само аварийните лампи. Екранът за край е под люка към баласта.
+    """Ракетният отсек и загадка 6. До загадка 5 е без ток: светят само аварийните лампи. Под люка е баластната палуба.
 
     Връща това, което чака загадка 5.
     """
@@ -1875,13 +2053,14 @@ def build_missile_room():
     grille = door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] + 6, 0), "SM_Grille_Door", yaw=-90, leaf=(6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=90.0, open_duration=1.4, unlock_delay=5.0,
          open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
     hx, hy = passage.HATCH
-    ballast = door("Ballast_Hatch", (hx - passage.HATCH_RADIUS, hy, 0), "SM_Missile_Hatch", leaf=(passage.HATCH_RADIUS, 0, 0), locked=True, lid=True, open_angle=85.0, open_duration=2.2, unlock_delay=3.0,
+    ballast_lid = door("Ballast_Hatch", (hx - passage.HATCH_RADIUS, hy, 0), "SM_Missile_Hatch", leaf=(passage.HATCH_RADIUS, 0, 0), locked=True, lid=True, open_angle=85.0, open_duration=2.2, unlock_delay=3.0,
                    open_sound=asset("Audio/S_Door"), locked_text="Люкът към баласта е заключен.")
     place(bp_class("BP_MissileHall"), "Missile_Hall", (-1000, 0, 0), folder="Missile")
-    zone = place(unreal.EndZone, "End_Zone", (hx, hy, -190))
-    zone.set_actor_scale3d(unreal.Vector(0.3, 0.3, 0.4))
+    # Стълбата е до борда. Горе се стъпва пред люка, откъм ключ 1.
+    side = -passage.WELL + 2.5
+    ladder("Ballast_Ladder", (hx, hy + side, ballast.LOW), (0, -side, 0), (92, -side + 5, 300), (0, -side + 75, 0), 300, ballast_lid)
     console = place(bp_class("BP_MissileConsole"), "Missile_Console", (-1080, -half, 0), (0, 90, 0), "Missile")
-    console.set_editor_property("receivers", [ballast])
+    console.set_editor_property("receivers", [ballast_lid])
     # Помощник-капитанът седи в дъното на отсека с гръб до стената, а фуражката е върху лицето му. Ключът с етикета е в лявата му длан.
     for name in ("First_Officer", "Officer_Cap"):
         model(f"SM_{name}", (-1556, -492, 0), folder="Missile")
@@ -1913,6 +2092,7 @@ def build_missile_room():
     waiting += [late_lamp(f"Lamp_Missile_High_{i}", (x, y, z), power, 580, delay, 90)
                 for i, (x, y, z, power, delay) in enumerate(((-1290, 0, 462, 17.0, 3.9), (-1000, 97, 501, 26.0, 4.4), (-1000, -97, 501, 26.0, 4.6), (-710, 0, 462, 17.0, 4.9)))]
     waiting += [lamp("BP_Pilot", f"Lamp_Missile_Pit_{i}", (x, y, -46), (90, 0, 0), color=color(0.62, 0.85, 1.0), intensity=2.6, solved_delay=4.4) for i, (x, y) in enumerate(((-1235, 5), (-1000, 210), (-1000, -210), (-765, 5)))]
+    waiting += build_ballast_room()
     for one in waiting[1:]:
         if one.get_actor_label().startswith("Lamp_Missile_Pit"):
             one.get_editor_property("light").set_editor_properties({"attenuation_radius": 330.0, "source_radius": 6.0})
@@ -2144,7 +2324,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

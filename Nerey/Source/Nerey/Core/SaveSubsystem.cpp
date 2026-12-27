@@ -89,7 +89,16 @@ void USaveSubsystem::HandleProgress(int32 Progress)
 	Save(Progress);
 }
 
-void USaveSubsystem::Save(int32 Progress)
+void USaveSubsystem::SaveCheckpoint(int32 Part)
+{
+	const ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>();
+	if (!bRestoring && GameMode && GameMode->GetPhase() == EGamePhase::Playing)
+	{
+		Save(GetWorld()->GetSubsystem<UStorySubsystem>()->GetProgress(), Part);
+	}
+}
+
+void USaveSubsystem::Save(int32 Progress, int32 Part)
 {
 	const ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!Hero)
@@ -102,6 +111,8 @@ void USaveSubsystem::Save(int32 Progress)
 	Save->SavedAt = FDateTime::Now();
 	Save->RemainingSeconds = GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingSeconds();
 	Save->Progress = Progress;
+	Save->Part = Part;
+	Save->PuzzleStart = PuzzleStart;
 	Save->PuzzleSeconds = PuzzleSeconds;
 	Save->PuzzleHints = PuzzleHints;
 	Hero->SaveTo(*Save);
@@ -162,12 +173,19 @@ bool USaveSubsystem::Restore(const FString& Slot)
 	}
 	// Героят е на мястото си преди вратите: никоя не се отваря върху него.
 	Hero->RestoreFrom(*Save);
+	// По реда на историята: на часовника остава съобщението от последната.
+	TArray<APuzzleBase*> Puzzles;
 	for (APuzzleBase* Puzzle : TActorRange<APuzzleBase>(GetWorld()))
 	{
 		if (Puzzle->GetPuzzleNumber() > 0 && Puzzle->GetPuzzleNumber() <= Save->Progress)
 		{
-			Puzzle->RestoreSolved();
+			Puzzles.Add(Puzzle);
 		}
+	}
+	Puzzles.StableSort([](const APuzzleBase& A, const APuzzleBase& B) { return A.GetPuzzleNumber() < B.GetPuzzleNumber(); });
+	for (APuzzleBase* Puzzle : Puzzles)
+	{
+		Puzzle->RestoreSolved();
 	}
 	UStorySubsystem* Story = GetWorld()->GetSubsystem<UStorySubsystem>();
 	for (int32 Number = 1; Number <= Save->Progress; ++Number)
@@ -179,6 +197,11 @@ bool USaveSubsystem::Restore(const FString& Slot)
 	PuzzleSeconds = Save->PuzzleSeconds;
 	PuzzleHints = Save->PuzzleHints;
 	GameMode->BeginGame(Save->RemainingSeconds);
+	if (Save->PuzzleStart > 0.0)
+	{
+		// Времето преди записа също е от тази загадка.
+		PuzzleStart = Save->PuzzleStart;
+	}
 	bRestoring = false;
 	UE_LOG(LogNerey, Display, TEXT("Restored: %s"), *Slot);
 	return true;
@@ -194,7 +217,7 @@ TArray<FSaveEntry> USaveSubsystem::ListSaves() const
 		const FString Slot = FPaths::GetBaseFilename(File);
 		if (const UNereySave* Save = Cast<UNereySave>(UGameplayStatics::LoadGameFromSlot(Slot, 0)))
 		{
-			Result.Add({ Slot, Save->Progress, Save->RemainingSeconds, Save->SavedAt, Save->Layout == Layout });
+			Result.Add({ Slot, Save->Progress, Save->Part, Save->RemainingSeconds, Save->SavedAt, Save->Layout == Layout });
 		}
 	}
 	Result.Sort([](const FSaveEntry& A, const FSaveEntry& B) { return A.SavedAt > B.SavedAt; });

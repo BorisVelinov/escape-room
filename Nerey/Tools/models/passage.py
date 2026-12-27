@@ -156,7 +156,7 @@ def vestibule():
         end.tube([(x, -82, 0), (x, -82, 236)], 2, "Red", sides=12, wear=0.4)
     for k in range(9):
         end.tube([(2672, -82, 24 + k * 25), (2708, -82, 24 + k * 25)], 1.4, "Steel", sides=10, wear=0.4)
-    return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), ceiling("SM_Vestibule_Ceiling", x0, x1, half - 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end, *vestibule_services()]
+    return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end, *vestibule_services()]
 
 
 def bypass():
@@ -272,16 +272,19 @@ def vestibule_services():
 # ------------------------------------------------------------------ Ракетният отсек
 
 def ballast_well():
-    """Шахтата под люка с прости форми. Баластната палуба (загадка 7) още я няма, затова долу е тъмно и затворено."""
+    """Шахтата под люка със стълбата. Долната ѝ половина е ниша в левия борд на баластната палуба, отворена към нея."""
     m = Model("SM_Missile_Well")
     hx, hy = HATCH
-    low, high = -300, -3
-    middle, tall = (low + high) / 2, high - low
+    low, roof_z, high = -300, -60, -3
     for side in (-1, 1):
-        m.box((hx + side * (WELL + 2), hy, middle), (4, 2 * WELL + 8, tall), "DarkSteel", bevel=0.2, wear=0)
-        m.box((hx, hy + side * (WELL + 2), middle), (2 * WELL, 4, tall), "DarkSteel", bevel=0.2, wear=0)
-    m.box((hx, hy, low - 3), (2 * WELL + 8, 2 * WELL + 8, 6), "DarkSteel", bevel=0.2, wear=0)
+        m.box((hx + side * (WELL + 2), hy, (roof_z + high) / 2), (4, 2 * WELL + 8, high - roof_z), "DarkSteel", bevel=0.2, wear=0)
+        m.box((hx + side * (WELL + 2), hy - WELL / 2 - 2, (low + roof_z) / 2), (4, WELL + 4, roof_z - low), "DarkSteel", bevel=0.2, wear=0)
+    m.box((hx, hy - WELL - 2, (low + high) / 2), (2 * WELL, 4, high - low), "DarkSteel", bevel=0.2, wear=0)
+    m.box((hx, hy + WELL + 2, (roof_z + high) / 2), (2 * WELL, 4, high - roof_z), "DarkSteel", bevel=0.2, wear=0)
+    m.box((hx, hy - WELL / 2 - 2, low - 3), (2 * WELL + 8, WELL + 4, 6), "DarkSteel", bevel=0.2, wear=0)
     # Стълбата е плитка, за да мине играчът покрай нея.
+    for side in (-1, 1):
+        m.tube([(hx + side * 18, hy - WELL + 2.5, low), (hx + side * 18, hy - WELL + 2.5, high)], 1.6, "Red", sides=10, wear=0.4)
     for k in range(11):
         m.tube([(hx - 17, hy - WELL + 2.5, low + 24 + k * 25), (hx + 17, hy - WELL + 2.5, low + 24 + k * 25)], 1.2, "Steel", sides=10, wear=0.4)
     return m

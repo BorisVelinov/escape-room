@@ -7,6 +7,7 @@
 #include "Inventory/ItemDefinition.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/NereyCharacter.h"
+#include "Puzzles/BallastConsole.h"
 #include "Puzzles/FusePanel.h"
 #include "Puzzles/MissileConsole.h"
 #include "Puzzles/ReactorLock.h"
@@ -185,6 +186,20 @@ bool UHintSubsystem::IsDone(EStep Which) const
 		return Progress >= 6;
 	}
 	case EStep::LaunchKeys: return Progress >= 6;
+	case EStep::BallastHatch:
+	{
+		// Долу е или вече е работил с пулта.
+		for (const ABallastConsole* Console : TActorRange<ABallastConsole>(GetWorld()))
+		{
+			const TActorIterator<ANereyCharacter> Hero(GetWorld());
+			if (!Console->GetRule().Released.IsEmpty() || (Hero && FMath::Abs(Hero->GetActorLocation().Z - Console->GetActorLocation().Z) < 150.0 && FVector::Dist2D(Hero->GetActorLocation(), Console->GetActorLocation()) < 1150.0))
+			{
+				return true;
+			}
+		}
+		return Progress >= 7;
+	}
+	case EStep::ReleaseMissiles: return Progress >= 7;
 	default: return false;
 	}
 }
@@ -251,10 +266,28 @@ FText UHintSubsystem::GetHint(int32 Level) const
 		LOCTEXT("Hint6b1", "Някой трябва да държи втория ключ. Или нещо."),
 		LOCTEXT("Hint6b2", "Пружината от койката."),
 		LOCTEXT("Hint6b3", "Пружината на ключ 1, после дръж ключ 2. Код 725. Превключватели: 2, 4, 1, 3."));
-	default: return Pick(
+	case EStep::BallastHatch: return Pick(
 		LOCTEXT("Hint6c1", "Изстрелването е спряно. Пътят е надолу."),
 		LOCTEXT("Hint6c2", "Люкът към баластната палуба е зад решетката, до пулта."),
 		LOCTEXT("Hint6c3", "Мини покрай ключ 1 и слез през отворения люк в пода."));
+	case EStep::ReleaseMissiles:
+	{
+		// Решението е за останалите ракети, а не от началото.
+		FBallastRule Rule;
+		for (const ABallastConsole* Console : TActorRange<ABallastConsole>(GetWorld()))
+		{
+			Rule = Console->GetRule();
+		}
+		return Pick(
+			LOCTEXT("Hint7a1", "Всяка ракета вдига своя ъгъл."),
+			LOCTEXT("Hint7a2", "След 1 пусни 4, след 2 пусни 3."),
+			Rule.Released.Num() == FBallastRule::MissileCount ? LOCTEXT("Hint7a4", "Всички ракети са навън. Изравни наклона с помпите.")
+				: FText::Format(LOCTEXT("Hint7a3", "Пусни поред {0}. Изравнявай с помпите след всяка."), FText::FromString(FBallastRule::ToText(Rule.GetBestOrder()))));
+	}
+	default: return Pick(
+		LOCTEXT("Hint7b1", "Ракетите са на дъното. „Нерей“ трябва да се отдалечи от тях."),
+		LOCTEXT("Hint7b2", "Мостикът вече е отключен. Влиза се през тамбура."),
+		LOCTEXT("Hint7b3", "По обходния проход до тамбура, после по стълбата през люка на тавана."));
 	}
 }
 
@@ -267,11 +300,19 @@ void UHintSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const EStep Before = Step;
-	while (Step != EStep::BallastHatch && IsDone(Step))
+	// Всяка освободена ракета е напредък и в рамките на същата стъпка.
+	int32 Gone = 0;
+	for (const ABallastConsole* Console : TActorRange<ABallastConsole>(GetWorld()))
+	{
+		Gone = Console->GetRule().Released.Num();
+	}
+	const bool bMoved = Gone != Released;
+	Released = Gone;
+	while (Step != EStep::BridgeHatch && IsDone(Step))
 	{
 		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
 	}
-	if (Step != Before || StepStart < 0.0)
+	if (Step != Before || bMoved || StepStart < 0.0)
 	{
 		StepStart = Countdown->GetRemainingSeconds();
 		Shown = 0;
