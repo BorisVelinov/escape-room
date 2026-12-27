@@ -6,6 +6,7 @@
 Координатите са на Unreal: екранът на часовника е на x = 0 и гледа към -X, дланта сочи към +Y, а палецът надолу.
 
 Пускане: blender -b --factory-startup -P Tools/models/make_arm.py [-- --preview папка]
+Само ръката, която стиска лостовете на реактора: добави -- --grip. Одобрената ръка и текстурите ѝ не се пипат.
 """
 import math
 import sys
@@ -28,6 +29,7 @@ ASSETS = HERE.parents[1] / "SourceAssets"
 BUNDLE = ASSETS / "Downloads" / "hand" / "human-base-meshes-bundle-v1.4.1" / "human_base_meshes_bundle.blend"
 SIZE = 2048
 SCALE = 0.95
+GRIP = "--grip" in sys.argv
 WRIST = 0.030      # височина в модела, на която стои часовникът
 # Пръстите: номера на частите в модела от основата към върха и колко се сгъва всяка става в градуси, и колко се прибира пръстът към средния.
 FINGERS = {
@@ -62,7 +64,7 @@ def load_hand():
     return hand, chains
 
 
-def skin_weights(hand, chains):
+def skin_weights(hand, chains, detail=2):
     """Плавни тежести от разстоянието до костите, по пръсти."""
     armature = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
     bpy.context.collection.objects.link(armature)
@@ -93,7 +95,7 @@ def skin_weights(hand, chains):
         else:
             hand.modifiers.remove(modifier)
     smooth = hand.modifiers.new("smooth", "SUBSURF")
-    smooth.levels = 2
+    smooth.levels = detail
     bpy.ops.object.modifier_apply(modifier=smooth.name)
     names = [g.name for g in hand.vertex_groups]
     weights = np.zeros((len(hand.data.vertices), len(names)))
@@ -104,8 +106,8 @@ def skin_weights(hand, chains):
     return names, weights
 
 
-def curl(points, names, weights, chains):
-    """Сгъва пръстите към дланта (+Y в модела)."""
+def curl(points, names, weights, chains, angles=None):
+    """Сгъва пръстите към дланта (+Y в модела). angles: други ъгли вместо отпуснатите."""
     result = np.zeros_like(points)
     homogeneous = np.c_[points, np.ones(len(points))]
     moves = {}
@@ -115,7 +117,7 @@ def curl(points, names, weights, chains):
             axis = (axis + Vector((0, 0.9, 0))).normalized()
         total = Matrix.Translation(chain[0]) @ Matrix.Rotation(math.radians(chain[5]), 4, "Y") @ Matrix.Translation(-chain[0])
         for k in range(3):
-            turn = Matrix.Translation(chain[k]) @ Matrix.Rotation(-math.radians(chain[4][k]), 4, axis) @ Matrix.Translation(-chain[k])
+            turn = Matrix.Translation(chain[k]) @ Matrix.Rotation(-math.radians((angles[name] if angles else chain[4])[k]), 4, axis) @ Matrix.Translation(-chain[k])
             total = total @ turn
             moves[f"{name}_{k}"] = np.array(total)
     for g, name in enumerate(names):
@@ -346,6 +348,8 @@ def draw_hair(color, height, where, facing, filled):
 
 
 def save(name, data):
+    if GRIP:
+        return                                    # текстурите са на одобрената ръка
     image = bpy.data.images.new(name, SIZE, SIZE, alpha=False)
     image.colorspace_settings.name = "Non-Color"
     flat = np.ones((SIZE, SIZE, 4), np.float32)
@@ -691,10 +695,61 @@ def export(obj):
     print("MODEL", obj.name, [round(d * 100, 1) for d in obj.dimensions], len(obj.data.polygons), [m.name for m in obj.data.materials])
 
 
+HANDLE = 1.7                                    # радиусът на дръжката в reactor.py, см
+LIMITS = {"thumb": (34, 42, 30)}
+
+
+def grasp(points, names, weights, chains):
+    """Колко да се сгъне всяка става, за да опрат пръстите в дръжката. Връща ъглите и средата на дръжката (y, z) в модела.
+
+    Дръжката е напречно на дланта, малко под кокалчетата."""
+    radius = HANDLE / 100 / SCALE
+    root = np.mean([chains[f][0].z for f in ("index", "middle", "ring", "pinky")])
+    z = root + 0.004
+    palm = np.array([k for k, name in enumerate(names) if name == "palm" or name.endswith("_meta")])
+    on_palm = (weights[:, palm].sum(1) > 0.8) & (np.abs(points[:, 2] - z - 0.012) < 0.012)
+    y = np.percentile(points[on_palm, 1], 97) + radius - 0.002
+    # Късите пръсти започват по-ниско и опират с основата си: тя се сгъва като на другите.
+    angles = {name: [0.0 if name == "thumb" else 48.0, 0.0, 0.0] for name in chains}
+    for name in chains:
+        for k in range(3):
+            own = weights[:, names.index(f"{name}_{k}")] > (0.55 if k < 2 else 0.4)
+            limit = LIMITS.get(name, (88, 100, 70))[k]
+            while angles[name][k] < limit:
+                angles[name][k] += 2
+                moved = curl(points[own], names, weights[own], chains, angles)
+                if np.hypot(moved[:, 1] - y, moved[:, 2] - z).min() < radius - 0.0008:
+                    angles[name][k] -= 2
+                    break
+    # Кутрето е твърде късо и опира само с основата си: следва безименния пръст.
+    angles["pinky"] = [50.0, 60.0, 34.0]
+    # Палецът минава пред края на дръжката и се свива към показалеца.
+    angles["thumb"] = [30.0, 28.0, 24.0]
+    print("grasp", angles, "handle y", round(y, 4), "z", round(z, 4))
+    return angles, (y, z)
+
+
+def long_sleeve(center):
+    """Ръкавът продължава нагоре: при протегната ръка се вижда и над лакътя."""
+    m = sleeve(center)
+    m.name = "SM_Grip_Sleeve"
+    cx, cz = center
+
+    def upper(u, v):
+        a = 2 * math.pi * u
+        y = ELBOW + 0.6 - 40 * v
+        ax, az = sleeve_axis(y)
+        fold = 0.55 * noise.noise(V((math.cos(a) * 1.3, math.sin(a) * 1.3, y * 0.16))) + 0.25 * noise.noise(V((math.cos(a) * 3, math.sin(a) * 3, y * 0.4)))
+        fold *= min(1.0, v * 8)
+        return V((cx + ax + math.cos(a) * (6.32 + 0.9 * v + fold), y, cz + az + math.sin(a) * (6.45 + 0.9 * v + fold)))
+    surface(m, "Camo", 96, 60, upper, lambda q: V((q.x - cx - sleeve_axis(q.y)[0], 0, q.z - cz - sleeve_axis(q.y)[1])), (33.5, 40))
+    return m
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     hand, chains = load_hand()
-    names, weights = skin_weights(hand, chains)
+    names, weights = skin_weights(hand, chains, 1 if GRIP else 2)
     mesh = hand.data
     points, normals = np.array([v.co for v in mesh.vertices]), np.array([v.normal for v in mesh.vertices])
     if "--shape-only" not in sys.argv:
@@ -710,6 +765,8 @@ def main():
     u = to_unreal(bent)
     center = ((center_y - back_y) * 100 * SCALE + lift, 0.0)
     print("wrist center", center)
+    if GRIP:
+        return grip(hand, points, names, weights, chains, to_unreal, center)
     # Blender е с десни оси, затова Y се обръща. Огледалото прави ръката лява.
     mesh.vertices.foreach_set("co", (np.stack([u[:, 0], -u[:, 1], u[:, 2]], 1) / 100).astype(np.float32).ravel())
     mesh.flip_normals()
@@ -747,6 +804,46 @@ def main():
     export(clock)
     if "--preview" in sys.argv:
         preview(Path(sys.argv[sys.argv.index("--preview") + 1]), hand, clock)
+
+
+def grip(hand, points, names, weights, chains, to_unreal, center):
+    """Четири положения на пръстите, от протегната до стисната ръка: играта ги сменя бързо едно след друго."""
+    angles, (y, z) = grasp(points, names, weights, chains)
+    bar = to_unreal(np.array([[0.0, y, z]]))[0]
+    print("GRIP handle center in the arm:", np.round(bar, 2))
+    mesh = hand.data
+    mesh.flip_normals()
+    mesh.materials.clear()
+    mesh.materials.append(bpy.data.materials.new("Skin"))
+    mesh.uv_layers[0].name = "UV"
+    for name in [a.name for a in mesh.color_attributes]:
+        mesh.color_attributes.remove(mesh.color_attributes[name])
+    mesh.color_attributes.new("Wear", "BYTE_COLOR", "CORNER").data.foreach_set("color", np.tile([0, 0, 0, 1], len(mesh.loops)).astype(np.float32))
+    mesh.shade_smooth()
+    hand.vertex_groups.clear()
+    hand.parent = None
+    hand.matrix_world = Matrix.Identity(4)
+    hands = []
+    for step, share in enumerate((0.16, 0.44, 0.72, 1.0)):
+        u = to_unreal(curl(points, names, weights, chains, {name: [a * share for a in chain] for name, chain in angles.items()}))
+        copy = hand.copy()
+        copy.data = mesh.copy()
+        bpy.context.collection.objects.link(copy)
+        copy.data.vertices.foreach_set("co", (np.stack([u[:, 0], -u[:, 1], u[:, 2]], 1) / 100).astype(np.float32).ravel())
+        copy.data.update()
+        copy.name = copy.data.name = f"SM_Grip_{step}"
+        export(copy)
+        hands.append(copy)
+    bpy.data.objects.remove(hand)
+    arm = long_sleeve(center).build()
+    export(arm)
+    if "--preview" in sys.argv:
+        stick = Model("Handle")
+        stick.tube([(bar[0], bar[1], bar[2] - 4.6), (bar[0], bar[1], bar[2] + 5.6)], HANDLE, "Red", sides=32)
+        stick.build()
+        for one in hands[:-1]:
+            one.hide_render = True
+        preview(Path(sys.argv[sys.argv.index("--preview") + 1]), None, None)
 
 
 def preview(folder, hand, clock):
@@ -813,6 +910,18 @@ def preview(folder, hand, clock):
     bpy.ops.object.camera_add()
     camera = scene.camera = bpy.context.object
     camera.data.clip_start = 0.01
+    if GRIP:
+        shots = (("grip_back", (-0.30, 0.10, 0.10), 40), ("grip_palm", (0.34, 0.12, 0.06), 40), ("grip_thumb", (0.05, 0.10, -0.36), 40), ("grip_front", (0.05, 0.42, 0.10), 40))
+        for x in (0.45, 0.05):
+            bpy.ops.object.light_add(type="POINT", location=(x, -0.2, -0.35))
+            bpy.context.object.data.energy = 3
+        for name, place, lens in shots:
+            camera.location = place
+            camera.rotation_euler = (V((0.03, -0.06, 0)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+            camera.data.lens = lens
+            scene.render.filepath = str(folder / f"{name}.png")
+            bpy.ops.render.render(write_still=True)
+        return
     for name, place, lens in (("arm_full", (-0.34, 0.03, 0.08), 32), ("arm_close", (-0.2, -0.13, 0.05), 42), ("arm_cuff", (-0.2, 0.10, -0.06), 36)):
         camera.location = place
         look = V((0.02, place[1], 0))

@@ -1,4 +1,4 @@
-"""Стълбището, тамбурът, обходният проход и ракетният отсек с прости форми. Мерките са от docs/LAYOUT.md.
+"""Стълбището, тамбурът, обходният проход и ракетният отсек. Стълбището и ракетният отсек са с прости форми. Мерките са от docs/LAYOUT.md.
 
 Всичко е направо в координатите на нивото. Местната ос a на всяка стена е координатата ѝ в нивото (X или Y), b е височината,
 а c сочи към помещението. Вратата в решетката и табелите са с местна нула.
@@ -6,7 +6,8 @@
 import math
 
 from passage_layout import (DOORWAY, GRILLE, GRILLE_DOOR, LAYOUT, MISSILE, SHAFT, SHAFTS, SIDE, SIDE_X, STAIR, THICK, TOP, VESTIBULE, spot)
-from room import ALONG_X, DOOR_WALL_HOLE, ceiling, flange, handwheel, hull_side
+from fittings import clips, extinguisher, hose, junction, louvers, rail, tray, valve
+from room import ALONG_X, DOOR_WALL_HOLE, ceiling, flange, handwheel, hull_side, rib
 from shapes import FLOOR, Frame, Model, rounded
 
 DOOR_FRAME = rounded(122, 226, 27, (0, 102.2))
@@ -151,7 +152,7 @@ def vestibule():
         end.tube([(x, -82, 0), (x, -82, 236)], 2, "Red", sides=12, wear=0.4)
     for k in range(9):
         end.tube([(2672, -82, 24 + k * 25), (2708, -82, 24 + k * 25)], 1.4, "Steel", sides=10, wear=0.4)
-    return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), ceiling("SM_Vestibule_Ceiling", x0, x1, half - 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end]
+    return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), ceiling("SM_Vestibule_Ceiling", x0, x1, half - 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end, *vestibule_services()]
 
 
 def bypass():
@@ -175,9 +176,93 @@ def bypass():
         # Преди завоя тръбата влиза в тавана.
         path = [(x0, y, z), (end, y, z)] if y > 400 else [(x0, y, z), (end - 24, y, z), (end - 24, y, top + 6)]
         pipes.tube(path, r, mat, sides=20, bend=10)
-        for x in range(int(x0) + 160, int(end), 460):
+        for x in range(int(x0) + 160, int(end) - (90 if y < 400 else 0), 460):
             flange(pipes, ALONG_X.at(y, z, x), r, mat)
-    return [walls, floors, pipes]
+    return [walls, floors, pipes, bypass_services()]
+
+
+def bypass_services():
+    """Кабелите, вентилите, кутиите и противопожарните неща в прохода. Само за гледане: играчът ходи между невидими стени."""
+    m = Model("SM_Bypass_Services")
+    y0, y1, top = SIDE
+    x0, x1 = SIDE_X
+    left = DOORWAY - 70
+    near, far = port(y0), starboard(y1)     # левият и десният борд
+    # Скарата с кабелите прекъсва при преградите: там кабелите минават през тръбни муфи.
+    for a, b in ((x0 + 4, 1016), (1052, 2067), (2103, left - 6)):
+        tray(m, a, b, y0 + 16, 190, 22, top, 7)
+    # При завоя кабелите влизат в кутия и продължават през тавана.
+    m.box((left - 12, y0 + 16, 204), (20, 26, 42), "PaintGrey", bevel=1)
+    for x in (1019, 2070):
+        for side in (-1, 1):
+            at = x if side < 0 else x + THICK
+            for k in range(7):
+                m.lathe([(2.1, 0), (2.1, 2.5), (1.4, 3.2)], "Brass", Frame((at, y0 + 7.5 + 17 * k / 6, 191.4), (0, 1, 0), (0, 0, 1), (side, 0, 0)), 10, 0.5)
+    # Тънки линии ниско по десния борд и перило над тях.
+    for z, r, mat in ((34, 3.2, "Red"), (24, 2.2, "Copper"), (17, 1.6, "Galvanized")):
+        m.tube([(x0, y1 - 6, z), (x1, y1 - 6, z)], r, mat, sides=16)
+        for x in range(int(x0) + 120, int(x1), 380):
+            m.box((x, y1 - 4, z), (3, 8, r * 2 + 1.6), "Steel", bevel=0.3, wear=0.6)
+    for a, b in ((x0 + 60, 990), (1080, 2040), (2130, 2470)):
+        rail(m, far, a, b, 98, 8)
+    # Вентили по голямата зелена линия и по пожарната.
+    for x in (2290, 1690, 1180, 520, -120):
+        valve(m, (x, 487, 204), 6, "PipeGreen", (0, -0.55, -0.83))
+    for x in (1880, 820, 120):
+        m.tube([(x, y1 - 6, 34), (x, y1 - 6, 128), (x, y1 - 12, 140)], 2.6, "Red", sides=14, bend=6)
+        valve(m, (x, y1 - 7, 34), 3.2, "Red", (0, -1, 0.15))
+        m.lathe([(3.8, 0), (3.8, 4), (4.6, 4.4), (4.6, 7), (0, 7)], "Brass", Frame((x, y1 - 11, 138), (1, 0, 0), (0, 0.5, 0.86), (0, -0.86, 0.5)), 20, 0.7)
+    for x in (1840, 60):
+        hose(m, far.at(x, 142))
+    for x in (2170, 960, -330):
+        extinguisher(m, near.at(x, 88, 0.4))
+    # Кутии с тръби нагоре към скарата.
+    for k, x in enumerate((2380, 1960, 1520, 1230, 700, 240, -80)):
+        wide = 26 + 8 * (k % 3)
+        junction(m, near.at(x, 128, 0.2), wide, 34 + 6 * (k % 2), 9, 46)
+        if k % 2:
+            m.tube([(x + wide / 2 + 4, y0 + 2, 128), (x + wide / 2 + 40, y0 + 2, 128), (x + wide / 2 + 40, y0 + 2, 60), (x + wide / 2 + 40, y0 + 2, 0)], 1.1, "Galvanized", sides=10, bend=6, wear=0.2)
+            clips(m, near, [(x + wide / 2 + 40, b) for b in (24, 92)], 1.1)
+    # Въздуховодът на вентилацията с решетки надолу.
+    for a, b in ((x0 + 10, 440), (1120, 2010)):
+        m.box(((a + b) / 2, y0 + 48, top - 10), (b - a, 30, 16), "Galvanized", bevel=0.8, wear=0.4)
+        for x in range(int(a) + 60, int(b), 120):
+            m.box((x, y0 + 48, top - 10), (3, 32, 18), "Galvanized", bevel=0.4, wear=0.7)
+        for x in range(int(a) + 120, int(b) - 40, 360):
+            louvers(m, Frame((x, y0 + 48, top - 18.6), (1, 0, 0), (0, 1, 0), (0, 0, -1)), 46, 20)
+    # Канавките покрай стените.
+    for y in (y0 + 5, y1 - 5):
+        m.box(((x0 + x1) / 2, y, 0.8), (x1 - x0, 9, 1.8), "DarkSteel", bevel=0.4)
+    for x in (2230, 1400, 610, -240):
+        m.box((x, (y0 + y1) / 2, 0.25), (52, 52, 0.7), "DarkSteel", bevel=0.2, wear=0.8)
+        for k in range(9):
+            m.box((x - 20 + k * 5, (y0 + y1) / 2, 0.7), (2, 42, 0.6), "Steel", bevel=0.15, wear=0.7)
+    return m
+
+
+def vestibule_services():
+    """Ребрата, тръбите и нещата по стените на тамбура."""
+    m = Model("SM_Vestibule_Services")
+    x0, x1, half = VESTIBULE
+    left = port(-half)
+    for y, z, r, mat in ((-112, 222, 7, "PipeGreen"), (-126, 206, 4.5, "PipeBlue"), (94, 226, 5, "PipeBrown")):
+        m.tube([(x0 - 1, y, z), (x1 + 1, y, z)], r, mat, sides=24)
+        for x in (x0 + 70, x1 - 60):
+            flange(m, ALONG_X.at(y, z, x), r, mat)
+    valve(m, (x0 + 150, -112, 222), 7, "PipeGreen", (0, 0.45, -0.9))
+    tray(m, x0 + 2, x1 - 4, 62, 222, 24, 239, 7)
+    junction(m, left.at(x0 + 32, 132, 0.3), 34, 44, 11, 62)
+    rail(m, starboard(half), x0 + 14, DOORWAY - 66, 98, 8)
+    # Закачалка: на нея висят жилетките и маските (Poly Haven, слага ги build_vestibule).
+    m.box((x0 + 128, -half + 1.4, 176), (76, 2.6, 7), "PaintDoor", bevel=0.4)
+    for k in range(4):
+        x = x0 + 101 + k * 18
+        m.tube([(x, -half + 2, 178), (x, -half + 9, 175), (x, -half + 11, 179)], 0.7, "Steel", sides=8, bend=2, wear=0.6)
+    # Пейка под закачалката.
+    m.box((x0 + 128, -half + 19, 45), (84, 32, 3), "PaintGrey", bevel=0.8)
+    for x in (x0 + 94, x0 + 162):
+        m.box((x, -half + 19, 22), (4, 28, 44), "PaintGrey", bevel=0.5)
+    return [m, rib("SM_Vestibule_Ribs", (x0 + 6, x0 + 58), half, 60)]
 
 
 # ------------------------------------------------------------------ Ракетният отсек

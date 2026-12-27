@@ -6,6 +6,7 @@
 
 class UPointLightComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 class UTextBlock;
 class UWidgetComponent;
 
@@ -71,6 +72,16 @@ public:
 	/** 0: ръката е свалена, 1: часовникът е пред очите. */
 	float GetRaise() const;
 
+	/** Посяга към дръжка и я стиска. Offset е средата ѝ спрямо Handle, а оста ѝ е Y на Handle. Повторно викане за същата дръжка не прави нищо. */
+	void Grab(USceneComponent* Handle, const FVector& Offset);
+	void Release() { GripHandle.Reset(); }
+	/** Пръстите са стиснали точно тази дръжка. */
+	bool IsHolding(const USceneComponent* Handle) const { return Handle && GripHandle == Handle && GripAlpha >= 1.f; }
+	/** 0: ръката не се вижда, 1: стиска. */
+	float GetGrip() const { return GripAlpha; }
+	/** Точка по протегнатата ръка в координатите на нивото. Along са сантиметри от дръжката към рамото. */
+	FVector GetReachPoint(float Along) const;
+
 	/** Последните 10 минути: екранът свети червено. */
 	bool IsUrgent() const;
 
@@ -114,7 +125,35 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	TArray<TObjectPtr<UStaticMesh>> Parts;
 
+	/** Същата ръка за хващане: положенията на пръстите от протегната до стисната. Правят се от make_arm.py --grip. */
+	UPROPERTY(EditDefaultsOnly, Category = "Grip")
+	TArray<TObjectPtr<UStaticMesh>> GripHands;
+
+	/** Същият ръкав, но по-дълъг. */
+	UPROPERTY(EditDefaultsOnly, Category = "Grip")
+	TObjectPtr<UStaticMesh> GripSleeve;
+
 private:
+	/** Едно парче от ръката. bLit: огрява го екранът на часовника. */
+	UStaticMeshComponent* MakePart(UStaticMesh* Mesh, bool bLit);
+	void UpdateGrip(float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ArmPart;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> GripHandPart;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> GripSleevePart;
+
+	TWeakObjectPtr<USceneComponent> GripHandle;
+	/** Последното място на дръжката: оттам ръката се прибира. */
+	FVector GripPlace = FVector::ZeroVector;
+	FVector GripAxis = FVector::RightVector;
+	FVector GripOffset = FVector::ZeroVector;
+	float GripAlpha = 0.f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UWidgetComponent> Screen;
 

@@ -1,7 +1,7 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
-Само интрото, от вече готовите звуци: добави intro накрая.
+Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor.
 """
 import io
 import sys
@@ -155,9 +155,62 @@ def intro():
     save("S_Intro", fade(out[:int(length * RATE)], 0.5, 1.5), 0.75)
 
 
+def reactor():
+    """Загадка 5: бръмчене, помпи, лостове, предупредителен сигнал, аварийно спиране и връщането на тока."""
+    ramp = lambda x, times, values: x * np.interp(np.arange(len(x)) / RATE, times, values)
+
+    # Дълбоко бръмчене: корпусът на лодката, свален с октава, и мрежово бучене отдолу. Играта сменя силата и височината му.
+    deep = level(band(pitch(tape("G45-17", 14.5, 33), 0.5), 25, 420))
+    body = level(band(pitch(tape("G45-21", 25, 45), 0.7), 25, 160))
+    size = min(len(deep), len(body), 24 * RATE)
+    save("S_Reactor_Hum", loop(loudness(deep[:size], -12) + 0.6 * loudness(body[:size], -14), 3.0), 0.8)
+
+    # Помпи: мотор с бавно биене от въртенето и вода в тръбите.
+    motor = band(tape("G45-17", 14.5, 32.5), 90, 1800)
+    t = np.arange(len(motor)) / RATE
+    beat = 0.72 + 0.28 * np.sin(2 * np.pi * 3.0 * t) ** 3
+    water = band(tape("WATRStm_Steam", 2, 20), 180, 900)
+    size = min(len(motor), len(water))
+    save("S_Reactor_Pumps", loop(loudness((motor * beat)[:size], -14) + 0.35 * loudness(water[:size], -18), 2.0), 0.7)
+
+    # Лост: скрибуцане на зъбите, после тежко щракане в гнездото.
+    slam = pack("metal_slam_01")
+    for i, (start, factor) in enumerate(((1.08, 0.78), (1.30, 0.72), (1.18, 0.83)), 1):
+        grind = level(band(pitch(tape("R16-30", start, start + 0.4), 0.8), 110, 2600), 0.30)
+        clank = level(band(pitch(slam, factor), 45, 5200), 1.0)
+        ring = level(band(pitch(tape("R16-31", 0.33, 0.62), 0.7 + 0.05 * i), 200, 5000), 0.32)
+        save(f"S_Reactor_Lever_{i}", fade(room(mix((0, fade(grind[:int(0.3 * RATE)], 0.03, 0.12)), (0.2, clank), (0.215, ring)), 0.7, 0.3), 0.004, 0.2), 0.85)
+
+    # Предупреждение: три къси сирени от същия тип като корабната, но по-ниски и накъсани, за да се различава от алармата.
+    horn = band(pitch(tape("G45-15", 1.9, 2.7), 0.8), 250, 3200)
+    pulse = fade(level(horn[:int(0.32 * RATE)]), 0.01, 0.05)
+    save("S_Reactor_Warning", fade(room(mix(*((k * 0.46, pulse) for k in range(3))), 0.6, 0.25), 0.002, 0.2), 0.75)
+
+    # Аварийно спиране: пръчките падат, а бръмченето гасне надолу.
+    big = level(band(pitch(slam, 0.42), 28, 2200))
+    size = int(3.2 * RATE)
+    speed = np.interp(np.arange(size) / RATE, (0, 3.2), (1.0, 0.35))
+    source = band(tape("G45-17", 15, 21), 35, 1500)
+    falling = source[np.clip(np.cumsum(speed), 0, len(source) - 1).astype(int)]
+    save("S_Reactor_Shutdown", fade(room(mix((0, big), (0.16, 0.7 * big), (0.05, 0.8 * level(ramp(falling, (0, 0.1, 3.2), (0, 1, 0))))), 1.2, 0.35), 0.001, 0.5), 0.95)
+
+    # Токът се връща: прекъсвачите падат заедно с лампите (solved_delay в build_prototype.py), а машините се развъртат отдолу.
+    size = int(9 * RATE)
+    speed = np.interp(np.arange(size) / RATE, (0, 1, 6, 9), (0.3, 0.4, 1.0, 1.0))
+    source = band(tape("G45-17", 14.5, 32), 35, 3500)
+    rising = level(ramp(source[np.clip(np.cumsum(speed), 0, len(source) - 1).astype(int)], (0, 0.8, 5.5, 7, 9), (0, 0.35, 1, 0.8, 0)))
+    rumble = level(ramp(band(tape("R29-03", 0.5, 9.5), 24, 260), (0, 0.4, 5, 9), (0.3, 1, 0.7, 0)))
+    buzz = level(ramp(band(tape("G32-17", 6.5, 9.7), 45, 3500), (0, 0.05, 0.6, 3.2), (0, 1, 0.4, 0)))
+    hits = [(at, power * level(band(pitch(slam, factor), 30, 3500))) for at, power, factor in
+            ((0.0, 1.0, 0.5), (0.8, 0.8, 0.66), (1.6, 0.75, 0.7), (2.4, 0.7, 0.62), (3.0, 0.6, 0.72), (3.4, 0.5, 0.6), (3.8, 0.42, 0.68), (4.4, 0.36, 0.6), (5.0, 0.28, 0.66))]
+    save("S_Reactor_Power", fade(room(mix((0, 0.75 * rising), (0, 0.8 * rumble), (0.05, 0.4 * buzz), *hits), 1.4, 0.35), 0.001, 1.2), 0.98)
+
+
 def main():
     if sys.argv[1:] == ["intro"]:
         return intro()
+    if sys.argv[1:] == ["reactor"]:
+        return reactor()
     OUT.mkdir(parents=True, exist_ok=True)
     save("S_Alarm", alarm())
 
@@ -258,6 +311,7 @@ def main():
 
     # Дребни
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
+    reactor()
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
     intro()
 

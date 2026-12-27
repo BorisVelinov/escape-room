@@ -1,5 +1,6 @@
 #include "Puzzles/ReactorConsole.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -26,9 +27,19 @@ namespace
 	constexpr float GaugeRange = 270.f;
 
 	/** Лостът сочи към играча на 0 и към прозореца на 5. */
-	constexpr float LeverLowAngle = -40.f;
-	constexpr float LeverStepAngle = 16.f;
-	constexpr float LeverStepsPerSecond = 5.f;
+	constexpr float LeverLowAngle = -38.f;
+	constexpr float LeverStepAngle = 13.6f;
+	/** Тежък е: една стъпка е около 0.35 секунди. */
+	constexpr float LeverStepsPerSecond = 2.9f;
+	/** Средата на дръжката спрямо оста на лоста. */
+	const FVector LeverGrip(0.0, 0.0, 23.0);
+	/** Ръката остава на дръжката толкова след последното движение. */
+	constexpr float HandRest = 0.8f;
+	/** Ако ръката не може да стигне дръжката, лостът пак се мести. */
+	constexpr float HandPatience = 1.6f;
+	constexpr double HandReach = 190.0;
+	/** Предупреждението трябва да се чуе над бръмченето. */
+	constexpr float WarningVolume = 1.9f;
 
 	constexpr double DeskTop = 84.0;
 	constexpr double LeverX = 40.0;
@@ -37,6 +48,7 @@ namespace
 	constexpr double GaugeY[] = { 61.0, 32.0, 3.0 };
 
 	const FLinearColor ReactorGreen(0.1f, 1.f, 0.25f);
+	const FLinearColor ReactorBlue(0.025f, 0.22f, 1.f);
 
 	struct FReactorZone { int32 Low; int32 High; };
 	constexpr FReactorZone GreenZones[] = { { 60, 70 }, { 50, 65 }, { 35, 45 } };
@@ -195,13 +207,41 @@ AReactorConsole::AReactorConsole()
 		Counters.Add(Counter);
 	}
 
-	DeskLight = ShapeParts::MakeGlow(*this, TEXT("DeskLight"), RootComponent, FVector(62.0, 0.0, 146.0), 0.8f, 190.f);
-	DeskLight->SetLightColor(FLinearColor(1.f, 0.82f, 0.6f));
-	DeskLight->SetSourceRadius(8.f);
-	// Без ореол в мъглата и без отблясък в стъклото.
-	DeskLight->SetVolumetricScatteringIntensity(0.f);
-	DeskLight->SetSpecularScale(0.f);
-	DeskLight->SetVisibility(true);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		// Лампичките са в reactor.py (LAMPS).
+		UPointLightComponent* Light = ShapeParts::MakeGlow(*this, *FString::Printf(TEXT("DeskLight%d"), Side), RootComponent, FVector(47.0, Side ? -64.0 : 64.0, 143.0), 0.55f, 160.f);
+		Light->SetLightColor(FLinearColor(1.f, 0.82f, 0.6f));
+		Light->SetSourceRadius(5.f);
+		// Без ореол в мъглата и без отблясък в стъклото.
+		Light->SetVolumetricScatteringIntensity(0.f);
+		Light->SetSpecularScale(0.15f);
+		Light->SetVisibility(true);
+		DeskLights.Add(Light);
+
+		// Сиянието идва от процепа под капака, отпред вляво и вдясно.
+		UPointLightComponent* Blue = ShapeParts::MakeGlow(*this, *FString::Printf(TEXT("CoreLight%d"), Side), RootComponent, FVector(-142.0, Side ? -118.0 : 118.0, 150.0), 1.f, 420.f);
+		Blue->SetLightColor(ReactorBlue);
+		Blue->SetSourceRadius(14.f);
+		Blue->SetVolumetricScatteringIntensity(1.f);
+		Blue->SetVisibility(true);
+		CoreLights.Add(Blue);
+	}
+	Core = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Core"));
+	Core->SetupAttachment(RootComponent);
+	Core->SetMobility(EComponentMobility::Movable);
+	Core->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Core->SetCastShadow(false);
+
+	const auto MakeLoop = [this](FName Name, const FVector& Place)
+	{
+		UAudioComponent* Loop = CreateDefaultSubobject<UAudioComponent>(Name);
+		Loop->SetupAttachment(RootComponent);
+		Loop->SetRelativeLocation(Place);
+		return Loop;
+	};
+	Hum = MakeLoop(TEXT("Hum"), FVector(-270.0, 0.0, 110.0));
+	Pumps = MakeLoop(TEXT("Pumps"), FVector(-340.0, -200.0, 80.0));
 
 	Levers = FReactorRule::GetStart();
 	Target = FReactorRule::Evaluate(Levers, false);
@@ -231,9 +271,16 @@ void AReactorConsole::BeginPlay()
 	{
 		Light->SetLightColor(ReactorGreen);
 	}
+	CoreMaterial = Core->GetStaticMesh() ? Core->CreateDynamicMaterialInstance(0) : nullptr;
+	if (CoreMaterial)
+	{
+		CoreMaterial->SetVectorParameterValue(TEXT("Color"), ReactorBlue);
+	}
+	CorePower = Shown[0];
 	UpdateNeedles(0.f);
 	UpdateLevers(0.f);
 	UpdateScreens();
+	UpdateReactor(0.f);
 }
 
 UPrimitiveComponent* AReactorConsole::GetGripPart(int32 Lever, bool bUp) const { return Grips[Lever * 2 + (bUp ? 1 : 0)]; }
@@ -264,18 +311,122 @@ FText AReactorConsole::GetInteractionPrompt(const ANereyCharacter& Player, const
 	const int32 Lever = Grip / 2;
 	const bool bUp = Grip % 2 == 1;
 	const FText Name = FText::FromString(LeverNames[Lever]);
-	if (Levers[Lever] == (bUp ? FReactorRule::MaxPosition : 0))
+	const int32 Planned = GetPlanned(Lever);
+	if (Planned == (bUp ? FReactorRule::MaxPosition : 0))
 	{
 		return FText::Format(bUp ? LOCTEXT("LeverTop", "Лост {0} е докрай горе") : LOCTEXT("LeverBottom", "Лост {0} е докрай долу"), Name);
 	}
-	return FText::Format(bUp ? LOCTEXT("LeverUp", "Лост {0} нагоре: на {1}") : LOCTEXT("LeverDown", "Лост {0} надолу: на {1}"), Name, Levers[Lever] + (bUp ? 1 : -1));
+	return FText::Format(bUp ? LOCTEXT("LeverUp", "Лост {0} нагоре: на {1}") : LOCTEXT("LeverDown", "Лост {0} надолу: на {1}"), Name, Planned + (bUp ? 1 : -1));
 }
 
 void AReactorConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 {
 	if (const int32 Grip = Grips.IndexOfByKey(Part); Grip != INDEX_NONE)
 	{
-		MoveLever(Grip / 2, Grip % 2 == 1);
+		ReachFor(Player, Grip / 2, Grip % 2 == 1);
+	}
+}
+
+int32 AReactorConsole::GetPlanned(int32 Lever) const
+{
+	int32 Position = Levers[Lever];
+	if (Lever == HandLever)
+	{
+		for (const int32 Step : Steps)
+		{
+			Position += Step;
+		}
+	}
+	return Position;
+}
+
+void AReactorConsole::ReachFor(ANereyCharacter& Player, int32 Lever, bool bUp)
+{
+	const int32 Next = GetPlanned(Lever) + (bUp ? 1 : -1);
+	if (IsSolved() || IsBlocked() || Next < 0 || Next > FReactorRule::MaxPosition)
+	{
+		return;
+	}
+	if (Lever != HandLever)
+	{
+		// Недовършеното на предишния лост не се губи.
+		for (const int32 Step : TArray<int32>(MoveTemp(Steps)))
+		{
+			MoveLever(HandLever, Step > 0);
+		}
+		Steps.Reset();
+		HandLever = Lever;
+		HandTime = 0.f;
+	}
+	Operator = &Player;
+	Steps.Add(bUp ? 1 : -1);
+	Player.GetWatch()->Grab(LeverPivots[Lever], LeverGrip);
+}
+
+void AReactorConsole::LetGo()
+{
+	if (Operator.IsValid())
+	{
+		Operator->GetWatch()->Release();
+	}
+	Operator.Reset();
+	Steps.Reset();
+	HandLever = INDEX_NONE;
+	HandTime = 0.f;
+}
+
+void AReactorConsole::UpdateHand(float DeltaTime)
+{
+	if (HandLever == INDEX_NONE)
+	{
+		return;
+	}
+	const bool bFar = !Operator.IsValid() || FVector::Dist(Operator->GetPawnViewLocation(), LeverPivots[HandLever]->GetComponentLocation()) > HandReach;
+	if (IsSolved() || IsBlocked() || (bFar && Steps.IsEmpty()))
+	{
+		LetGo();
+		return;
+	}
+	HandTime += DeltaTime;
+	const bool bHolding = Operator.IsValid() && Operator->GetWatch()->IsHolding(LeverPivots[HandLever]);
+	const bool bStill = FMath::IsNearlyEqual(ShownLevers[HandLever], static_cast<float>(Levers[HandLever]), 0.02f);
+	if (!Steps.IsEmpty())
+	{
+		if (bStill && (bHolding || bFar || HandTime > HandPatience))
+		{
+			const bool bUp = Steps[0] > 0;
+			Steps.RemoveAt(0);
+			MoveLever(HandLever, bUp);
+			HandTime = 0.f;
+		}
+	}
+	else if (!bStill)
+	{
+		HandTime = 0.f;
+	}
+	else if (HandTime > HandRest || (Operator.IsValid() && Operator->GetWatch()->IsRaised()))
+	{
+		LetGo();
+	}
+}
+
+void AReactorConsole::UpdateReactor(float DeltaTime)
+{
+	// След решението машините набират пълна сила.
+	CorePower = FMath::FInterpTo(CorePower, IsSolved() ? 100.f : Shown[0], DeltaTime, 1.2f);
+	const float Share = FMath::Clamp(CorePower / 100.f, 0.f, 1.f);
+	Hum->SetVolumeMultiplier(FMath::Lerp(0.18f, 1.f, Share));
+	Hum->SetPitchMultiplier(FMath::Lerp(0.72f, 1.2f, Share));
+	const float Flow = ShownLevers[1] / FReactorRule::MaxPosition;
+	Pumps->SetVolumeMultiplier(FMath::Lerp(0.12f, 0.75f, Flow));
+	Pumps->SetPitchMultiplier(FMath::Lerp(0.8f, 1.1f, Flow));
+	for (UPointLightComponent* Light : CoreLights)
+	{
+		Light->SetIntensity(FMath::Lerp(0.25f, 2.f, Share));
+	}
+	if (CoreMaterial)
+	{
+		CoreMaterial->SetScalarParameterValue(TEXT("Glow"), FMath::Lerp(0.3f, 1.5f, Share));
 	}
 }
 
@@ -291,7 +442,12 @@ bool AReactorConsole::MoveLever(int32 Lever, bool bUp)
 		return false;
 	}
 	Levers[Lever] = Next;
-	UGameplayStatics::PlaySoundAtLocation(this, LeverSound, LeverPivots[Lever]->GetComponentLocation(), 0.7f, FMath::FRandRange(0.95f, 1.05f));
+	if (!LeverSounds.IsEmpty())
+	{
+		// Без два еднакви звука един след друг.
+		LastLeverSound = (LastLeverSound + 1) % LeverSounds.Num();
+		UGameplayStatics::PlaySoundAtLocation(this, LeverSounds[LastLeverSound], LeverPivots[Lever]->GetComponentLocation(), 0.85f, FMath::FRandRange(0.96f, 1.04f));
+	}
 	Retarget();
 	UpdateScreens();
 	return true;
@@ -309,7 +465,12 @@ void AReactorConsole::ShutDown()
 	Levers = FReactorRule::GetStart();
 	Hold.Restart();
 	BlockTime = BlockDuration;
-	UGameplayStatics::PlaySoundAtLocation(this, WarningSound, Panel->GetComponentLocation());
+	UGameplayStatics::PlaySoundAtLocation(this, ShutdownSound, Panel->GetComponentLocation());
+	UGameplayStatics::PlaySoundAtLocation(this, WarningSound, Panel->GetComponentLocation(), WarningVolume);
+	if (ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Hero->Shake(0.9f);
+	}
 	Retarget();
 	// Лампите в отсека не реагират на това: без ток са.
 	ReportResult(EPuzzleResult::Wrong);
@@ -318,6 +479,11 @@ void AReactorConsole::ShutDown()
 void AReactorConsole::Finish()
 {
 	UGameplayStatics::PlaySoundAtLocation(this, PowerSound, Panel->GetComponentLocation());
+	if (ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		// Подът трепва, когато турбините поемат товара.
+		Hero->Shake(1.8f);
+	}
 	ReportResult(EPuzzleResult::Solved);
 	GetWorldTimerManager().SetTimer(MessageTimer, FTimerDelegate::CreateWeakLambda(this, [this]
 	{
@@ -413,6 +579,8 @@ void AReactorConsole::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	UpdateNeedles(DeltaTime);
 	UpdateLevers(DeltaTime);
+	UpdateHand(DeltaTime);
+	UpdateReactor(DeltaTime);
 	if (!IsSolved())
 	{
 		if (IsBlocked())
@@ -428,7 +596,7 @@ void AReactorConsole::Tick(float DeltaTime)
 			switch (Hold.Advance(IsGreen(), DeltaTime))
 			{
 			case EReactorEvent::Fault:
-				UGameplayStatics::PlaySoundAtLocation(this, WarningSound, Panel->GetComponentLocation());
+				UGameplayStatics::PlaySoundAtLocation(this, WarningSound, Panel->GetComponentLocation(), WarningVolume);
 				Retarget();
 				break;
 			case EReactorEvent::Done: Finish(); break;

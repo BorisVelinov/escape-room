@@ -28,6 +28,7 @@
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/ReactorConsole.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
 #include "World/HingedDoor.h"
@@ -90,6 +91,12 @@ namespace
 		{ TEXT("v_reactor_console"), FVector(-1995.0, 0.0, 90.0), FVector(-2080.0, 0.0, 108.0) },
 		{ TEXT("v_reactor_levers"), FVector(-2000.0, 45.0, 90.0), FVector(-2060.0, 45.0, 85.0) },
 		{ TEXT("v_reactor_back"), FVector(-2000.0, -150.0, 90.0), FVector(-1690.0, 60.0, 110.0) },
+		{ TEXT("v_reactor_bank"), FVector(-1800.0, 60.0, 90.0), FVector(-1960.0, 300.0, 105.0) },
+		{ TEXT("v_reactor_side"), FVector(-1850.0, -90.0, 90.0), FVector(-1985.0, -300.0, 95.0) },
+		{ TEXT("v_reactor_window"), FVector(-1998.0, 70.0, 90.0), FVector(-2370.0, -40.0, 150.0) },
+		{ TEXT("t_bypass_middle"), FVector(1600.0, 432.0, 90.0), FVector(900.0, 425.0, 115.0) },
+		{ TEXT("t_bypass_back"), FVector(200.0, 432.0, 90.0), FVector(1000.0, 440.0, 120.0) },
+		{ TEXT("q_vestibule_left"), FVector(2600.0, 60.0, 90.0), FVector(2540.0, -150.0, 110.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 
@@ -168,7 +175,7 @@ public:
 			NextTime = Now + 11.0;
 			return false;
 		}
-		if (!Only.IsEmpty() && !FString(PhotoViews[Index].Name).Contains(Only))
+		if (!Only.IsEmpty() && !MatchesOnly(PhotoViews[Index].Name))
 		{
 			++Index;
 			return false;
@@ -194,6 +201,22 @@ private:
 			}
 			Panel->PullLever();
 		}
+		// -PhotoReactor: и загадка 5 е решена.
+		if (FParse::Param(FCommandLine::Get(), TEXT("PhotoReactor")))
+		{
+			for (AReactorConsole* Console : TActorRange<AReactorConsole>(World))
+			{
+				Console->RestoreSolved();
+			}
+		}
+	}
+
+	/** PhotoOnly може да е няколко части от имена, разделени с +. */
+	bool MatchesOnly(const TCHAR* Name) const
+	{
+		TArray<FString> Parts;
+		Only.ParseIntoArray(Parts, TEXT("+"));
+		return Parts.ContainsByPredicate([Name](const FString& Part) { return FString(Name).Contains(Part); });
 	}
 
 	FString Only;

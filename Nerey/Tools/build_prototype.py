@@ -553,7 +553,8 @@ def build_passage_materials():
 
 
 def build_reactor_materials():
-    """Скалите на загадка 5."""
+    """Скалите и табелите на загадка 5 и синьото сияние на реактора."""
+    instance("MI_Core", asset("Materials/M_Glow"), None, {"Color": (0.05, 0.32, 1.0)}, {"Glow": 4.0})
     instance("MI_Reactor", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Reactor", "ARM": "Textures/T_Reactor_arm"})
 
 
@@ -731,7 +732,7 @@ def build_models():
 
 # ---------------------------------------------------------------- Звуци
 
-LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35}
+LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35, "S_Reactor_Hum": 0.9, "S_Reactor_Pumps": 0.7}
 NEAR = ("S_Clock", "S_Drip", "S_Radio_Idle")
 FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro")
 
@@ -772,12 +773,23 @@ def build_sounds():
     reverb.set_editor_properties({"gain": 0.3, "decay_time": 1.1, "density": 1.0, "diffusion": 0.7, "decay_hf_ratio": 0.6, "reflections_gain": 0.15})
     save(reverb)
 
+    # Реакторът се чува в цялата зала, а през вратата е глух.
+    core = create("Audio/SA_Reactor", unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
+    settings = core.get_editor_property("attenuation")
+    settings.set_editor_properties({
+        "attenuate": True, "spatialize": True, "falloff_distance": 1100.0, "attenuation_shape_extents": unreal.Vector(420, 0, 0),
+        "distance_algorithm": unreal.AttenuationDistanceModel.NATURAL_SOUND, "enable_reverb_send": True})
+    core.set_editor_property("attenuation", settings)
+    save(core)
+
     for name in names:
         wave = asset(f"Audio/{name}")
         if name in LOOPS:
             wave.set_editor_properties({"looping": True, "volume": LOOPS[name]})
             if name in NEAR:
                 wave.set_editor_property("attenuation_settings", near)
+            elif name.startswith("S_Reactor"):
+                wave.set_editor_property("attenuation_settings", core)
             elif name == "S_Steam":
                 wave.set_editor_property("attenuation_settings", steam)
             elif name == "S_Tape_Noise":
@@ -1263,8 +1275,11 @@ def build_radio_blueprints():
 def build_reactor_blueprint():
     """Загадка 5: модели от reactor.py върху частите от C++."""
     bp, cdo = blueprint("BP_ReactorConsole", unreal.ReactorConsole)
-    # Етап А: звуците са от другите загадки.
-    cdo.set_editor_properties({"lever_sound": asset("Audio/S_Lever"), "warning_sound": asset("Audio/S_Wrong"), "power_sound": asset("Audio/S_PowerUp")})
+    cdo.set_editor_properties({"lever_sounds": sounds("S_Reactor_Lever"), "warning_sound": asset("Audio/S_Reactor_Warning"), "shutdown_sound": asset("Audio/S_Reactor_Shutdown"),
+                               "power_sound": asset("Audio/S_Reactor_Power")})
+    cdo.get_editor_property("hum").set_editor_property("sound", asset("Audio/S_Reactor_Hum"))
+    cdo.get_editor_property("pumps").set_editor_property("sound", asset("Audio/S_Reactor_Pumps"))
+    shape_up(cdo.get_editor_property("core"), "SM_Reactor_Core")
     shape_up(cdo.get_editor_property("body"), "SM_Reactor_Console", (0, 0, 0))
     for part, name in zip(cdo.get_editor_property("dials"), reactor.DIALS):
         shape_up(part, f"SM_Reactor_Dial_{name.title()}")
@@ -1274,6 +1289,9 @@ def build_reactor_blueprint():
         shape_up(part, "SM_Pilot_Glass")
     for part in cdo.get_editor_property("lever_arms"):
         shape_up(part, "SM_Reactor_Lever", (0, 0, 0))
+    # Табелите са нарисувани върху пулта.
+    for caption in cdo.get_editor_property("plates"):
+        caption.set_editor_property("visible", False)
     for screen in [cdo.get_editor_property("display"), *cdo.get_editor_property("counters")]:
         screen.set_material(0, asset("Materials/M_Screen"))
     finish_blueprint(bp)
@@ -1283,7 +1301,8 @@ def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
     cdo.get_editor_property("watch").set_editor_properties({
-        "screen_class": bp_class("WBP_Watch", "UI"), "parts": [asset("Models/SM_Arm"), asset("Models/SM_Watch")]})
+        "screen_class": bp_class("WBP_Watch", "UI"), "parts": [asset("Models/SM_Arm"), asset("Models/SM_Watch")],
+        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
@@ -1651,13 +1670,24 @@ def build_vestibule():
     """Тамбурът зад радиорубката и обходният проход към кърмата. Връща лампите, които чакат тока."""
     for name in ("Vestibule_Left", "Vestibule_Right", "Vestibule_Ceiling", "Vestibule_Floor", "Vestibule_End"):
         model(f"SM_{name}", folder="Vestibule")
+    for name in ("Vestibule_Services", "Vestibule_Ribs"):
+        model(f"SM_{name}", folder="Vestibule", solid=False)
+    model("SM_Bypass_Services", folder="Bypass", solid=False)
+    # Играчът ходи между невидими стени: така не минава през тръбите, перилата и кутиите.
+    y0, y1, _ = passage.SIDE
+    blocker("Block_Bypass_Port", (passage.SIDE_X[0], y0, 0), (passage.DOORWAY - 72, y0 + 14, 200), "Bypass")
+    blocker("Block_Bypass_Starboard", (passage.SIDE_X[0], y1 - 13, 0), (passage.SIDE_X[1], y1, 200), "Bypass")
+    blocker("Block_Vestibule_Bench", (2524, -150, 0), (2612, -112, 200), "Vestibule")
+    for name, spot, turn in (("life_jacket", (2541, -138, 86), (0, 180, 0)), ("life_jacket", (2585, -138, 86), (0, 180, 0)),
+                             ("metal_jerrycan", (2538, -128, 0), (0, 80, 0)), ("metal_toolbox", (2590, -130, 47), (0, 4, 0))):
+        model(f"SM_{name}", spot, turn, "Vestibule", solid=False, label=f"Vestibule_{name}_{spot[0]}")
     for name in ("Bypass_Walls", "Bypass_Floor", "Bypass_Pipes"):
         model(f"SM_{name}", folder="Bypass")
     heavy_door("Torpedo_Door", 2740, 0, passage.THICK, locked=True, locked_text="Запечатана отвътре. Никой не отговаря.")
     hatch("Bridge_Hatch", (2690, -32, 240), 180, 7, "Люкът към мостика е заключен.")
     plate("torpedo", (2739.4, 0, 228), 180)
     plate("sealed", (2739.4, 96, 150), 180)
-    plate("command", (2540, -149.9, 166), 90)
+    plate("command", (2466, 149.9, 166), -90)
     plate("bridge", (2645, -149.9, 166), 90)
     plate("bypass", (passage.DOORWAY, 149.9, 228), -90)
     plate("starboard", (passage.DOORWAY + 98, 149.9, 150), -90)
@@ -1691,18 +1721,27 @@ def late_lamp(label, location, intensity, reach, delay, yaw=0):
 def build_reactor(waiting):
     """Загадка 5: контролната зала и реакторът зад дебелото стъкло. waiting: какво още чака тока ѝ."""
     x0, x1, half = reactor.ROOM
-    for name in ("Walls", "Floor", "Glass", "Vessel"):
+    for name in ("Walls", "Floor", "Glass", "Vessel", "Bank", "Side_Console"):
         model(f"SM_Reactor_{name}", folder="Reactor")
+    for name in ("Services", "Hall"):
+        model(f"SM_Reactor_{name}", folder="Reactor", solid=False)
+    model("SM_metal_stool_02", (-1955, -205, 0), (0, 30, 0), "Reactor", label="Reactor_Stool")
+    for name, spot, turn in (("binder_notebook", (-1916, -290, 151), (0, 8, 0)), ("modified_thermos", (-2024, -292, 150.8), (0, 60, 0)), ("clipboard", (-2010, 278, 188), (0, 70, 0))):
+        model(f"SM_{name}", spot, turn, "Reactor", solid=False, label=f"Reactor_{name}")
     console = place(bp_class("BP_ReactorConsole"), "Reactor_Console", (reactor.WINDOW["x"], 0, 0), folder="Reactor")
     plate("missile", (x1 - 0.6, 0, 228), 180)
-    for y, yaw, arrow in ((half, -90, "starboard"), (-half, 90, "port")):
-        side = 0.1 if y < 0 else -0.1
-        plate("reactor", (-1890, y + side, 166), yaw)
-        plate(arrow, (-1890, y + side, 154), yaw)
+    plate("reactor", (-1790, -half + 0.1, 166), 90)
+    plate("port", (-1790, -half + 0.1, 154), 90)
     lamps = [red_lamp("Lamp_Reactor_Red_0", (-1800, 0, 239.5), 8.0, 520, 0.8), red_lamp("Lamp_Reactor_Red_1", (-2010, 150, 239.5), 5.0, 420, 1.6),
              red_lamp("Lamp_Reactor_Red_2", (-2200, -170, 239.5), 14.0, 520, 2.4),
              late_lamp("Lamp_Reactor_0", (-1800, -120, 239.5), 11.0, 480, 0.8), late_lamp("Lamp_Reactor_1", (-1975, 60, 239.5), 11.0, 480, 1.6, 90),
              late_lamp("Lamp_Reactor_2", (-2200, 170, 239.5), 14.0, 520, 2.4), late_lamp("Lamp_Reactor_3", (-2515, -120, 239.5), 14.0, 520, 3.0)]
+    # По шкафовете: жълтите са на батерия и гаснат, зелените светват с тока.
+    for i, x in enumerate((-1805, -1870, -1935, -2000)):
+        for k, side in enumerate((-25, 25)):
+            battery = k == 0
+            lamps.append(lamp("BP_Pilot", f"Reactor_Pilot_{i}_{k}", (x + side, half - 43.2, 173.5), (0, -90, 0), color=color(1.0, 0.42, 0.05) if battery else color(0.1, 1.0, 0.25),
+                              emergency=battery, solved_delay=1.0 + 0.25 * i))
     console.set_editor_property("receivers", lamps + waiting)
 
 

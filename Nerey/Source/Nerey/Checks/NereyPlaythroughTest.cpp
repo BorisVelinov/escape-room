@@ -3,6 +3,7 @@
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/BoxComponent.h"
 #include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
 #include "Checks/GraphicsParam.h"
@@ -934,7 +935,31 @@ private:
 		const int32 Index = Name == TEXT("А") ? 0 : Name == TEXT("Б") ? 1 : 2;
 		const auto Grip = [Index, bUp] { return GetReactor()->GetGripPart(Index, bUp); };
 		Use(FString::Printf(TEXT("лост %s %s"), *Name, bUp ? TEXT("нагоре") : TEXT("надолу")), [Grip] { return Grip()->Bounds.Origin; }, [Grip](UPrimitiveComponent* Part) { return Part == Grip(); });
-		Check(FString::Printf(TEXT("Лост %s е на %d"), *Name, Expected), [Index, Expected] { return GetReactor()->GetLever(Index) == Expected; });
+		Add(FString::Printf(TEXT("Лост %s отива на %d"), *Name, Expected), [this, Index, Expected](double)
+		{
+			if (GetHero()->GetWatch()->IsHolding(GetReactor()->GetLeverPivot(Index)))
+			{
+				CheckReach();
+			}
+			return GetReactor()->GetLever(Index) == Expected;
+		}, 3.0);
+		Check(TEXT("Лостът е преместен от ръката"), [Index] { return GetHero()->GetWatch()->IsHolding(GetReactor()->GetLeverPivot(Index)); });
+	}
+
+	/** Ръката не минава през пулта, стените и стъклото, а дръжката е в дланта. */
+	void CheckReach()
+	{
+		const UWristWatchComponent* Arm = GetHero()->GetWatch();
+		const FCollisionQueryParams Params(NAME_None, true, GetHero());
+		for (float Along = 4.f; Along < 70.f; Along += 6.f)
+		{
+			FHitResult Hit;
+			if (GetGameWorld()->SweepSingleByChannel(Hit, Arm->GetReachPoint(Along), Arm->GetReachPoint(Along + 6.f), FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(2.4f), Params) && !Hit.GetComponent()->IsA<UBoxComponent>())
+			{
+				Test->AddError(FString::Printf(TEXT("Ръката минава през %s на %.0f см от дръжката"), *GetNameSafe(Hit.GetComponent()), Along));
+				return;
+			}
+		}
 	}
 
 	void LookAtConsole()
@@ -967,7 +992,7 @@ private:
 					Red += Lamp->IsEmergency() ? 1 : 0;
 				}
 			}
-			return Red == 3;
+			return Red == 7;
 		});
 		WalkTo(TEXT("пулта"), [] { return FVector(-2100.0, 0.0, 100.0); }, 60.f);
 		Check(TEXT("Пултът спира играча"), [] { return GetHero()->GetActorLocation().X > -2005.0 && GetHero()->GetActorLocation().X < -1990.0; });
@@ -992,11 +1017,23 @@ private:
 			Wait(1.0);
 		}
 
+		// Ръката: посяга, стиска и мести. Снима се и по средата.
+		Do(TEXT("поглед към лост Б"), [] { AimAt(GetReactor()->GetGripPart(1, false)->Bounds.Origin); });
+		Wait(0.3);
+		Do(TEXT("натиска E"), [] { SendKey(EKeys::E, IE_Pressed); });
+		Wait(0.2);
+		TakeShot(TEXT("83b_reaching"));
+		Do(TEXT("пуска E"), [] { SendKey(EKeys::E, IE_Released); });
+		Add(TEXT("ръката стиска"), [](double) { return GetHero()->GetWatch()->IsHolding(GetReactor()->GetLeverPivot(1)); }, 2.0);
+		TakeShot(TEXT("83c_holding_b"));
+		Add(TEXT("Б е на 0"), [](double) { return GetReactor()->GetLever(1) == 0; }, 2.0);
+		Add(TEXT("ръката се прибира сама"), [](double) { return GetHero()->GetWatch()->GetGrip() <= 0.f; }, 4.0);
+
 		// Прегряване: А 4, Б 0.
-		Lever(TEXT("Б"), false, 0);
 		Lever(TEXT("А"), true, 2);
 		Lever(TEXT("А"), true, 3);
 		Lever(TEXT("А"), true, 4);
+		TakeShot(TEXT("83d_holding_a"));
 		LookAtConsole();
 		Add(TEXT("аварийно спиране"), [](double) { return GetReactor()->IsBlocked(); }, 5.0);
 		Wait(0.8);
@@ -1015,6 +1052,7 @@ private:
 		{
 			Lever(TEXT("В"), true, Position);
 		}
+		TakeShot(TEXT("83e_holding_v"));
 		LookAtConsole();
 		Add(TEXT("всичко е в зелено"), [](double) { return GetReactor()->IsGreen() && GetReactor()->GetHold().Held > 5.f; }, 12.0);
 		TakeShot(TEXT("85_holding"));
@@ -1154,9 +1192,12 @@ private:
 
 	void BuildReactorSteps()
 	{
+		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 130.f); });
 		SkipTo(FVector(-1300.0, 0.0, 92.0), 4);
 		EnterReactor();
 		PlayPuzzle5(true);
+		StopRecording(TEXT("Reactor"));
 		WalkToTheConsole();
 	}
 

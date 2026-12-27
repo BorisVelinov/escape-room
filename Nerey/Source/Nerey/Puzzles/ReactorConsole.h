@@ -3,6 +3,7 @@
 #include "Puzzles/PuzzleBase.h"
 #include "ReactorConsole.generated.h"
 
+class UAudioComponent;
 class UBoxComponent;
 class ULabelComponent;
 class UMaterialInstanceDynamic;
@@ -78,8 +79,14 @@ public:
 	virtual FText GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const override;
 	virtual void Interact(ANereyCharacter& Player, UPrimitiveComponent* Part) override;
 
-	/** Една стъпка нагоре или надолу. false: лостът е в края, блокиран е или загадката е решена. */
+	/** Играчът посяга: лостът тръгва, щом ръката го стисне. Още натискания, докато се движи, се помнят. */
+	void ReachFor(ANereyCharacter& Player, int32 Lever, bool bUp);
+
+	/** Една стъпка веднага, без ръка. false: лостът е в края, блокиран е или загадката е решена. */
 	bool MoveLever(int32 Lever, bool bUp);
+
+	/** Около какво се върти лостът. Дръжката е на LeverGrip от него. */
+	USceneComponent* GetLeverPivot(int32 Lever) const { return LeverPivots[Lever]; }
 
 	int32 GetLever(int32 Lever) const { return Levers[Lever]; }
 	/** Къде е стрелката в момента. */
@@ -107,13 +114,31 @@ protected:
 	float MessageDelay = 6.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
-	TObjectPtr<USoundBase> LeverSound;
+	TArray<TObjectPtr<USoundBase>> LeverSounds;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> WarningSound;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> ShutdownSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> PowerSound;
+
+	/** Бръмченето на реактора: по-силно и по-високо с мощността. */
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> Hum;
+
+	/** Помпите следват лоста за охлаждане. */
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> Pumps;
+
+	/** Синьото сияние зад стъклото. Нулата му е като на пулта. */
+	UPROPERTY(VisibleAnywhere, Category = "Reactor")
+	TObjectPtr<UStaticMeshComponent> Core;
+
+	UPROPERTY(VisibleAnywhere, Category = "Reactor")
+	TArray<TObjectPtr<UPointLightComponent>> CoreLights;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -156,9 +181,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<ULabelComponent> Display;
 
-	/** Лампичка на батерия над уредите: в червената светлина зелените зони не се виждат. */
+	/** Лампички на батерия над уредите: в червената светлина зелените зони не се виждат. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UPointLightComponent> DeskLight;
+	TArray<TObjectPtr<UPointLightComponent>> DeskLights;
 
 private:
 	/** Лостовете или клапанът са сменени: стрелките тръгват към новите стойности. */
@@ -168,10 +193,27 @@ private:
 	void UpdateNeedles(float DeltaTime);
 	void UpdateLevers(float DeltaTime);
 	void UpdateScreens();
+	void UpdateHand(float DeltaTime);
+	void UpdateReactor(float DeltaTime);
+	void LetGo();
+	/** Натиснато от играча, но още неизпълнено: 1 нагоре, -1 надолу. */
+	int32 GetPlanned(int32 Lever) const;
 	FText GetDisplayText() const;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LampMaterials;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> CoreMaterial;
+
+	TWeakObjectPtr<ANereyCharacter> Operator;
+	int32 HandLever = INDEX_NONE;
+	TArray<int32> Steps;
+	/** Откога ръката чака: да стигне дръжката или да се прибере. */
+	float HandTime = 0.f;
+	int32 LastLeverSound = 0;
+	/** Мощността, която се чува и вижда зад стъклото. */
+	float CorePower = 0.f;
 
 	FReactorRule::FLevers Levers;
 	FReactorHold Hold;
