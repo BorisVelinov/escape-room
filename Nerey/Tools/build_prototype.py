@@ -111,7 +111,7 @@ def build_textures():
             files[f"T_{model}_{kind}"] = path
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
-                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm"):
+                 "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Access", "T_Access_arm", "T_Phone_View"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -125,6 +125,8 @@ def build_textures():
         elif kind.endswith("arm"):
             texture.set_editor_property("srgb", False)
             texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+        elif name == "T_Phone_View":
+            texture.set_editor_properties({"lod_group": unreal.TextureGroup.TEXTUREGROUP_UI, "compression_settings": unreal.TextureCompressionSettings.TC_EDITOR_ICON})
         save(texture)
 
 
@@ -188,6 +190,7 @@ SURFACES = {
     "Gunmetal": ("scuffed_cement", (0.1, 0.1, 0.105), 0.5, 1.0, 0.0, {"Normal": 0.12, "Dirt": 0.3, "Tiling": 6.0}),
     # Водата в трюма на коридора с пара
     "Bilge": ("scuffed_cement", (0.006, 0.0075, 0.0065), 0.1, 0.0, 0.0, {"Normal": 0.05, "Dirt": 0.2, "Tiling": 0.6}),
+    "PhoneShell": ("scuffed_cement", (0.018, 0.019, 0.042), 0.5, 0.0, 0.0, {"Normal": 0.1, "Dirt": 0.2, "Tiling": 10.0}),
     # Дихателният апарат и помощник-капитанът
     "Breather": ("green_metal_rust", (0.42, 0.24, 0.02), 0.8, 0.0, 0.16, {"Tiling": 1.5}),
     "OfficerCloth": ("denim_fabric_05", (0.014, 0.018, 0.03), 1.0, 0.0, 0.0, {"Tiling": 5.0}),
@@ -558,6 +561,12 @@ def build_reactor_materials():
     instance("MI_Reactor", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Reactor", "ARM": "Textures/T_Reactor_arm"})
 
 
+def build_access_materials():
+    """Телефонът, картата и ключалката на реактора."""
+    instance("MI_Access", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Access", "ARM": "Textures/T_Access_arm"})
+    surface_instance("PhoneShell")
+
+
 def smoke_material():
     """Меко облаче дим, осветено от лампите. Плътността и шарката идват от всяко облаче."""
     g = Graph("M_Smoke")
@@ -667,6 +676,7 @@ def build_materials():
     build_radio_materials()
     build_passage_materials()
     build_reactor_materials()
+    build_access_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
     instance("MI_WarmGlow", asset("Materials/M_Glow"), None, {"Color": (1.0, 0.68, 0.36)}, {"Glow": 6.0})
@@ -814,6 +824,7 @@ LOGBOOK = """Ден 58
 TELEGRAM = "ДЕФЕКТЪТ Е ИЗВЕСТЕН.\nИЗКЛЮЧВАНЕТО СЕ ЗАБРАНЯВА.\nЦЕРБЕР ОСТАВА АКТИВЕН."
 # Пет знака за всяка цифра. Същото правило е в MorseCode.cpp, а тестът ги сравнява.
 MORSE = [" ".join("−" if d == 0 or (k >= d if d <= 5 else k < d - 5) else "·" for k in range(5)) for d in range(10)]
+PHONE_NOTE = "Екранът е счупен. Буквите по копчетата се четат."
 CLUE = "Кодът е денят, в който „Нерей“ за пръв път докосна водата."
 # Легналите предмети се изправят за картинката: (pitch, yaw, roll).
 FACE_UP = (-68, 0, 0)
@@ -822,16 +833,17 @@ ICON_TURN = {
     "DA_Safe_Note": (0, 10, 0), "DA_Cook_Note": (0, 12, 0), "DA_Chess_Note": (0, -12, 0), "DA_Screwdriver": (10, 240, 35), "DA_Wrench": (0, -78, 35),
     "DA_Cigarette_Case": (-55, 25, 0), "DA_Medical_Box": (-52, 14, 0), "DA_Oil_Can": (-12, 115, 0), "DA_Medical_Tape": (-30, 20, 0),
     "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20),
-    "DA_Tape": (0, 22, 0), "DA_Telegram": (0, 10, 0)}
+    "DA_Tape": (0, 22, 0), "DA_Tape_2": (0, 22, 0), "DA_ReactorCard": (0, 18, 0), "DA_Phone": (0, 24, 0), "DA_Telegram": (0, 10, 0)}
 
 
 def build_items():
-    def item(name, title, kind, value, label, mesh, about, document="", material=None):
+    def item(name, title, kind, value, label, mesh, about, document="", material=None, picture=None):
         data = create(f"Items/{name}", unreal.ItemDefinition, unreal.DataAssetFactory())
         icon = f"{ROOT}/Icons/T_Icon_{name[3:]}"
         pitch, yaw, roll = ICON_TURN.get(name, (-14, 24, 0))
         data.set_editor_properties({
             "display_name": title, "kind": kind, "value": value, "label": label, "mesh": asset(f"Models/{mesh}"), "description": about, "document": document,
+            "picture": asset(f"Textures/{picture}") if picture else None,
             "material": asset(f"Materials/{material}") if material else None, "mesh_scale": unreal.Vector(1, 1, 1), "label_offset": 2.12 if kind == "Fuse" else 0.0,
             "icon": unreal.load_asset(icon) if EAL.does_asset_exist(icon) else None, "icon_rotation": unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)})
         save(data)
@@ -844,6 +856,9 @@ def build_items():
     item("DA_Safe_Note", "Бележка до сейфа", "Document", 0, "", "SM_Safe_Note", "Написана на ръка. Беше забодена до сейфа.", CLUE)
     item("DA_Telegram", "Телеграма от щаба", "Document", 0, "", "SM_Telegram", "Беше на бюрото в радиорубката.", TELEGRAM)
     item("DA_Tape", "Лента „Ден 70. Капитанът“", "Tape", 0, "", "SM_Tape", "Магнитна лента. Надписът е на ръка.")
+    item("DA_Tape_2", "Лента „Реакторът. Капитанът“", "Tape", 0, "", "SM_Tape_2", "Втора магнитна лента. Почеркът е същият.")
+    item("DA_ReactorCard", "Карта за реактора", "Card", 0, "", "SM_Reactor_Card", "Служебна карта. Четецът е до вратата на реактора.")
+    item("DA_Phone", "Стар телефон", "Document", 0, "", "SM_Phone", "Екранът е счупен и не светва. Копчетата се четат.", PHONE_NOTE, picture="T_Phone_View")
     item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch", "")
     for name, title, about, mesh, _, _, _, document in DECOYS:
         item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
@@ -1151,6 +1166,8 @@ def build_ui():
         "brush_color": color(0.62, 0.56, 0.42), "padding": unreal.Margin(70, 46, 70, 40)})
     column = document.add("Column", unreal.VerticalBox, page)
     document.text("TitleText", column, "Дневник", 34, (0.05, 0.04, 0.03), slot={"horizontal_alignment": CENTER})
+    # Снимката се показва само при предмет с Picture.
+    document.add("PictureImage", unreal.Image, column, None, {"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 18, 0, 0)})
     body = document.text("BodyText", column, "", 25, (0.05, 0.04, 0.03), center=False, bold=False,
                          slot={"padding": unreal.Margin(0, 26, 0, 30)})
     body.set_editor_property("wrap_text_at", 860.0)
@@ -1246,7 +1263,11 @@ def build_radio_blueprints():
     lines = list(cdo.get_editor_property("lines"))
     for i, line in enumerate(lines, 1):
         line.set_editor_property("sound", asset(f"Audio/S_Captain_{i}"))
+    second = list(cdo.get_editor_property("second_lines"))
+    for i, line in enumerate(second, 1):
+        line.set_editor_property("sound", asset(f"Audio/S_Captain_B_{i}"))
     cdo.set_editor_properties({
+        "second_lines": second, "second_item": asset("Items/DA_Tape_2"),
         "lines": lines, "tape_item": asset("Items/DA_Tape"), "dot_sound": asset("Audio/S_Morse_Dot"), "dash_sound": asset("Audio/S_Morse_Dash"),
         "button_sound": asset("Audio/S_Tape_Key"), "knob_sound": asset("Audio/S_Knob"), "tape_sound": asset("Audio/S_Tape_Insert")})
     cdo.get_editor_property("noise").set_editor_property("sound", asset("Audio/S_Tape_Noise"))
@@ -1269,6 +1290,22 @@ def build_radio_blueprints():
     cdo.set_editor_property("static_sound", asset("Audio/S_Radio_Static"))
     shape_up(cdo.get_editor_property("body"), "SM_Radio_Set", (0, 0, 0))
     cdo.get_editor_property("display").set_material(0, screen)
+    finish_blueprint(bp)
+
+
+def build_lock_blueprint():
+    """Ключалката на реактора: модели от access.py върху частите от C++."""
+    bp, cdo = blueprint("BP_ReactorLock", unreal.ReactorLock)
+    cdo.set_editor_properties({"card_item": asset("Items/DA_ReactorCard"), "key_sound": asset("Audio/S_Terminal_Key"), "card_sound": asset("Audio/S_Terminal_Ok"),
+                               "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok")})
+    shape_up(cdo.get_editor_property("body"), "SM_Reactor_Lock", (0, 0, 0))
+    shape_up(cdo.get_editor_property("reader"), "SM_Reactor_Lock_Reader")
+    shape_up(cdo.get_editor_property("lamp"), "SM_Pilot_Glass")
+    for key in cdo.get_editor_property("keys"):
+        shape_up(key, "SM_Reactor_Lock_Key")
+    # Буквите светят слабо: в ракетния отсек още няма ток.
+    for screen in [cdo.get_editor_property("display"), *cdo.get_editor_property("key_labels")]:
+        screen.set_material(0, asset("Materials/M_Screen"))
     finish_blueprint(bp)
 
 
@@ -1351,6 +1388,7 @@ def build_blueprints():
 
     build_radio_blueprints()
     build_reactor_blueprint()
+    build_lock_blueprint()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1603,6 +1641,8 @@ def build_radio_room():
     place(bp_class("BP_RadioStation"), "Radio_Station", (2246, back, top), (0, -90, 0), "Radio")
     place(bp_class("BP_TapeRecorder"), "Tape_Recorder", (2352, back, top), (0, -90, 0), "Radio")
     lay("DA_Telegram", (2292, 80, top), (90, -82, 0))
+    # Старият телефон е пред слушалките, с лице нагоре.
+    lay("DA_Phone", (2322, 86, top), (90, -76, 0))
     table = "\n".join(f"{digit}    {MORSE[digit]}" for digit in range(10))
     sign("Morse_Table", (2300, 116.6, 152), -90, "SM_Morse_Table", table, "Морзов код", table)
     ambient("Radio_Idle_Sound", "S_Radio_Idle", (2246, 96, 90))
@@ -1754,7 +1794,9 @@ def build_missile_room():
     for name in ("Missile_Walls", "Missile_Floor", "Missile_Shafts", "Grille", "Missile_Console"):
         model(f"SM_{name}", folder="Missile")
     heavy_door("Missile_Door", x1 + passage.THICK, sum(passage.SIDE[:2]) / 2, passage.THICK, aft=True)
-    heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, opens_after_puzzle=4, locked_text="Заключена. Няма ток.")
+    reactor_door = heavy_door("Reactor_Door", x0, 0, passage.THICK, aft=True, locked=True, unlock_delay=1.2, locked_text="Заключена. Трябват карта и дума на таблото.")
+    lock = place(bp_class("BP_ReactorLock"), "Reactor_Lock", (x0, -104, 132), folder="Missile")
+    lock.set_editor_property("receivers", [reactor_door])
     grille = door("Grille_Door", (passage.GRILLE_DOOR[0], passage.GRILLE[2] - 6, 0), "SM_Grille_Door", yaw=-90, leaf=(-6, 0, 0), locked=True, opens_after_puzzle=5, open_angle=-90.0, open_duration=1.4, unlock_delay=5.0,
          open_sound=asset("Audio/S_Locker"), locked_text="Заключена. Няма ток.")
     hatch("Ballast_Hatch", (-1370, -400, 0), 0, 6, "Люкът към баласта е заключен.")
@@ -1855,6 +1897,9 @@ def build_cabinets():
     for name, _, _, _, cabinet, (right, inside), turn, _ in DECOYS:
         put(name, cabinet, right, inside, turn)
     put("DA_Tape", "Radio_Drawer_2", 0, 14, (90, 15, 0))
+    # За вратата на реактора: картата е горе, втората лента долу.
+    put("DA_ReactorCard", "Radio_Drawer_1", 2, 13, (90, 12, 0))
+    put("DA_Tape_2", "Radio_Drawer_3", 0, 14, (90, -10, 0))
     with moved(ELECTRICAL):
         x, y, z = CRATE["center"]
         lid = door("Crate_Lid", (x + 25.4, y + 1.8, z + 22.7), "SM_Case_Lid", yaw=CRATE["yaw"] + 90, lid=True, open_angle=98.0, open_duration=1.0, blocks_player=False, **metal)
@@ -1997,7 +2042,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

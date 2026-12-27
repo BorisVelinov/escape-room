@@ -87,6 +87,7 @@ namespace
 		{ TEXT("2_breather"), FVector(-250.0, 10.0, -210.0), FVector(-190.0, -66.0, -292.0) },
 		{ TEXT("q_bridge_hatch"), FVector(2580.0, 40.0, 90.0), FVector(2690.0, -40.0, 235.0) },
 		{ TEXT("u_missile_reactor"), FVector(-1320.0, 20.0, 90.0), FVector(-1660.0, 0.0, 130.0) },
+		{ TEXT("u_missile_lock"), FVector(-1575.0, -95.0, 90.0), FVector(-1660.0, -104.0, 135.0) },
 		{ TEXT("v_reactor"), FVector(-1760.0, 60.0, 90.0), FVector(-2100.0, 0.0, 130.0) },
 		{ TEXT("v_reactor_console"), FVector(-1995.0, 0.0, 90.0), FVector(-2080.0, 0.0, 108.0) },
 		{ TEXT("v_reactor_levers"), FVector(-2000.0, 45.0, 90.0), FVector(-2060.0, 45.0, 85.0) },

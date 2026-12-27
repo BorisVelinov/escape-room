@@ -292,7 +292,7 @@ void ANereyPlayerController::ShowEnding(EEnding Ending, bool bLaunchStopped)
 	}
 }
 
-void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body)
+void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body, UTexture2D* Picture)
 {
 	if (Screen || !DocumentClass)
 	{
@@ -300,7 +300,7 @@ void ANereyPlayerController::ShowDocument(const FText& Title, const FText& Body)
 	}
 	CloseDocument();
 	Document = CreateWidget<UDocumentWidget>(this, DocumentClass);
-	Document->Setup(Title, Body);
+	Document->Setup(Title, Body, Picture);
 	Document->AddToViewport(5);
 	UpdateFreeze();
 }
@@ -311,7 +311,7 @@ void ANereyPlayerController::ReadSelected()
 	const UItemDefinition* Item = Hero ? Hero->GetInventory()->GetSelected() : nullptr;
 	if (Item && !Item->Document.IsEmpty())
 	{
-		ShowDocument(Item->DisplayName, Item->Document);
+		ShowDocument(Item->DisplayName, Item->Document, Item->Picture);
 	}
 }
 

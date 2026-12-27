@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+from access import build_access  # noqa: E402
 from cabin import build_cabin  # noqa: E402
 from passage import build_passage  # noqa: E402
 from props import build_props  # noqa: E402
@@ -37,7 +38,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio() + build_passage() + build_reactor()]
+    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio() + build_passage() + build_reactor() + build_access()]
     # Одеялото е симулация и отнема половин минута, затова се прави само когато трябва.
     if any(re.search(only, name) for name in STORY):
         objects += build_story()

@@ -21,7 +21,7 @@ struct NEREY_API FHintRule
 
 /**
  * Подсказките на часовника. Играчът ги иска сам с H. Времето без напредък тече с общия таймер, затова паузата не се брои.
- * Напредък е всяка стъпка от списъка: намерени бушони, решена загадка, отключена врата, сложена лента, влизане при реактора.
+ * Напредък е всяка стъпка от списъка: намерени бушони, решена загадка, отключена врата, сложена лента, взета карта за реактора, позната дума.
  */
 UCLASS()
 class NEREY_API UHintSubsystem : public UTickableWorldSubsystem
@@ -30,7 +30,7 @@ class NEREY_API UHintSubsystem : public UTickableWorldSubsystem
 
 public:
 	/** Стъпките по реда на играта. */
-	enum class EStep : uint8 { FindFuses, FusePanel, SafeCode, AccessCard, Valves, Tape, Morse, ReachReactor, HoldReactor, MissileRoom, Count };
+	enum class EStep : uint8 { FindFuses, FusePanel, SafeCode, AccessCard, Valves, Tape, Morse, ReactorCard, ReactorWord, HoldReactor, MissileRoom, Count };
 
 	/** Играчът иска подсказка. bMore: вече гледа една и иска следващата. */
 	void Ask(bool bMore);

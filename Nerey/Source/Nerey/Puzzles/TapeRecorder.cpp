@@ -19,6 +19,8 @@ namespace
 {
 	/** Празна лента преди първата дума и преди кода. */
 	constexpr double TapeLeadIn = 1.0;
+	/** Тишина, преди втората лента да се повтори. */
+	constexpr double TapeRepeatPause = 4.0;
 	/** Копчето сочи нагоре на позиция 3. */
 	constexpr float KnobStepAngle = 50.f;
 	/** Градуси в секунда. Почти празната ролка се върти по-бързо. */
@@ -49,6 +51,17 @@ ATapeRecorder::ATapeRecorder()
 	Lines[0].Text = LOCTEXT("TapeLine1", "ЦЕРБЕР слуша гласовете ни.");
 	Lines[1].Text = LOCTEXT("TapeLine2", "Затова ще го кажа на стария език.");
 	Lines[1].Duration = 3.5f;
+
+	// Групите са думата от ReactorLock, набрана на телефон с копчета. Между тях има време да се запишат.
+	const struct { FText Text; float Duration; } Cipher[] = {
+		{ LOCTEXT("TapeCipher1", "Кодът за вратата на реактора е:"), 3.2f }, { INVTEXT("6"), 3.f }, { INVTEXT("6 6 6"), 4.f }, { INVTEXT("7 7 7"), 4.f }, { INVTEXT("3 3"), 4.f },
+		{ LOCTEXT("TapeCipher6", "Кодът не са точно тези числа, а шифър."), 3.8f }, { LOCTEXT("TapeCipher7", "Може да бъде разгадан с всеки телефон с копчета."), 4.5f } };
+	for (const auto& One : Cipher)
+	{
+		FTapeLine& Line = SecondLines.AddDefaulted_GetRef();
+		Line.Text = One.Text;
+		Line.Duration = One.Duration;
+	}
 
 	// Стои на бюрото и гледа по +X. Нулата е средата на гърба му долу.
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
@@ -125,11 +138,7 @@ void ATapeRecorder::BeginPlay()
 	ButtonPlace = PlayButton->GetRelativeLocation();
 
 	Message = FMorseMessage(Digits);
-	MorseStart = 2.0 * TapeLeadIn;
-	for (const FTapeLine& Line : Lines)
-	{
-		MorseStart += Line.GetLength();
-	}
+	SetTape(Loaded);
 }
 
 UPrimitiveComponent* ATapeRecorder::GetBodyPart() const { return Body; }
@@ -142,10 +151,14 @@ FText ATapeRecorder::GetInteractionPrompt(const ANereyCharacter& Player, const U
 	{
 		return FText::Format(LOCTEXT("TapeFilter", "Филтър {0} от {1}: завърти"), Filter, FTapeFilter::Positions);
 	}
-	if (!bHasTape)
+	const UItemDefinition* Next = GetTapeItem(FindTape(Player));
+	if (!HasTape())
 	{
-		return TapeItem && Player.GetInventory()->Contains(TapeItem)
-			? FText::Format(LOCTEXT("TapeInsert", "Сложи: {0}"), TapeItem->DisplayName) : LOCTEXT("TapeEmpty", "Магнетофонът е празен");
+		return Next ? FText::Format(LOCTEXT("TapeInsert", "Сложи: {0}"), Next->DisplayName) : LOCTEXT("TapeEmpty", "Магнетофонът е празен");
+	}
+	if (Part != PlayButton && Next)
+	{
+		return FText::Format(LOCTEXT("TapeSwap", "Смени лентата с: {0}"), Next->DisplayName);
 	}
 	if (Part == PlayButton)
 	{
@@ -160,28 +173,60 @@ void ATapeRecorder::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 	{
 		TurnFilter();
 	}
-	else if (!bHasTape)
-	{
-		InsertTape(Player);
-	}
-	else if (Part == PlayButton)
+	else if (HasTape() && Part == PlayButton)
 	{
 		SetPlaying(!bPlaying);
+	}
+	else
+	{
+		InsertTape(Player);
 	}
 }
 
 void ATapeRecorder::InsertTape(ANereyCharacter& Player)
 {
-	if (TapeItem && Player.GetInventory()->Remove(TapeItem))
+	const int32 Tape = FindTape(Player);
+	if (Tape > 0 && Player.GetInventory()->Remove(GetTapeItem(Tape)))
 	{
-		SetTape(true);
+		if (bPlaying)
+		{
+			SetPlaying(false);
+		}
+		// Старата лента се връща у играча: нищо не се губи.
+		Player.GetInventory()->Add(GetTapeItem(Loaded));
+		SetTape(Tape);
 		UGameplayStatics::PlaySoundAtLocation(this, TapeSound, Body->GetComponentLocation());
 	}
 }
 
-void ATapeRecorder::SetTape(bool bInserted)
+int32 ATapeRecorder::FindTape(const ANereyCharacter& Player) const
 {
-	bHasTape = bInserted;
+	const UInventoryComponent* Inventory = Player.GetInventory();
+	int32 Found = 0;
+	for (const int32 Tape : { 2, 1 })
+	{
+		const UItemDefinition* Item = GetTapeItem(Tape);
+		if (Item && Tape != Loaded && Inventory->Contains(Item))
+		{
+			Found = Tape;
+			if (Inventory->GetSelected() == Item)
+			{
+				break;
+			}
+		}
+	}
+	return Found;
+}
+
+void ATapeRecorder::SetTape(int32 Tape)
+{
+	Loaded = Tape;
+	MorseStart = 2.0 * TapeLeadIn;
+	for (const FTapeLine& Line : GetLines())
+	{
+		MorseStart += Line.GetLength();
+	}
+	const bool bInserted = HasTape();
 	for (UStaticMeshComponent* Reel : Reels)
 	{
 		Reel->SetVisibility(bInserted);
@@ -191,14 +236,14 @@ void ATapeRecorder::SetTape(bool bInserted)
 
 void ATapeRecorder::SaveState(FActorRecord& Record) const
 {
-	Record.Numbers = { bHasTape ? 1 : 0, Filter };
+	Record.Numbers = { Loaded, Filter };
 }
 
 void ATapeRecorder::LoadState(const FActorRecord& Record)
 {
 	if (Record.Numbers.Num() == 2)
 	{
-		SetTape(Record.Numbers[0] != 0);
+		SetTape(FMath::Clamp(Record.Numbers[0], 0, 2));
 		Filter = FMath::Clamp(Record.Numbers[1], 1, FTapeFilter::Positions);
 		KnobAxis->SetRelativeRotation(FRotator(0.0, 0.0, -KnobAngle(Filter)));
 	}
@@ -237,9 +282,9 @@ void ATapeRecorder::TurnFilter()
 int32 ATapeRecorder::FindLine(double Time) const
 {
 	double Start = TapeLeadIn;
-	for (int32 Index = 0; Index < Lines.Num(); ++Index)
+	for (int32 Index = 0; Index < GetLines().Num(); ++Index)
 	{
-		const double End = Start + Lines[Index].GetLength();
+		const double End = Start + GetLines()[Index].GetLength();
 		if (Time >= Start && Time < End)
 		{
 			return Index;
@@ -252,7 +297,7 @@ int32 ATapeRecorder::FindLine(double Time) const
 FText ATapeRecorder::GetSpokenLine() const
 {
 	const int32 Line = bPlaying ? FindLine(PlayTime) : INDEX_NONE;
-	return Line == INDEX_NONE ? FText::GetEmpty() : Lines[Line].Text;
+	return Line == INDEX_NONE ? FText::GetEmpty() : GetLines()[Line].Text;
 }
 
 void ATapeRecorder::UpdateSound(float DeltaTime)
@@ -304,6 +349,11 @@ void ATapeRecorder::Tick(float DeltaTime)
 		return;
 	}
 	PlayTime += DeltaTime;
+	if (HasSecondTape() && PlayTime > MorseStart + TapeRepeatPause)
+	{
+		PlayTime = 0.0;
+		LastLine = INDEX_NONE;
+	}
 	UpdateSound(DeltaTime);
 	SpinReels(DeltaTime);
 
@@ -311,15 +361,19 @@ void ATapeRecorder::Tick(float DeltaTime)
 	if (Line != LastLine)
 	{
 		LastLine = Line;
-		if (Line != INDEX_NONE && Lines[Line].Sound)
+		if (Line != INDEX_NONE && GetLines()[Line].Sound)
 		{
-			Voice->SetSound(Lines[Line].Sound);
+			Voice->SetSound(GetLines()[Line].Sound);
 			Voice->Play();
 		}
 	}
 	const FText Spoken = GetSpokenLine();
 	ShowSubtitle(Spoken.IsEmpty() ? Spoken : FText::Format(LOCTEXT("TapeSubtitle", "Капитанът: {0}"), Spoken));
 
+	if (HasSecondTape())
+	{
+		return;
+	}
 	const double MorseTime = GetMorseTime();
 	const int32 Mark = Message.FindMark(MorseTime);
 	if (Mark != LastMark)

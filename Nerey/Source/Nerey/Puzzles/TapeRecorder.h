@@ -50,7 +50,10 @@ public:
 	virtual void SaveState(FActorRecord& Record) const override;
 	virtual void LoadState(const FActorRecord& Record) override;
 
-	bool HasTape() const { return bHasTape; }
+	bool HasTape() const { return Loaded > 0; }
+	/** Втората лента: телефонният шифър за вратата на реактора. */
+	bool HasSecondTape() const { return Loaded == 2; }
+	UItemDefinition* GetSecondItem() const { return SecondItem; }
 	bool IsPlaying() const { return bPlaying; }
 	bool IsLampOn() const { return bLampOn; }
 	/** От 1 до 5. */
@@ -77,6 +80,13 @@ protected:
 	/** Лентата, която се слага. */
 	UPROPERTY(EditAnywhere, Category = "Puzzle")
 	TObjectPtr<UItemDefinition> TapeItem;
+
+	/** Втората лента: само глас, който се повтаря. */
+	UPROPERTY(EditAnywhere, Category = "Puzzle")
+	TArray<FTapeLine> SecondLines;
+
+	UPROPERTY(EditAnywhere, Category = "Puzzle")
+	TObjectPtr<UItemDefinition> SecondItem;
 
 	/** По-далеч от това субтитрите не се показват, в сантиметри. */
 	UPROPERTY(EditAnywhere, Category = "Puzzle")
@@ -144,7 +154,12 @@ protected:
 private:
 	void AddLabel(const TCHAR* Name, const FText& Text, const FVector& Place, const FVector2D& Size, float Font);
 	void InsertTape(ANereyCharacter& Player);
-	void SetTape(bool bInserted);
+	/** 0: празен, 1: първата лента, 2: втората. */
+	void SetTape(int32 Tape);
+	/** Коя лента от инвентара ще се сложи: избраната, иначе първата, която не е вътре. 0: няма. */
+	int32 FindTape(const ANereyCharacter& Player) const;
+	UItemDefinition* GetTapeItem(int32 Tape) const { return Tape == 1 ? TapeItem : Tape == 2 ? SecondItem : nullptr; }
+	const TArray<FTapeLine>& GetLines() const { return HasSecondTape() ? SecondLines : Lines; }
 	void SetPlaying(bool bPlay);
 	void TurnFilter();
 	/** Кое изречение е на това време или INDEX_NONE. */
@@ -166,7 +181,7 @@ private:
 	int32 LastLine = INDEX_NONE;
 	int32 LastMark = INDEX_NONE;
 	int32 Filter = 1;
-	bool bHasTape = false;
+	int32 Loaded = 0;
 	bool bPlaying = false;
 	bool bLampOn = false;
 };

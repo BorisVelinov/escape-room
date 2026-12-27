@@ -183,6 +183,15 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Билд Shipping | `check_shipping.py`: предупреждение, меню, интро, събуждане, часовник, ходене, пауза. `check_launch.py`: 0 замръзвания от 8 |
 | Не е проверено | игра от човек, загадка 5 в самия Shipping (в него няма тестове), друг компютър, цели 60 минути |
 
+Вратата на реактора (27.12.2026), в билд Development, извън редактора:
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 24 от 24. Новият `Nerey.Puzzle5.Lock`: цифрите от лентата, набрани на телефона, дават думата на таблото; без карта не работи; смяна на лентите; запис |
+| Цялата игра | `Nerey.Playthrough` 90 FPS средно, 66 за най-бавния 1%; минават и `Menu`, `Cabinets`, `Intro`, `Steam`, `Watch`, `Radio`, `Reactor`. След това е сменен само размерът на снимката на телефона и са повторени `Nerey.Radio` и новият билд |
+| Втората лента | гласът е с около 14 dB над шума, колкото на първата |
+| Билд Shipping | `check_shipping.py` минава, `check_launch.py`: 0 замръзвания от 8. Старите записи не могат да се заредят: има нови предмети |
+| Не е проверено | игра от човек, разбира ли се шифърът, новите реплики не са слушани от човек |
+
 ### Място в Git LFS
 Безплатният лимит на GitHub е 10 GB място и 10 GB трафик на месец ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
 | Какво | Колко |
@@ -200,7 +209,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 27.12.2026, 02:01). Не иска Unreal:
+Пускане на играта (най-новият билд, 27.12.2026, 03:46). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -227,6 +236,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/Tools/models/radio.py`, `radio_signs.py`, `radio_layout.py` | радиорубката: апарати, мебели, надписи |
 | `Nerey/Tools/models/passage.py`, `passage_signs.py`, `passage_layout.py` | стълбището, тамбурът, обходният проход, ракетният отсек, табелите на отсеците |
 | `Nerey/Tools/models/reactor.py`, `reactor_signs.py`, `reactor_layout.py` | реакторният отсек: зала, стъкло, реактор, пулт, скали |
+| `Nerey/Tools/models/access.py`, `access_signs.py`, `access_layout.py`, `phone_view.py` | старият телефон, картата и таблото на реактора, снимката на телефона отблизо |
 | `Nerey/Tools/models/fittings.py` | общи инсталации за коридори и зали: скари с кабели, кутии, вентили, пожарогасители, уреди |
 | `Nerey/Tools/models/story.py` | дихателният апарат, помощник-капитанът, люковете |
 | `Nerey/Tools/make_layout.py` | схемите в docs/layout и проверка дали всичко се побира в корпуса |
@@ -263,6 +273,8 @@ Unreal Editor се отваря, C++ проектът се компилира и
 ### Бързо стигане до загадка 5
 Първо загадки 1 до 4 (горе), после обходният проход, вратата на ракетния отсек и вратата на реактора срещу шахтите. Всеки запис след загадка 4 от същата подредба стига дотам направо: „Продължи“ в менюто.
 
+До вратата: вземи картата (горното чекмедже на бюрото в радиорубката), опри я на таблото и набери MORE.
+
 Решението е Б на 4, А на 4, В на 3. Щом клапанът откаже, В на 5.
 
 ### Как се настройва реакторът
@@ -280,7 +292,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Кога светва всяка лампа | `solved_delay` | `build_reactor()` и `build_missile_room()` в `build_prototype.py` |
 | Кога се отваря решетката | `unlock_delay` 5 сек | `Grille_Door` в `build_missile_room()` |
 | Кога идва съобщението на ЦЕРБЕР | `MessageDelay` 6 сек | `ReactorConsole.h` |
-| Какво отваря вратата на реактора | `opens_after_puzzle` 4 | `Reactor_Door` в `build_missile_room()` |
+| Думата за вратата на реактора | `Word` MORE | `ReactorLock.h` |
+
+Смяна на думата: `Word` в `ReactorLock.h`, цифрите `Cipher` в `TapeRecorder.cpp`, репликите `S_Captain_B_*` в `make_voice.py` (после `make_voice.py Captain_B` и стъпка `sounds`) и подсказката `Hint5c3`. Тестът `Nerey.Puzzle5.Lock` пада, ако цифрите и думата не съвпадат.
 
 ### Как се настройва магнетофонът
 | Какво | Стойност | Къде |
@@ -404,8 +418,12 @@ uv run --with pillow --with numpy python Nerey\Tools\models\passage_signs.py "C:
 uv run --with pillow --with numpy python Nerey\Tools\models\reactor_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
 ```
 ```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\access_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
+```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
+След промяна на телефона и снимката му отблизо: същата команда с `phone_view.py`.
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
@@ -443,7 +461,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `access_materials` за телефона и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -485,11 +503,13 @@ Claude Code вече чете записа, но се свързва само п
 - [ ] Авторът казва за загадка 4: чува ли се капитанът, ясен ли е кодът на позиция 4, лампичката, трудността.
 - [ ] Само ако авторът каже, че кодът още е труден: по-бавен код или знаците да се изписват на магнетофона. Това сменя дизайна и иска неговото „да“.
 - [ ] При следваща промяна по нивото: пак `check_layout.py` и `Nerey.Cabinets`.
-- [ ] Авторът да отговори на въпроси 3, 7, 8, 9 и 10 в [GDD.md](GDD.md). За загадка 5 са важни 8 (какво отваря вратата му) и 10 (мощност 60 е на ръба).
+- [ ] Авторът да отговори на въпроси 3, 7, 9 и 10 в [GDD.md](GDD.md). За загадка 5 е важен 10 (мощност 60 е на ръба).
 - [ ] Авторът да каже за: името си в „Автори“, клавиша H, силата на алармата според времето, текстовете на интрото и краищата, камуфлаж и за помощник-капитана, червената лампа зад парата.
 - [ ] По желание: точното място в Git LFS за целия профил, в GitHub > Settings > Billing.
 - [x] Загадка 5, етап А: с прости форми.
 - [x] Загадка 5, етап Б: вид, звук, ръка върху лостовете, обходният проход, билд.
+- [x] Вратата на реактора се отваря с карта и дума.
+- [ ] Авторът казва за вратата на реактора: ясен ли е шифърът, чува ли се втората лента, думата MORE.
 - [ ] Авторът казва за загадка 5: ръката, силата на бръмченето и сигнала, сиянието, трудността.
 
 ## Известни проблеми
@@ -503,6 +523,7 @@ Claude Code вече чете записа, но се свързва само п
 - **Героят се събужда в мрак, под пода:** предмет със сблъсък допира мястото на `Player_Start` и го избутва. Направи предмета само за гледане (`solid=False`) или го отдалечи. Проверява го тестът `Nerey.Intro`.
 - **Играчът опира в празен отвор на врата:** моделът е голям и сблъсъкът му идва от опростеното копие на Nanite. Добави началото на името в `EXACT` в `build_prototype.py` и пусни стъпка `models`. В какво опира играчът, пише в лога на теста: `stopped at`.
 - **Коридор с много лампи е бавен:** сенките са най-скъпи там, където лампите се застъпват. Намали `attenuation_radius` на лампите (виж `build_steam_hall`).
+- **Картинка в инвентара е розова мрежа:** снета е, преди материалът да се е сглобил. Пусни `Nerey.Icons` пак.
 - **Табела на стена е огледална:** при `aft()` и `starboard()` оста a сочи наляво за гледащия. `plaque()` в `reactor.py` я обръща сама.
 - **Парата е плътна сива стена:** твърде голяма плътност (последното число в `FSteamLook`). Валмата се виждат само докато не са напълно непрозрачни.
 - **Надпис върху тръба се къса:** тръбата е с криви (`pipes_right`) и излиза през него. Дебелите тръби са прави.

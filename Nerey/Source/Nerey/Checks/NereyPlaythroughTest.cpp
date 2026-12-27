@@ -42,6 +42,7 @@
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
 #include "Puzzles/ReactorConsole.h"
+#include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
@@ -168,6 +169,11 @@ namespace
 	AHingedDoor* GetReactorDoor()
 	{
 		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, -1683.0, 10.0); });
+	}
+
+	AReactorLock* GetLock()
+	{
+		return FindActor<AReactorLock>([](AReactorLock&) { return true; });
 	}
 
 	AReactorConsole* GetReactor()
@@ -846,7 +852,97 @@ private:
 			const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds();
 			return GetPhase() == EGamePhase::Playing && FMath::Abs(Spent - (FPlatformTime::Seconds() - SavedClock)) < 0.2;
 		});
+		FindReactorWord();
 		Do(TEXT("край на радиорубката"), [this] { bRadioPart = false; });
+	}
+
+	/** Картата, втората лента и телефонът: по тях се познава думата за вратата на реактора. */
+	void FindReactorWord()
+	{
+		const auto Drawer = [](double Z)
+		{
+			return [Z] { return FindActor<AHingedDoor>([Z](AHingedDoor& D) { return D.GetActorLocation().X > 2150.0 && D.GetActorLocation().X < 2300.0 && FMath::IsNearlyEqual(D.GetActorLocation().Z, Z, 5.0); }); };
+		};
+		const auto Toggle = [this](const FString& Name, TFunction<AHingedDoor*()> Get)
+		{
+			Use(Name, [Get] { return Get()->GetLeaf()->GetComponentLocation(); }, [Get](UPrimitiveComponent* Part) { return Part->GetOwner() == Get(); });
+			Wait(1.0);
+		};
+		const auto AtDrawers = [] { return FVector(2212.0, 0.0, 100.0); };
+		WalkTo(TEXT("чекмеджетата"), AtDrawers, 12.f);
+		// Средното още е отворено от първата лента и закрива долното.
+		Do(TEXT("затваря средното чекмедже, ако е отворено"), [] { if (GetTapeDrawer()->IsOpen()) { GetTapeDrawer()->Interact(*GetHero(), nullptr); } });
+		Wait(1.0);
+		Toggle(TEXT("долното чекмедже"), Drawer(18.0));
+		PickUp(TEXT("DA_Tape_2"), TEXT("63_second_tape"));
+		Toggle(TEXT("долното чекмедже пак"), Drawer(18.0));
+		Toggle(TEXT("горното чекмедже"), Drawer(60.0));
+		PickUp(TEXT("DA_ReactorCard"), TEXT("64_reactor_card"));
+		WalkTo(TEXT("бюрото"), [] { return FVector(2322.0, 8.0, 100.0); }, 10.f);
+		PickUp(TEXT("DA_Phone"), TEXT("65_phone"));
+		Wait(0.5);
+		Check(TEXT("Телефонът се вижда отблизо, със снимка"), [] { return GetPlayer()->GetDocument() && GetPlayer()->GetDocument()->HasPicture(); });
+		Check(TEXT("Целият телефон се побира на екрана"), [] { UE_LOG(LogNerey, Display, TEXT("Document size: %s"), *GetPlayer()->GetDocument()->GetDesiredSize().ToString()); return GetPlayer()->GetDocument()->GetDesiredSize().Y < 1070.0; });
+		TakeShot(TEXT("66_phone_view"));
+		Tap(EKeys::E);
+		WalkTo(TEXT("магнетофона"), [] { return FVector(2352.0, 12.0, 100.0); }, 10.f);
+		UseRecorder(TEXT("смяна на лентата"), [] { return GetRecorder()->GetBodyPart(); });
+		Check(TEXT("Втората лента е вътре, първата е в инвентара"), [] { return GetRecorder()->HasSecondTape() && HasItem(TEXT("DA_Tape")) && !HasItem(TEXT("DA_Tape_2")); });
+		UseRecorder(TEXT("пуск на втората лента"), [] { return GetRecorder()->GetPlayPart(); });
+		Do(TEXT("слуша цифрите"), [this] { PhoneWord.Reset(); LastSpoken.Reset(); });
+		Add(TEXT("капитанът изрежда цифрите"), [this](double)
+		{
+			const FString Line = GetRecorder()->GetSpokenLine().ToString();
+			if (Line != LastSpoken)
+			{
+				LastSpoken = Line;
+				PhoneWord += FPhoneCipher::Decode(Line.Replace(TEXT(" "), TEXT("")));
+				if (Line == TEXT("6 6 6"))
+				{
+					Shot(TEXT("67_cipher"));
+				}
+			}
+			return Line.Contains(TEXT("телефон с копчета"));
+		}, 40.0);
+		Check(TEXT("Субтитрите казват, че е шифър"), [] { return GetHero()->GetSubtitle().ToString().Contains(TEXT("телефон с копчета")); });
+		Check(TEXT("От цифрите и телефона излиза дума с 4 букви"), [this] { UE_LOG(LogNerey, Display, TEXT("Phone word: %s"), *PhoneWord); return PhoneWord.Len() == 4; });
+		Wait(4.0);
+		UseRecorder(TEXT("стоп"), [] { return GetRecorder()->GetPlayPart(); });
+		WalkTo(TEXT("средата на радиорубката"), [] { return FVector(2340.0, 0.0, 100.0); }, 10.f);
+	}
+
+	/** Таблото до вратата на реактора. Думата е тази, която тестът сам е разчел. */
+	void OpenReactorDoor()
+	{
+		const auto Reader = [] { return GetLock()->GetReaderPart(); };
+		const auto UsePart = [this](const FString& Name, TFunction<UPrimitiveComponent*()> Get)
+		{
+			Use(Name, [Get] { return Get()->Bounds.Origin; }, [Get](UPrimitiveComponent* Part) { return Part == Get(); });
+		};
+		WalkTo(TEXT("таблото на реактора"), [] { return FVector(-1585.0, -88.0, 100.0); }, 10.f);
+		Do(TEXT("поглед към таблото"), [] { AimAt(GetLock()->GetActorLocation() + FVector(0.0, 0.0, 4.0)); });
+		Wait(0.6);
+		TakeShot(TEXT("77_lock"));
+		UsePart(TEXT("четеца"), Reader);
+		Check(TEXT("Картата е приета, вратата още е заключена"), [] { return GetLock()->HasCard() && GetReactorDoor()->IsLocked(); });
+		for (const TCHAR Letter : FString(TEXT("NEMO")))
+		{
+			UsePart(FString(TEXT("буква ")) + Letter, [Letter] { return GetLock()->GetKeyPart(Letter - TEXT('A')); });
+		}
+		Wait(0.6);
+		Check(TEXT("Грешната дума не отваря"), [] { return GetLock()->IsShowingError() && GetReactorDoor()->IsLocked(); });
+		TakeShot(TEXT("78_lock_wrong"));
+		Add(TEXT("таблото пак приема"), [](double) { return !GetLock()->IsShowingError(); }, 5.0);
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			UsePart(FString::Printf(TEXT("буква %d от думата"), Index + 1), [this, Index] { return GetLock()->GetKeyPart((PhoneWord.IsValidIndex(Index) ? PhoneWord[Index] : TEXT('A')) - TEXT('A')); });
+		}
+		Wait(0.7);
+		Check(TEXT("Думата е приета"), [] { return GetLock()->IsSolved(); });
+		Do(TEXT("поглед към таблото"), [] { AimAt(GetLock()->GetActorLocation() + FVector(0.0, 30.0, 4.0)); });
+		Wait(0.4);
+		TakeShot(TEXT("79_lock_open"));
+		Add(TEXT("вратата на реактора се отваря сама"), [](double) { return GetReactorDoor()->IsFullyOpen(); }, 8.0);
 	}
 
 	/** От радиорубката по обходния проход и през ракетния отсек до пътеката към реактора. */
@@ -922,12 +1018,14 @@ private:
 		Do(TEXT("поглед към реактора"), [] { AimAt(FVector(-1660.0, 0.0, 130.0)); });
 		Wait(0.6);
 		TakeShot(TEXT("76_reactor_door"));
-		Check(TEXT("Кодът 725 е отключил вратата на реактора, а прототипът продължава"), [] { return GetReactorDoor() && !GetReactorDoor()->IsLocked() && GetPhase() == EGamePhase::Playing; });
+		Check(TEXT("Кодът 725 не отключва реактора, а прототипът продължава"), [] { return GetReactorDoor() && GetReactorDoor()->IsLocked() && GetPhase() == EGamePhase::Playing; });
 		Do(TEXT("край на прохода"), [this] { bBypassPart = false; });
 		WalkTo(TEXT("вратата на реактора"), [] { return FVector(-1665.0, 0.0, 100.0); }, 80.f);
 		Use(TEXT("вратата на реактора"), [] { return FVector(-1672.0, 0.0, 130.0); }, [](UPrimitiveComponent* Part) { return Part->GetOwner() == GetReactorDoor(); });
-		Wait(3.2);
-		Check(TEXT("Вратата на реактора се отваря"), [] { return GetReactorDoor()->IsFullyOpen(); });
+		Wait(0.4);
+		Check(TEXT("Вратата на реактора е заключена"), [] { return GetReactorDoor()->IsLocked() && !GetReactorDoor()->IsOpen(); });
+		OpenReactorDoor();
+		WalkTo(TEXT("мястото пред вратата"), [] { return FVector(-1560.0, 0.0, 100.0); }, 10.f);
 	}
 
 	void Lever(const FString& Name, bool bUp, int32 Expected)
@@ -1143,7 +1241,7 @@ private:
 		Add(TEXT("зареждане"), [](double) { return GetHero() != nullptr; }, 60.0);
 		WaitUntilAwake();
 		Tap(EKeys::Tab);
-		Do(TEXT("направо на мястото, с ток"), [Place, Solved]
+		Do(TEXT("направо на мястото, с ток"), [this, Place, Solved]
 		{
 			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld()))
 			{
@@ -1157,6 +1255,12 @@ private:
 			for (int32 Number = 1; Number <= Solved; ++Number)
 			{
 				GetGameWorld()->GetSubsystem<UStorySubsystem>()->CompletePuzzle(Number);
+			}
+			if (Solved >= 4)
+			{
+				// Радиорубката е прескочена: картата е у играча, а думата е позната.
+				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_ReactorCard.DA_ReactorCard")));
+				PhoneWord = GetLock()->GetWord();
 			}
 		});
 		Wait(1.5);
@@ -1176,7 +1280,7 @@ private:
 	void BuildRadioSteps()
 	{
 		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
-		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 110.f); });
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 190.f); });
 		SkipTo(FVector(2180.0, 0.0, 92.0), 3);
 		PlayPuzzle4();
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
@@ -1231,7 +1335,7 @@ private:
 		TakeShot(TEXT("04b_breather"));
 		Check(TEXT("Важните предмети са в нивото точно по веднъж"), []
 		{
-			for (const TCHAR* Name : { TEXT("DA_Fuse_20"), TEXT("DA_Fuse_35"), TEXT("DA_Fuse_45"), TEXT("DA_Key_1"), TEXT("DA_AccessCard"), TEXT("DA_Logbook"), TEXT("DA_Tape"), TEXT("DA_Flashlight") })
+			for (const TCHAR* Name : { TEXT("DA_Fuse_20"), TEXT("DA_Fuse_35"), TEXT("DA_Fuse_45"), TEXT("DA_Key_1"), TEXT("DA_AccessCard"), TEXT("DA_Logbook"), TEXT("DA_Tape"), TEXT("DA_Tape_2"), TEXT("DA_ReactorCard"), TEXT("DA_Phone"), TEXT("DA_Flashlight") })
 			{
 				int32 Count = 0;
 				for (AItemPickup* Pickup : TActorRange<AItemPickup>(GetGameWorld()))
@@ -1527,6 +1631,13 @@ private:
 		Check(TEXT("Пътят след записа е свободен"), [] { return GetHero()->GetActorLocation().X > 2540.0; });
 
 		// Загадка 5 и записът след нея.
+		Do(TEXT("карта и дума за вратата"), []
+		{
+			GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_ReactorCard.DA_ReactorCard")));
+			GetLock()->Interact(*GetHero(), GetLock()->GetReaderPart());
+			for (const TCHAR Letter : GetLock()->GetWord()) { GetLock()->PressKey(Letter - TEXT('A')); }
+		});
+		Add(TEXT("вратата на реактора се отваря"), [](double) { return GetReactorDoor()->IsFullyOpen(); }, 8.0);
 		Do(TEXT("при реактора"), [] { GetHero()->SetActorLocation(FVector(-1950.0, 0.0, 92.0), false, nullptr, ETeleportType::TeleportPhysics); });
 		Wait(0.5);
 		Do(TEXT("лостовете на А4 Б4 В3"), []
@@ -1553,7 +1664,7 @@ private:
 			return GetReactor()->IsSolved() && GetReactor()->IsGreen() && GetReactor()->GetLever(2) == 5 && FVector::Dist(GetHero()->GetActorLocation(), SavedPlace) < 5.0
 				&& GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 5;
 		});
-		Check(TEXT("Вратата на реактора се отключва и от запис"), [] { return !GetReactorDoor()->IsLocked(); });
+		Check(TEXT("Ключалката и вратата на реактора са отворени и от запис"), [] { return GetLock()->IsSolved() && !GetReactorDoor()->IsLocked() && GetReactorDoor()->IsFullyOpen(); });
 		CheckReactorPower();
 		Do(TEXT("поглед към уредите"), [] { AimAt(FVector(-2085.0, 0.0, 118.0)); });
 		Wait(0.7);
@@ -1865,6 +1976,8 @@ private:
 	double Farthest = 0.0;
 	FVector SavedPlace = FVector::ZeroVector;
 	FRotator SavedLook = FRotator::ZeroRotator;
+	FString PhoneWord;
+	FString LastSpoken;
 	FString FirstSlot;
 	FString SecondSlot;
 	EGraphicsLevel OldLevel = EGraphicsLevel::High;

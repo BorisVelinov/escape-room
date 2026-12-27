@@ -19,6 +19,7 @@
 #include "Puzzles/FusePanel.h"
 #include "Puzzles/MorseCode.h"
 #include "Puzzles/ReactorConsole.h"
+#include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "Tests/AutomationCommon.h"
@@ -773,6 +774,125 @@ bool FReactorConsoleTest::RunTest(const FString&)
 	return true;
 }
 
+/** Шифърът: цифрите от лентата, набрани на телефона, дават точно думата на ключалката. Ключалката иска първо карта. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FReactorLockTest, "Nerey.Puzzle5.Lock", UnitFlags)
+bool FReactorLockTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("22 е B"), FPhoneCipher::Decode(TEXT("22")), FString(TEXT("B")));
+	TestEqual(TEXT("7777 е S"), FPhoneCipher::Decode(TEXT("7777")), FString(TEXT("S")));
+	for (const TCHAR* Bad : { TEXT(""), TEXT("1"), TEXT("0"), TEXT("23"), TEXT("2222"), TEXT("77777") })
+	{
+		TestTrue(FString(TEXT("Няма такава буква: ")) + Bad, FPhoneCipher::Decode(Bad).IsEmpty());
+	}
+	TSet<FString> Seen;
+	for (TCHAR Letter = TEXT('A'); Letter <= TEXT('Z'); ++Letter)
+	{
+		const FString Presses = FPhoneCipher::Encode(Letter);
+		TestEqual(TEXT("Буквата се връща същата"), FPhoneCipher::Decode(Presses), FString::Chr(Letter));
+		Seen.Add(Presses);
+	}
+	TestEqual(TEXT("26 различни набирания"), Seen.Num(), 26);
+
+	FTestWorldWrapper Wrapper;
+	if (!Wrapper.CreateTestWorld(EWorldType::Game) || !Wrapper.BeginPlayInTestWorld())
+	{
+		Wrapper.ForwardErrorMessages(this);
+		return false;
+	}
+	UWorld* World = Wrapper.GetTestWorld();
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	UItemDefinition* First = NewObject<UItemDefinition>();
+	UItemDefinition* Second = NewObject<UItemDefinition>();
+	UItemDefinition* Card = NewObject<UItemDefinition>();
+
+	// Втората лента: какво казва капитанът и че двете ленти се сменят без загуба.
+	ATapeRecorder* Recorder = World->SpawnActorDeferred<ATapeRecorder>(ATapeRecorder::StaticClass(), FTransform(FVector(300.0, 0.0, 0.0)));
+	FindFProperty<FObjectProperty>(ATapeRecorder::StaticClass(), TEXT("TapeItem"))->SetObjectPropertyValue_InContainer(Recorder, First);
+	FindFProperty<FObjectProperty>(ATapeRecorder::StaticClass(), TEXT("SecondItem"))->SetObjectPropertyValue_InContainer(Recorder, Second);
+	Recorder->FinishSpawning(FTransform(FVector(300.0, 0.0, 0.0)));
+	Hero->GetInventory()->Add(First);
+	Recorder->Interact(*Hero, Recorder->GetBodyPart());
+	TestTrue(TEXT("Първата лента е вътре"), Recorder->HasTape() && !Recorder->HasSecondTape());
+	Hero->GetInventory()->Add(Second);
+	Recorder->Interact(*Hero, Recorder->GetPlayPart());
+	Recorder->Interact(*Hero, Recorder->GetBodyPart());
+	TestTrue(TEXT("Смяна: втората е вътре, първата е при играча, записът е спрян"), Recorder->HasSecondTape() && !Recorder->IsPlaying() && Hero->GetInventory()->Contains(First) && !Hero->GetInventory()->Contains(Second));
+	Recorder->Interact(*Hero, Recorder->GetPlayPart());
+	TArray<FString> Spoken;
+	int32 Starts = 0;
+	FString Last;
+	for (float Time = 0.f; Time < 45.f; Time += 0.05f)
+	{
+		Wrapper.TickTestWorld(0.05f);
+		const FString Line = Recorder->GetSpokenLine().ToString();
+		if (Line != Last && !Line.IsEmpty())
+		{
+			Spoken.AddUnique(Line);
+			Starts += Line == Spoken[0] ? 1 : 0;
+		}
+		Last = Line;
+		TestFalse(TEXT("Втората лента няма морзов код"), Recorder->IsLampOn());
+	}
+	TestTrue(TEXT("Записът се повтаря"), Starts >= 2 && Recorder->IsPlaying());
+	FString Word;
+	for (const FString& Line : Spoken)
+	{
+		Word += FPhoneCipher::Decode(Line.Replace(TEXT(" "), TEXT("")));
+	}
+	FActorRecord Record;
+	Recorder->SaveState(Record);
+	ATapeRecorder* Copy = World->SpawnActor<ATapeRecorder>(FVector(600.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Copy->LoadState(Record);
+	TestTrue(TEXT("Записът помни втората лента"), Copy->HasSecondTape());
+
+	// Ключалката и вратата.
+	const FTransform Place(FVector(900.0, 0.0, 0.0));
+	AReactorLock* Lock = World->SpawnActorDeferred<AReactorLock>(AReactorLock::StaticClass(), Place);
+	FindFProperty<FObjectProperty>(AReactorLock::StaticClass(), TEXT("CardItem"))->SetObjectPropertyValue_InContainer(Lock, Card);
+	Lock->FinishSpawning(Place);
+	const FTransform DoorPlace(FVector(1500.0, 0.0, 0.0));
+	AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), DoorPlace);
+	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
+	Door->FinishSpawning(DoorPlace);
+	Lock->AddReceiver(Door);
+	TestEqual(TEXT("Цифрите от лентата дават думата на ключалката"), Word, Lock->GetWord());
+	TestEqual(TEXT("Думата е с 4 букви"), Lock->GetWord().Len(), 4);
+
+	const auto Type = [&](const FString& Text)
+	{
+		for (const TCHAR Letter : Text)
+		{
+			Lock->Interact(*Hero, Lock->GetKeyPart(Letter - TEXT('A')));
+		}
+	};
+	Type(TEXT("MORE"));
+	TickFor(Wrapper, 1.f);
+	TestTrue(TEXT("Без карта думата не помага"), !Lock->HasCard() && !Lock->IsSolved() && Lock->GetEntered().IsEmpty() && Door->IsLocked());
+	Hero->GetInventory()->Add(Card);
+	Lock->Interact(*Hero, Lock->GetReaderPart());
+	TestTrue(TEXT("Картата е приета и остава у играча"), Lock->HasCard() && Hero->GetInventory()->Contains(Card) && Door->IsLocked());
+	Type(TEXT("MOM"));
+	Lock->PressKey(AReactorLock::ClearKey);
+	TestEqual(TEXT("Изтриването маха само последната буква"), Lock->GetEntered(), FString(TEXT("MO")));
+	Type(TEXT("ON"));
+	TickFor(Wrapper, 0.8f);
+	TestTrue(TEXT("Грешната дума блокира за малко"), Lock->IsShowingError() && !Lock->PressKey(0) && Door->IsLocked());
+	TickFor(Wrapper, 3.f);
+	TestTrue(TEXT("После пак приема"), !Lock->IsShowingError() && Lock->GetEntered().IsEmpty());
+	Lock->SaveState(Record);
+	AReactorLock* Half = World->SpawnActor<AReactorLock>(FVector(2100.0, 0.0, 0.0), FRotator::ZeroRotator);
+	Half->LoadState(Record);
+	TestTrue(TEXT("Записът помни само картата"), Half->HasCard() && !Half->IsSolved());
+	Type(TEXT("MORE"));
+	TickFor(Wrapper, 4.f);
+	TestTrue(TEXT("MORE отваря вратата"), Lock->IsSolved() && !Door->IsLocked() && Door->IsFullyOpen());
+	Lock->SaveState(Record);
+	Half->LoadState(Record);
+	TestTrue(TEXT("Записът помни отключената"), Half->IsSolved() && !Half->PressKey(0));
+	Wrapper.ForwardErrorMessages(this);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInventoryTest, "Nerey.Systems.Inventory", UnitFlags)
 bool FInventoryTest::RunTest(const FString&)
 {
@@ -935,17 +1055,38 @@ bool FHintTest::RunTest(const FString&)
 	Story->CompletePuzzle(3);
 	Story->CompletePuzzle(4);
 	Hints->Tick(0.f);
-	TestTrue(TEXT("После е пътят към реактора"), Hints->GetStep() == UHintSubsystem::EStep::ReachReactor);
+	TestTrue(TEXT("После са картата и втората лента"), Hints->GetStep() == UHintSubsystem::EStep::ReactorCard);
 	const FTransform Place(FVector(500.0, 0.0, 0.0));
-	AHingedDoor* Door = World->SpawnActorDeferred<AHingedDoor>(AHingedDoor::StaticClass(), Place);
-	FindFProperty<FBoolProperty>(AHingedDoor::StaticClass(), TEXT("bLocked"))->SetPropertyValue_InContainer(Door, true);
-	FindFProperty<FIntProperty>(AHingedDoor::StaticClass(), TEXT("OpensAfterPuzzle"))->SetPropertyValue_InContainer(Door, 4);
-	Door->FinishSpawning(Place);
+	UItemDefinition* Card = NewObject<UItemDefinition>();
+	UItemDefinition* Tape = NewObject<UItemDefinition>();
+	AReactorLock* Lock = World->SpawnActorDeferred<AReactorLock>(AReactorLock::StaticClass(), Place);
+	FindFProperty<FObjectProperty>(AReactorLock::StaticClass(), TEXT("CardItem"))->SetObjectPropertyValue_InContainer(Lock, Card);
+	Lock->FinishSpawning(Place);
+	ATapeRecorder* Recorder = World->SpawnActorDeferred<ATapeRecorder>(ATapeRecorder::StaticClass(), FTransform(FVector(900.0, 0.0, 0.0)));
+	FindFProperty<FObjectProperty>(ATapeRecorder::StaticClass(), TEXT("SecondItem"))->SetObjectPropertyValue_InContainer(Recorder, Tape);
+	Recorder->FinishSpawning(FTransform(FVector(900.0, 0.0, 0.0)));
+	ANereyCharacter* Hero = World->SpawnActor<ANereyCharacter>();
+	Hero->GetInventory()->Add(Card);
+	Lock->Interact(*Hero, Lock->GetReaderPart());
 	Hints->Tick(0.f);
-	TestTrue(TEXT("Код 725 отключва вратата на реактора, но не я отваря"), !Door->IsLocked() && !Door->IsOpen() && Hints->GetStep() == UHintSubsystem::EStep::ReachReactor);
-	Door->Interact(*World->SpawnActor<ANereyCharacter>(), nullptr);
+	TestTrue(TEXT("Само картата не стига"), Hints->GetStep() == UHintSubsystem::EStep::ReactorCard);
+	Hero->GetInventory()->Add(Tape);
+	Recorder->Interact(*Hero, Recorder->GetBodyPart());
 	Hints->Tick(0.f);
-	TestTrue(TEXT("При отворена врата идват подсказките за реактора"), Hints->GetStep() == UHintSubsystem::EStep::HoldReactor && Hints->GetShown() == 0);
+	TestTrue(TEXT("С картата и лентата идва думата"), Hints->GetStep() == UHintSubsystem::EStep::ReactorWord && Hints->GetShown() == 0);
+	Pass(421.0);
+	Hints->Ask(true);
+	Hints->Ask(true);
+	TestFalse(TEXT("Думата не се издава преди третата подсказка"), Hints->GetText().ToString().Contains(TEXT("MORE")));
+	Hints->Ask(true);
+	TestTrue(TEXT("Третата я казва"), Hints->GetText().ToString().Contains(Lock->GetWord()));
+	for (const TCHAR Letter : Lock->GetWord())
+	{
+		Lock->PressKey(Letter - TEXT('A'));
+	}
+	TickFor(Wrapper, 1.f);
+	Hints->Tick(0.f);
+	TestTrue(TEXT("При отключена врата идват подсказките за реактора"), Hints->GetStep() == UHintSubsystem::EStep::HoldReactor && Hints->GetShown() == 0);
 	Pass(421.0);
 	const TCHAR* Texts[] = { TEXT("Първо нагласи мощността и температурата, после налягането"), TEXT("Пръти на 4, охлаждане на 4"), TEXT("В на 3, а след отказа на клапана В на 5") };
 	for (const TCHAR* Text : Texts)

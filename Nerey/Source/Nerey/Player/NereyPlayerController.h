@@ -12,6 +12,7 @@ class UInventoryWidget;
 class UMenuWidget;
 class ACameraActor;
 class UScreenWidget;
+class UTexture2D;
 enum class EEnding : uint8;
 enum class EGamePhase : uint8;
 enum class EMenuPage : uint8;
@@ -43,7 +44,7 @@ public:
 	void ApplySettings();
 
 	/** Показва текст за четене. Времето продължава да тече, а играчът стои на място. */
-	void ShowDocument(const FText& Title, const FText& Body);
+	void ShowDocument(const FText& Title, const FText& Body, UTexture2D* Picture = nullptr);
 	void CloseDocument();
 	UDocumentWidget* GetDocument() const { return Document; }
 

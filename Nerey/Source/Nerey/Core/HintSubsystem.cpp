@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/NereyCharacter.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
 #include "World/HingedDoor.h"
@@ -137,17 +138,32 @@ bool UHintSubsystem::IsDone(EStep Which) const
 	case EStep::Tape:
 		for (const ATapeRecorder* Recorder : TActorRange<ATapeRecorder>(GetWorld()))
 		{
-			if (Recorder->HasTape())
+			if (Recorder->HasTape() && !Recorder->HasSecondTape())
 			{
 				return true;
 			}
 		}
 		return Progress >= 4;
 	case EStep::Morse: return Progress >= 4;
-	case EStep::ReachReactor:
-		for (const AHingedDoor* Door : TActorRange<AHingedDoor>(GetWorld()))
+	case EStep::ReactorCard:
+	{
+		// Нужни са и картата, и втората лента.
+		const ANereyCharacter* Hero = Cast<ANereyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		bool bCard = false, bTape = false;
+		for (const AReactorLock* Lock : TActorRange<AReactorLock>(GetWorld()))
 		{
-			if (Door->GetOpensAfterPuzzle() == 4 && Door->IsOpen())
+			bCard = Lock->HasCard() || (Hero && Lock->GetCardItem() && Hero->GetInventory()->Contains(Lock->GetCardItem()));
+		}
+		for (const ATapeRecorder* Recorder : TActorRange<ATapeRecorder>(GetWorld()))
+		{
+			bTape = Recorder->HasSecondTape() || (Hero && Recorder->GetSecondItem() && Hero->GetInventory()->Contains(Recorder->GetSecondItem()));
+		}
+		return Progress >= 5 || (bCard && bTape) || IsDone(EStep::ReactorWord);
+	}
+	case EStep::ReactorWord:
+		for (const AReactorLock* Lock : TActorRange<AReactorLock>(GetWorld()))
+		{
+			if (Lock->IsSolved())
 			{
 				return true;
 			}
@@ -200,10 +216,14 @@ FText UHintSubsystem::GetHint(int32 Level) const
 		LOCTEXT("Hint4b1", "След гласа има код. Филтърът чисти шума, а лампичката мига с кода."),
 		LOCTEXT("Hint4b2", "Филтърът е ясен на 4. Сравни знаците с таблицата на стената: три цифри."),
 		LOCTEXT("Hint4b3", "Кодът за терминала на ЦЕРБЕР е 725."));
-	case EStep::ReachReactor: return Pick(
-		LOCTEXT("Hint5a1", "Кодът отвори вратата в края на радиорубката."),
-		LOCTEXT("Hint5a2", "Обходният проход води назад, към ракетния отсек."),
-		LOCTEXT("Hint5a3", "Мини по прохода и през ракетния отсек до вратата на реактора."));
+	case EStep::ReactorCard: return Pick(
+		LOCTEXT("Hint5a1", "Следващият е реакторът, зад ракетния отсек. Вратата му иска карта и дума."),
+		LOCTEXT("Hint5a2", "И двете са в радиорубката: карта и втора лента на капитана."),
+		LOCTEXT("Hint5a3", "Картата е в горното чекмедже на бюрото, а лентата в долното."));
+	case EStep::ReactorWord: return Pick(
+		LOCTEXT("Hint5c1", "Капитанът изрежда цифри. Виж копчетата на стария телефон от бюрото."),
+		LOCTEXT("Hint5c2", "Колко пъти се повтаря цифрата, толкова пъти се натиска: 22 е B."),
+		LOCTEXT("Hint5c3", "Думата е MORE. До вратата на реактора опри картата и я набери."));
 	case EStep::HoldReactor: return Pick(
 		LOCTEXT("Hint5b1", "Първо нагласи мощността и температурата, после налягането."),
 		LOCTEXT("Hint5b2", "Пръти на 4, охлаждане на 4."),
