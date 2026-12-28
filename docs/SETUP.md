@@ -306,6 +306,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/Tools/models/passage.py`, `passage_signs.py`, `passage_layout.py` | стълбището, тамбурът, обходният проход, ракетният отсек, табелите на отсеците |
 | `Nerey/Tools/models/reactor.py`, `reactor_signs.py`, `reactor_layout.py` | реакторният отсек: зала, стъкло, реактор, пулт, скали |
 | `Nerey/Tools/models/ballast.py`, `ballast_signs.py`, `ballast_layout.py` | баластната палуба, пултът ѝ, външният корпус, капаците, ракетите, дъното, табелите и плочките |
+| `Nerey/Tools/models/bridge.py`, `bridge_layout.py` | мостикът, шахтата към капсулата; отвън: парче дъно, скала, винт |
 | `Nerey/Tools/models/access.py`, `access_signs.py`, `access_layout.py` | картата, втората лента и таблото на реактора |
 | `Nerey/Tools/models/phone.py`, `phone_signs.py`, `phone_layout.py` | служебният телефон: модел, повърхност и мерки |
 | `Nerey/Tools/models/fittings.py` | общи инсталации за коридори и зали: скари с кабели, кутии, вентили, пожарогасители, уреди |
@@ -355,6 +356,28 @@ Unreal Editor се отваря, C++ проектът се компилира и
 От меню „Продължи“ избери „След загадка 6: Ракетен отсек“ от билда от 28.12.2026, 17:54 или по-нов. По-старите записи не се зареждат. Записите между ракетите са „Загадка 7: Баласт, ракети на дъното: 1“ до 3. С автоматичния играч: тестът `Nerey.Ballast`.
 
 Люкът е зад решетката, до ключ 1. Стъпи в него и героят слиза сам. Решение: 1, 4, 2, 3 с изравняване след всяка.
+
+### Бързо стигане до загадка 8
+От меню „Продължи“ избери „След загадка 7: Баласт“ от запис, направен с код от етап А на загадка 8 или по-нов (`Play.bat`). По-старите записи не се зареждат: нивото е сменено. С автоматичния играч: `Nerey.Bridge` (накратко) или `Nerey.Voyage` (целият път).
+
+По обходния проход до тамбура и по стълбата нагоре. Среден ход, на разклонението надясно, над 3 км дръпни „СПРИ И ЗАКЛЮЧИ КУРСА“.
+
+### Как се настройва мостикът
+| Какво | Къде |
+|---|---|
+| Каналите, завоите, разклонението, ширините, скалите | началото на `VoyageRule.cpp` (`MainCorners`, `OpenCorners`, `DeadWay`, `MainHalf`, `OpenHalf`, `DeadHalf`). Скалите се нареждат сами около каналите |
+| Скоростите и колко остро завива | `FBoatMotion` в `VoyageRule.h` |
+| Колко бавно ускорява, спира и слуша руля | `SpeedUp`, `SlowDown`, `RudderTime`, `TurnLag` във `VoyageRule.cpp` |
+| 10 сек след удар, 4 сек импулс, 600 м сонар, кога е шумен | `FVoyage` във `VoyageRule.h` и `GetSonarNoise` |
+| Как изглежда сонарът | `SonarPicture.cpp` |
+| 10 сек за потвърждение, 3 градуса наклон | началото на `HelmConsole.h` |
+| Вибрацията на пълен ход | `RumbleAngle` в `NereyCharacter.h` |
+| Местата по пулта | `HelmConsole.cpp` и `Tools/models/bridge_layout.py`, заедно |
+| Трите камери и прожекторите им | `MountPlaces`, `KeelPlaces`, `BridgeLight`, `KeelLight` в `OuterSea.cpp` |
+| Колко светла е близка скала | `IrisGoal` в `OuterSea.cpp`: обективът се затваря сам |
+| Колко дъно и скали са заредени | `FloorReach`, `RockReach` в `OuterSea.cpp` |
+
+След промяна на каналите пусни `Nerey.Puzzle8`: проверява, че по средата е свободно, че през скалите не се излиза и колко време отнема пътят.
 
 ### Как се настройва баластът
 | Какво | Къде |
@@ -421,7 +444,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 
 Бързи тестове (216-те комбинации на реактора, броенето и пултът му, подсказки, аларма, намалено мигане, връщане от запис, комбинации, табло, сейф, врата с карта, налягане и вентили, морзов ритъм, филтър, магнетофон, терминал, инвентар, таймер, загуба):
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Puzzle5+Nerey.Puzzle6+Nerey.Puzzle7+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
+& "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -ExecCmds="Automation RunTests Nerey.Puzzle1+Nerey.Puzzle2+Nerey.Puzzle3+Nerey.Puzzle4+Nerey.Puzzle5+Nerey.Puzzle6+Nerey.Puzzle7+Nerey.Puzzle8+Nerey.Systems+Nerey.Game+Nerey.Story" -TestExit="Automation Test Queue Empty" -unattended -nullrhi -nosound -log
 ```
 
 Автоматично минаване на цялата игра, снимките са в `Nerey/Saved/Screenshots/Playthrough`:
@@ -440,6 +463,9 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey.Missile` | само загадка 6, от ракетния отсек до люка, с всички грешки и едно изтичане на 60-те секунди. Около 2 минути. В лога излиза `Missile console FPS`. Снимките са `b1` до `b16` | `Playthrough` |
 | `Nerey.Cameras` | само външните камери: едно падане, гледано право в екрана. Под минута. Снимките са `k1` до `k8` | `Playthrough` |
 | `Nerey.Ballast` | само загадка 7 с реда 1, 2, 4, 3 (две аварийни изравнявания): люкът, наклонът, аварийното изравняване, двете камери, записите по средата, пътят до мостика и краят. Около 4 минути. В лога излиза `Ballast with cameras FPS`. Снимките са `c1` до `c14` | `Playthrough` |
+| `Nerey.Bridge` | загадка 8 накратко: люкът, пултът, удар, задънен канал, трите подсказки, заключване под 3 км, люкът към капсулата. Около 3 минути и половина. В лога излиза `Bridge with cameras FPS`. Снимките са `e1` до `e8` и `d9` до `d12` | `Playthrough` |
+| `Nerey.Voyage` | загадка 8 докрай на среден ход с истински клавиши, до добрия край. Около 6 минути и половина. В лога излиза `Voyage time`. Снимките са `d1` до `d12` | `Playthrough` |
+| `Nerey.HelmViews` | само видът на пулта и на трите камери от избрани места. Около минута. Снимките са `v01` до `v12` | `Playthrough` |
 | `Nerey.Playthrough` | цялата игра. Пуска се сам или пръв: предупреждението за мигащи светлини е само веднъж на пускане | `Playthrough` |
 | `Nerey.Menu` | менюто, настройките, подсказките, записите (и след загадка 5), връщането към по-стар запис и алармата, около 2 минути. Снимките са `s01` до `s15` | `Playthrough` |
 | `Nerey.Intro` | цялото интро без прескачане, трите края, важните предмети. Звукът е в `Intro.wav` | `Playthrough` |
@@ -612,7 +638,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `ballast_materials` за водата и екрана с камерите (а `ballast_blueprints` прави само Blueprints на загадка 7), `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `ballast_materials` за водата и екрана с камерите (а `ballast_blueprints` прави само Blueprints на загадка 7, `bridge_blueprints` само пулта на мостика), `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -679,7 +705,15 @@ Claude Code вече чете записа, но се свързва само п
 - [x] Седемте загадки са решени и в готовата игра (28.12.2026, 22:39).
 - [ ] Авторът казва за загадка 7: камерите, наклонът, ръката, звуците, трудността. Въпроси 14, 15 и 16 в [GDD.md](GDD.md).
 
+- [x] Загадка 8, етап А: с прости форми.
+- [ ] Авторът казва „да“ за етап А. Въпроси 17, 18 и 19 в [GDD.md](GDD.md).
+- [ ] Загадка 8, етап Б: вид, ръце, звук и билд.
+
 ## Известни проблеми
+- **Модел излиза на сиви квадрати пред външните камери:** той е повторен (Instanced Static Mesh), а материалът няма разрешение за това. За `M_Surface` се дава в `build_ballast_materials()`. След стъпка `materials` пусни и `ballast_materials`.
+- **Два теста се пускат наведнъж:** името се търси като начало. `Nerey.Bridge` пуска всичко, което започва така.
+- **Подсказката пак е на нула в тест:** ново място по пътя е напредък. Първо премести подводницата, после превърти времето.
+- **`HttpListener unable to bind to 127.0.0.1:8000`:** бързите тестове са пуснати в няколко процеса едновременно. Не пречи.
 - **`One Pass Projection max lights overflow` в лога (сенките се чупят):** твърде много лампи със сенки се застъпват. Ракетният отсек и баластът под него са един над друг, а светлината минава през пода. Затова в `DefaultEngine.ini` лимитът е 24 вместо 16. При нова лампа там: малък обхват или без сенки.
 - **Тест пада в билда, но всички проверки в него са минали:** всяка грешка в лога го проваля, и чужда. Търси `Error:` в `Builds/Development/Windows/Nerey/Saved/Logs`. Затова тестовете се пускат и в билда, не само през Unreal.
 - **Ръкавът свършва във въздуха:** играчът е твърде далеч от лоста. На пулта на баласта трябва да стои до него (`BallastSideReach`), иначе пише „Застани до лоста“.
