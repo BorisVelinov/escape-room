@@ -18,6 +18,8 @@ public:
 	void ShowBubbles(const FVector& Eyes, const FVector& Source, float Time);
 	/** Облакът тиня от удара в дъното. */
 	void ShowSilt(const FVector& Eyes, const FVector& Source, float Time);
+	/** Следата от мехурчета зад винта. Forward: накъде върви подводницата, Speed в метри в секунда. */
+	void ShowWake(const FVector& Eyes, const FVector& Source, const FVector& Forward, double Speed, float Time);
 	void Clear();
 
 private:

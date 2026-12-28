@@ -22,7 +22,9 @@ TEXTURES = {"green_metal_rust": "2k", "rusty_metal_04": "2k", "rusty_metal_05": 
             "metal_plate": "2k", "denim_fabric_05": "1k", "scuffed_cement": "1k",
             "walnut_veneer": "2k", "lacquered_cherry_wood": "1k", "poly_wool_herringbone": "1k", "cotton_jersey": "1k", "brown_leather": "1k",
             # Загадка 7: камъните пред външните камери
-            "rock_boulder_cracked": "1k"}
+            "rock_boulder_cracked": "1k",
+            # Загадка 8: скалите от двете страни на каналите
+            "rock_face_03": "2k"}
 # Снимки за рамките в каютата: изрязват се от панорами на Poly Haven
 PANORAMAS = ("gray_pier", "white_cliff_top")
 MODELS = {name: "1k" for name in (
@@ -42,7 +44,9 @@ ARCHIVE = {
         "G45-15-Hornlike Sub Alarm", "G45-17-Hum in Conning Tower", "G45-21-Submarine Interior General",
         "G45-30-Submarine Hatch Opening",
         # Загадка 7: въздухът от шахтите, помпите, водата по корпуса и ударите в дъното
-        "G45-13-Submarine Torpedo Fire", "G45-16-Submarine Compressor Motor", "G45-31-Submarine Churn Underwater", "G45-35-Distant Explosions Underwater"],
+        "G45-13-Submarine Torpedo Fire", "G45-16-Submarine Compressor Motor", "G45-31-Submarine Churn Underwater", "G45-35-Distant Explosions Underwater",
+        # Загадка 8: сонарът, двигателите, машинният телеграф и ударът
+        "G45-08-Sonar Blips", "G45-07-Close Sonar Blips", "G45-20-Submarine Motor Underwater", "G45-24-Submarine Interior Engine Room", "G45-28-Submarine Annunciator", "G45-11-Submarine Depth Charge"],
     "GOLD_TAPE_32_Electricity": ["G32-11-Sparks from Panel", "G32-17-Electrical Buzz"],
     "GOLD_TAPE_31_Doors": ["G31-03-Huge Metal Door", "G31-15-Small Metal Door"],
     "SSE_Library_METAL": ["MOVEMENT/METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC"],

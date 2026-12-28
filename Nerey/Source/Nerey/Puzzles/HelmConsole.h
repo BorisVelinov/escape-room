@@ -34,6 +34,8 @@ public:
 	static constexpr float ConfirmTime = 10.f;
 	/** Най-много толкова градуса се накланя корпусът при завой. */
 	static constexpr double LeanAngle = 3.0;
+	/** Ако ръката не може да стигне, лостът пак тръгва. */
+	static constexpr float HandWait = 0.9f;
 
 	AHelmConsole();
 
@@ -62,6 +64,10 @@ public:
 	int32 GetProgressMark() const { return FMath::FloorToInt32(Voyage.GetBest() / 300.0); }
 	bool IsPathShown() const { return bPathShown; }
 	const FSonarPicture& GetSonar() const { return Sonar; }
+	/** Ръката още посяга към нещо натиснато. */
+	bool IsReaching() const { return !Reaches.IsEmpty(); }
+	/** Какво държи ръката: венецът на щурвала, лостът за скорост или заключването. */
+	USceneComponent* GetHandle(EHelmGrip Grip) const;
 
 	FText GetStatusText() const;
 	FText GetDistanceText() const;
@@ -99,6 +105,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> HitSound;
 
+	/** Тежкото изщракване на лоста за заключване. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> LockSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> WarningSound;
 
@@ -113,6 +123,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Sound")
 	TObjectPtr<UAudioComponent> EngineLoop;
 
+	/** Водата покрай корпуса: расте с квадрата на скоростта. */
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> FlowLoop;
+
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Desk;
 
@@ -124,6 +138,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> WheelParts;
+
+	/** Местата по венеца, за които се хваща ръката. Две са: при следващото завъртане тя се премества. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TArray<TObjectPtr<USceneComponent>> WheelHolds;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<USceneComponent> SpeedPivot;
@@ -147,6 +165,14 @@ protected:
 	/** Слаба лампа над лостовете: без нея в тъмното не се виждат. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UPointLightComponent> DeskLight;
+
+	/** Светлината от сонара: проблясва с всеки импулс. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UPointLightComponent> SonarGlow;
+
+	/** Светлината от екрана с камерите. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UPointLightComponent> ScreenGlow;
 
 	/** Невидимите зони, в реда на EHelmGrip, без камерата. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
@@ -172,6 +198,14 @@ private:
 	AOuterSea* GetSea() const;
 	ANereyCharacter* GetHero() const;
 	void NextCamera();
+	/** Играчът стои до пулта и достатъчно близо встрани. */
+	bool CanReach(const ANereyCharacter& Player, EHelmGrip Grip) const;
+	/** Къде ще са щурвалът и лостът, когато всичко натиснато се изпълни. */
+	int32 GetPlannedWheel() const;
+	int32 GetPlannedSpeed() const;
+	void GrabFor(EHelmGrip Grip);
+	/** Ръката стига дръжката, мести я и посяга към следващото. */
+	void UpdateHand(float DeltaTime);
 	void UpdateVoyage(float DeltaTime);
 	void UpdateHull(float DeltaTime);
 	void UpdateSonar(float DeltaTime);
@@ -189,6 +223,10 @@ private:
 	TWeakObjectPtr<ANereyCharacter> Operator;
 	FVoyage Voyage;
 	FSonarPicture Sonar;
+	/** Натиснатото, към което ръката още посяга. */
+	TArray<EHelmGrip> Reaches;
+	float ReachTime = 0.f;
+	int32 Hold = 0;
 	float PingAge = 0.f;
 	float DrawTime = 0.f;
 	float ConfirmLeft = 0.f;

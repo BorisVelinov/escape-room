@@ -1794,8 +1794,8 @@ private:
 
 	void StandAtHelm()
 	{
-		WalkTo(TEXT("мястото до пулта"), [] { return FVector(2330.0, -40.0, 0.0); }, 12.f);
-		WalkTo(TEXT("щурвала"), [] { return FVector(2456.0, -40.0, 0.0); }, 6.f);
+		WalkTo(TEXT("мястото до пулта"), [] { return FVector(2320.0, -15.0, 0.0); }, 12.f);
+		WalkTo(TEXT("щурвала"), [] { return FVector(2456.0, -15.0, 0.0); }, 6.f);
 		Wait(0.6);
 		Check(TEXT("До пулта камерите са живи"), [] { return GetHelm()->GetScreen()->IsLive() && GetSea()->IsAwake() && GetSea()->GetCamera() >= EOuterCamera::Bow; });
 	}
@@ -1804,6 +1804,13 @@ private:
 	void UseHelm(const FString& Name, EHelmGrip Grip)
 	{
 		Use(Name, [Grip] { return GetHelm()->GetGrip(Grip)->Bounds.Origin; }, [Grip](UPrimitiveComponent* Part) { return Part == GetHelm()->GetGrip(Grip); });
+		if (Grip != EHelmGrip::Camera)
+		{
+			Add(TEXT("ръката стиска"), [](double) { return !GetHelm()->IsReaching(); }, 3.0);
+			// След заключване ръката пуска лоста и вдига часовника.
+			Check(TEXT("Ръката държи точно тази дръжка"), [Grip] { return GetHelm()->IsSolved() || GetHero()->GetWatch()->IsHolding(GetHelm()->GetHandle(Grip)); });
+			Do(TEXT("ръката и пултът"), [this] { if (!GetHelm()->IsSolved()) { CheckLaunchReach(); } });
+		}
 	}
 
 	void ShootHelm(const TCHAR* Name)
@@ -1837,7 +1844,7 @@ private:
 			const EHelmGrip Grip = Voyage.Lever < Speed ? EHelmGrip::SpeedUp : Voyage.Lever > Speed ? EHelmGrip::SpeedDown : Wheel < Voyage.Wheel ? EHelmGrip::WheelLeft : EHelmGrip::WheelRight;
 			const bool bNeeded = Voyage.Lever != Speed || Wheel != Voyage.Wheel;
 			AimAt(GetHelm()->GetGrip(Grip)->Bounds.Origin);
-			if (bNeeded && Time - LastPress > 0.4 && GetHero()->GetInteraction()->GetFocusedPart() == GetHelm()->GetGrip(Grip))
+			if (bNeeded && !GetHelm()->IsReaching() && Time - LastPress > 0.3 && GetHero()->GetInteraction()->GetFocusedPart() == GetHelm()->GetGrip(Grip))
 			{
 				LastPress = Time;
 				SendKey(EKeys::E, IE_Pressed);
@@ -1849,7 +1856,7 @@ private:
 	static bool HasReached(double Along) { return FSeaMap::Get().Open.Project(GetHelm()->GetVoyage().Boat.Place) >= Along; }
 
 	/** Целият път до 3 км с тази скорост, после заключване на безопасно разстояние. */
-	void PlayPuzzle8(EBoatSpeed Speed, double Low, double High)
+	void PlayPuzzle8(EBoatSpeed Speed, double Low, double High, bool bRecord = false)
 	{
 		Check(TEXT("Люкът към капсулата още е заключен"), [] { return GetCapsuleHatch()->IsLocked() && !GetHelm()->IsSolved() && GetHelm()->GetDistanceKm() < 0.05; });
 		Do(TEXT("начало на пътя"), [this] { bBridgePart = true; SavedTime = GetCountdown()->GetRemainingSeconds(); });
@@ -1863,6 +1870,10 @@ private:
 		UseHelm(TEXT("копчето за камерата"), EHelmGrip::Camera);
 		SailAlong(TEXT("първият завой"), Speed, false, [] { return HasReached(960.0); }, 180.0);
 		ShootHelm(TEXT("d5_first_bend"));
+		if (bRecord)
+		{
+			StopRecording(TEXT("Voyage"));
+		}
 		SailAlong(TEXT("трите завоя"), Speed, false, [] { return HasReached(1900.0); }, 300.0);
 		ShootHelm(TEXT("d6_fork"));
 		SailAlong(TEXT("десният канал"), Speed, false, [] { return HasReached(2420.0); }, 240.0);
@@ -2005,11 +2016,11 @@ private:
 	/** Само видът: пултът и трите камери на избрани места по пътя. Под минута. */
 	void BuildBridgeViewSteps()
 	{
-		SkipTo(FVector(2456.0, -40.0, 392.0), 7);
+		SkipTo(FVector(2456.0, -15.0, 392.0), 7);
 		Do(TEXT("ракетите са на дъното"), [] { GetReactor()->RestoreSolved(); GetLaunch()->RestoreSolved(); GetBallast()->RestoreSolved(); });
 		Do(TEXT("начало на измерването"), [this] { bBridgePart = true; });
 		const struct { const TCHAR* Name; double X, Y, Yaw; int32 Camera; } Views[] = {
-			{ TEXT("v01_bow_start"), 0.0, 0.0, 0.0, 0 }, { TEXT("v02_bow_wall"), 1000.0, 40.0, 0.0, 0 }, { TEXT("v03_bow_bend"), 1075.0, 105.0, 24.0, 0 }, { TEXT("v04_bow_narrow"), 2400.0, 34.0, 5.0, 0 }, { TEXT("v05_bow_close"), 1052.0, 60.0, 5.0, 0 },
+			{ TEXT("v01_bow_start"), 0.0, 0.0, 0.0, 0 }, { TEXT("v02_bow_wall"), 1000.0, 40.0, 0.0, 0 }, { TEXT("v03_bow_bend"), 1075.0, 105.0, 24.0, 0 }, { TEXT("v04_bow_narrow"), 2400.0, 34.0, 5.0, 0 }, { TEXT("v05_bow_close"), 1010.0, 82.0, 2.0, 0 },
 			{ TEXT("v06_stern_missiles"), 54.0, 0.0, 0.0, 1 }, { TEXT("v07_stern_later"), 66.0, 0.0, 0.0, 1 }, { TEXT("v08_stern_channel"), 2400.0, 34.0, 5.0, 1 },
 			{ TEXT("v09_tower_open"), 400.0, 0.0, 0.0, 2 }, { TEXT("v10_tower_narrow"), 2400.0, 20.0, 5.0, 2 } };
 		for (const auto& View : Views)
@@ -2025,18 +2036,43 @@ private:
 		}
 		Wait(4.0);
 		ShootHelm(TEXT("v11_console"));
+		Tap(EKeys::Tab);
+		Tap(EKeys::Tab);
 		Do(TEXT("поглед надолу"), [] { AimAt(GetHelm()->GetGrip(EHelmGrip::SpeedUp)->Bounds.Origin); });
 		Wait(0.4);
 		TakeShot(TEXT("v12_desk"));
+		UseHelm(TEXT("щурвал: дясно"), EHelmGrip::WheelRight);
+		TakeShot(TEXT("v13_hand_wheel"));
+		UseHelm(TEXT("щурвал: силно дясно"), EHelmGrip::WheelRight);
+		Wait(0.35);
+		TakeShot(TEXT("v14_hand_wheel_far"));
+		UseHelm(TEXT("щурвал: дясно"), EHelmGrip::WheelLeft);
+		Wait(0.35);
+		TakeShot(TEXT("v15_hand_wheel_left"));
+		UseHelm(TEXT("лост: бавен"), EHelmGrip::SpeedUp);
+		Wait(0.2);
+		TakeShot(TEXT("v16_hand_speed"));
+		const struct { const TCHAR* Name; FVector From, To; } Rooms[] = {
+			{ TEXT("v17_room"), FVector(2190.0, 172.0, 392.0), FVector(2600.0, -70.0, 420.0) }, { TEXT("v18_aft"), FVector(2500.0, 150.0, 392.0), FVector(2180.0, -40.0, 410.0) },
+			{ TEXT("v19_chair"), FVector(2380.0, -40.0, 392.0), FVector(2200.0, -30.0, 410.0) }, { TEXT("v20_port"), FVector(2400.0, 60.0, 392.0), FVector(2330.0, -230.0, 430.0) },
+			{ TEXT("v21_mug"), FVector(2480.0, -130.0, 392.0), FVector(2556.0, -150.0, 384.0) }, { TEXT("v22_hatch"), FVector(2660.0, 170.0, 392.0), FVector(2690.0, -100.0, 420.0) } };
+		for (const auto& Room : Rooms)
+		{
+			Do(Room.Name, [Room] { GetHero()->SetActorLocation(Room.From, false, nullptr, ETeleportType::TeleportPhysics); });
+			Wait(0.5);
+			Do(Room.Name, [Room] { AimAt(Room.To); });
+			Wait(1.6);
+			TakeShot(Room.Name);
+		}
 	}
 
 	/** Целият път на среден ход, с истински клавиши: около 6 минути. */
 	void BuildVoyageSteps()
 	{
 		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
-		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 120.f); });
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 200.f); });
 		SkipToTheBridge();
-		PlayPuzzle8(EBoatSpeed::Medium, 290.0, 370.0);
+		PlayPuzzle8(EBoatSpeed::Medium, 290.0, 370.0, true);
 	}
 
 	void WalkToTheEnd()

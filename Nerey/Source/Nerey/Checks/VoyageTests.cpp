@@ -364,7 +364,8 @@ bool FHelmConsoleTest::RunTest(const FString&)
 		Hero->GetCharacterMovement()->DisableMovement();
 		const auto Run = [&](double Seconds) { for (double Time = 0.0; Time < Seconds; Time += 0.1) { Wrapper.TickTestWorld(0.1f); } };
 		const auto Says = [&](const TCHAR* Text) { return Helm->GetStatusText().ToString().Contains(Text); };
-		const auto Press = [&](EHelmGrip Grip) { Helm->Interact(*Hero, Helm->GetGrip(Grip)); };
+		// Ръката посяга до 0.9 секунди и чак тогава лостът тръгва.
+		const auto Press = [&](EHelmGrip Grip) { Helm->Interact(*Hero, Helm->GetGrip(Grip)); Run(AHelmConsole::HandWait + 0.2); };
 		Run(9.5);
 		Countdown->StartCountdown(1800.0);
 
@@ -373,7 +374,7 @@ bool FHelmConsoleTest::RunTest(const FString&)
 			Hints->Tick(0.f);
 			TestTrue(TEXT("Долу подсказката е за люка"), Hints->GetStep() == UHintSubsystem::EStep::BridgeHatch);
 		}
-		Hero->SetActorLocation(FVector(110.0, 0.0, 90.0));
+		Hero->SetActorLocation(FVector(110.0, -40.0, 90.0));
 		Run(0.3);
 		TestTrue(TEXT("На мостика подсказката е за пътя"), Hints->GetStep() == UHintSubsystem::EStep::SteerAway);
 		Press(EHelmGrip::Camera);

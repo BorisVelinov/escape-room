@@ -61,6 +61,8 @@ public:
 	/** Метри в секунда: според тях се върти винтът. */
 	void SetSpeed(double MetersPerSecond) { Speed = MetersPerSecond; }
 	double GetSpeed() const { return Speed; }
+	/** -1 до 1: рулът на кърмата. */
+	void SetRudder(double Share) { RudderShare = Share; }
 	/** Корпусът е опрял в скала тук (сантиметри, в осите на сцената): вдига се тиня. */
 	void StrikeRock(const FVector2D& Place);
 	int32 GetRockCount() const;
@@ -91,10 +93,17 @@ protected:
 
 	/** Скалите от FSeaMap, които са достатъчно близо, за да се видят. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UInstancedStaticMeshComponent> Cliffs;
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Cliffs;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Propeller;
+
+	/** Неподвижните стабилизатори на кърмата. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UStaticMeshComponent> Tail;
+
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UStaticMeshComponent> Rudder;
 
 	/** Всичко, което се накланя с корпуса. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
@@ -137,6 +146,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Water")
 	TObjectPtr<USeaParticles> Silt;
 
+	UPROPERTY(VisibleAnywhere, Category = "Water")
+	TObjectPtr<USeaParticles> Wake;
+
 private:
 	struct FRest
 	{
@@ -160,6 +172,7 @@ private:
 	FRest Rests[FBallastRule::MissileCount];
 	int32 LastMissile = 0;
 	double Speed = 0.0;
+	double RudderShare = 0.0;
 	double PropellerAngle = 0.0;
 	/** Къде е била подводницата при последното зареждане на дъното. */
 	FVector2D LoadedAt = FVector2D(UE_BIG_NUMBER);

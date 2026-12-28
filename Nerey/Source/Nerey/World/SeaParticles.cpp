@@ -13,6 +13,10 @@ namespace
 	constexpr float BubbleBurst = 3.5f;
 	constexpr float BubbleLife = 5.f;
 
+	constexpr int32 WakeCount = 190;
+	constexpr float WakeLife = 4.5f;
+	constexpr double WakeRadius = 235.0;
+
 	constexpr int32 SiltCount = 34;
 	constexpr float SiltLife = 26.f;
 
@@ -115,6 +119,23 @@ void USeaParticles::ShowBubbles(const FVector& Eyes, const FVector& Source, floa
 		const FVector Place = Source + FVector(FMath::Cos(Angle) * Spread + Wobble, FMath::Sin(Angle) * Spread - Wobble, Age * FMath::Lerp(130.0, 260.0, Chance(Index, 4)));
 		const float Share = Age / BubbleLife;
 		Put(Eyes, Place, FMath::Lerp(9.0, 46.0, FMath::Square(Chance(Index, 5))) * (0.7 + Share), 0.75f * FMath::Min(Age * 5.f, 1.f) * (1.f - Share), Chance(Index, 6));
+	}
+	Finish();
+}
+
+void USeaParticles::ShowWake(const FVector& Eyes, const FVector& Source, const FVector& Forward, double Speed, float Time)
+{
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward).GetSafeNormal(), Up = FVector::CrossProduct(Forward, Side);
+	const float Share = FMath::Clamp(Speed / 15.0, 0.0, 1.0);
+	for (int32 Index = 0; Index < FMath::RoundToInt32(WakeCount * FMath::Sqrt(Share)); ++Index)
+	{
+		// Всяко мехурче се ражда на края на лопатка, остава във водата и се качва, а подводницата го изпреварва.
+		const float Age = FMath::Fmod(Time + Chance(Index, 1) * WakeLife, WakeLife);
+		const double Angle = (Time - Age) * Speed * 0.35 + (Index % 7) * UE_TWO_PI / 7.0;
+		const double Out = WakeRadius * FMath::Lerp(0.72, 1.0, Chance(Index, 2)) * (1.0 - 0.1 * Age) + 14.0 * FMath::Sin(Age * 5.0 + Index);
+		const FVector Place = Source - Forward * (Speed * 100.0 * Age + 30.0) + (Side * FMath::Cos(Angle) + Up * FMath::Sin(Angle)) * Out + FVector(0.0, 0.0, 26.0 * Age);
+		const float Life = Age / WakeLife;
+		Put(Eyes, Place, FMath::Lerp(3.0, 15.0, FMath::Cube(Chance(Index, 3))) * (0.8 + Life), 0.85f * FMath::Min(Age * 8.f, 1.f) * (1.f - Life), Chance(Index, 4));
 	}
 	Finish();
 }

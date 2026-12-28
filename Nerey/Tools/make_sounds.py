@@ -1,7 +1,7 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
-Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile. Само баласта: ballast.
+Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile. Само баласта: ballast. Само мостика: helm.
 """
 import io
 import sys
@@ -317,6 +317,48 @@ def ballast():
     save("S_Ballast_Done", fade(room(mix((0, level(band(pitch(slam, 0.5), 28, 1800))), (0.25, 0.6 * clack), (0.5, 0.5 * click)), 1.2, 0.35), 0.001, 0.5), 0.8)
 
 
+def helm():
+    """Загадка 8: сонарът, двигателите, водата по корпуса, щурвалът, машинният телеграф, заключването и ударът."""
+    slam, click = pack("metal_slam_01"), level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)])
+    ramp = lambda x, times, values: x * np.interp(np.arange(len(x)) / RATE, times, values)
+
+    # Един импулс от истински запис, после той се губи в дълбокото.
+    blip = band(pitch(tape("G45-08", 1.02, 1.62), 0.86), 420, 3200)
+    peak = int(np.argmax(np.abs(blip)))
+    blip = level(blip[max(0, peak - int(0.02 * RATE)):])
+    ping = fade(ramp(blip, (0, 0.12, len(blip) / RATE), (1, 0.8, 0)), 0.003, 0.08)
+    echo = band(ping, 420, 1500)
+    save("S_Helm_Ping", fade(room(mix((0, ping), (0.62, 0.20 * echo), (1.05, 0.09 * echo)), 2.6, 0.55), 0.002, 1.2), 0.42)
+
+    # Двигателите: мотор под вода и басът на машинното. Силата и височината ги мени играта.
+    motor = band(pitch(tape("G45-20", 1.5, 34), 0.72), 38, 1500)
+    deep = band(pitch(tape("G45-24", 20, 62), 0.7), 26, 190)
+    size = min(len(motor), len(deep), 26 * RATE)
+    beat = 0.86 + 0.14 * np.sin(2 * np.pi * 2.5 * np.arange(size) / RATE)
+    save("S_Helm_Engine", loop(loudness(motor[:size] * beat, -17) + 0.9 * loudness(deep[:size], -14), 3.0), 0.8)
+    churn = band(pitch(tape("G45-31", 8.5, 19), 0.75), 60, 1500)
+    flow = band(pitch(tape("WATRFlow_large", 1, 18), 0.55), 50, 800)
+    size = min(len(churn), len(flow))
+    save("S_Helm_Flow", loop(loudness(churn[:size], -16) + 0.8 * loudness(flow[:size], -16), 2.5), 0.7)
+
+    # Щурвалът: зъбно колело и маслен лагер. Телеграфът: истинският звънец и тежкият лост.
+    squeak = level(band(pitch(tape("G27-02", 9.35, 10.2), 0.5), 180, 2600))
+    ticks = [(0.05 + 0.075 * k, (0.55 if k % 2 else 0.4) * level(band(pitch(click, 0.8), 150, 3800))) for k in range(5)]
+    save("S_Helm_Wheel", fade(room(mix((0, 0.16 * fade(squeak[:int(0.5 * RATE)], 0.08, 0.25)), *ticks), 0.5, 0.25), 0.002, 0.15), 0.55)
+    bell = level(band(tape("G45-28", 13.66, 14.6), 250, 6000))
+    clack = level(band(pitch(slam, 0.95), 55, 4600))
+    save("S_Helm_Telegraph", fade(room(mix((0, 0.8 * clack), (0.02, 0.4 * click), (0.1, 0.34 * fade(bell, 0.002, 0.4))), 0.9, 0.3), 0.001, 0.4), 0.7)
+    heavy = level(band(pitch(slam, 0.55), 32, 3000))
+    save("S_Helm_Lock", fade(room(mix((0, 0.7 * heavy), (0.10, 0.5 * click), (0.34, heavy), (0.36, 0.6 * level(band(pitch(slam, 0.36), 26, 1200)))), 1.4, 0.35), 0.001, 0.5), 0.92)
+
+    # Ударът: стомана в камък през целия корпус, стържене и тътен, който затихва.
+    boom = level(band(pitch(tape("G45-11", 45.0, 49.6), 0.62), 22, 340))
+    crash = level(band(pitch(slam, 0.26), 20, 900))
+    scrape = level(ramp(band(pitch(tape("METLMvmt", 13.2, 16.0), 0.42), 28, 1100), (0, 0.4, 3.5, 6.0), (0, 1, 0.6, 0)))
+    rumble = level(ramp(band(tape("R29-03", 2, 9), 24, 260), (0, 0.3, 3, 7), (0.2, 1, 0.6, 0)))
+    save("S_Helm_Hit", fade(room(mix((0, crash), (0.02, 0.9 * boom), (0.2, 0.55 * scrape), (0.05, 0.7 * rumble)), 2.4, 0.4), 0.001, 1.4), 0.98)
+
+
 def main():
     if sys.argv[1:] == ["intro"]:
         return intro()
@@ -326,6 +368,8 @@ def main():
         return missile()
     if sys.argv[1:] == ["ballast"]:
         return ballast()
+    if sys.argv[1:] == ["helm"]:
+        return helm()
     OUT.mkdir(parents=True, exist_ok=True)
     save("S_Alarm", alarm())
 
@@ -429,6 +473,7 @@ def main():
     reactor()
     missile()
     ballast()
+    helm()
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
     intro()
 

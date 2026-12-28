@@ -7,6 +7,7 @@
 #include "Core/HintSubsystem.h"
 #include "Core/HullSubsystem.h"
 #include "Core/NereySave.h"
+#include "Core/NereyUserSettings.h"
 #include "Core/StorySubsystem.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -27,14 +28,25 @@ namespace
 	constexpr double HelmDesk = 84.0;
 	constexpr double HelmWallX = 24.0;
 	constexpr double HelmTop = 206.0;
-	const FVector WheelPlace(56.0, -4.0, 103.0);
+	const FVector WheelPlace(56.0, -4.0, 107.0);
 	constexpr double WheelRadius = 19.0;
-	const FVector SpeedPlace(46.0, -62.0, HelmDesk);
-	const FVector LockPlace(46.0, -116.0, HelmDesk);
+	const FVector SpeedPlace(46.0, -52.0, HelmDesk);
+	const FVector LockPlace(46.0, -98.0, HelmDesk);
 	const FVector HelmCameraPlace(46.0, 78.0, HelmDesk + 1.5);
 	const FVector SonarPlace(HelmWallX + 1.6, -42.0, 150.0);
 
 	constexpr float WheelStep = 55.f;
+	/** Средата на дръжката спрямо оста на лоста, като в bridge.py и ballast.py. */
+	const FVector HelmLeverGrip(0.0, 0.0, 23.0);
+	/** Дотук стига ръката: напред от пулта и встрани. */
+	constexpr double HelmFrontReach = 156.0;
+	constexpr double HelmSideReach = 76.0;
+	/** Толкова стои на дръжката, след като я е преместила. */
+	constexpr float HelmHandRest = 0.9f;
+	/** Къде по венеца хваща лявата ръка, в градуси от върха (плюс: надясно за гледащия): преди завъртане надясно и преди завъртане наляво. */
+	constexpr double HoldBeforeRight = -62.0;
+	constexpr double HoldBeforeLeft = -8.0;
+	const FName WheelHoldNames[] = { TEXT("WheelHold0"), TEXT("WheelHold1") };
 	constexpr float LockAngle = 50.f;
 	/** Лостът е назад на СТОП и напред на ПЪЛЕН. */
 	constexpr float SpeedAngle = 17.f;
@@ -125,14 +137,21 @@ AHelmConsole::AHelmConsole()
 	}
 	WheelParts.Add(MakePart(TEXT("WheelHub"), WheelPivot, FVector::ZeroVector, FVector(6.0, 7.0, 7.0)));
 
+	for (const FName Name : WheelHoldNames)
+	{
+		USceneComponent* Place = CreateDefaultSubobject<USceneComponent>(Name);
+		Place->SetupAttachment(WheelPivot);
+		WheelHolds.Add(Place);
+	}
+
 	SpeedPivot = MakePivot(TEXT("SpeedPivot"), SpeedPlace);
 	SpeedLever = MakePart(TEXT("SpeedLever"), SpeedPivot, FVector(0.0, 0.0, 12.0), FVector(3.0, 3.0, 24.0));
 	LockPivot = MakePivot(TEXT("LockPivot"), LockPlace);
 	LockLever = MakePart(TEXT("LockLever"), LockPivot, FVector(0.0, 0.0, 12.0), FVector(4.0, 4.0, 24.0));
 
 	// За гледащия +Y е наляво. Далечната половина на лоста е напред: по-бързо.
-	MakeGrip(TEXT("GripWheelLeft"), WheelPlace + FVector(0.0, 12.0, 0.0), FVector(4.0, 11.5, 22.0));
-	MakeGrip(TEXT("GripWheelRight"), WheelPlace + FVector(0.0, -12.0, 0.0), FVector(4.0, 11.5, 22.0));
+	MakeGrip(TEXT("GripWheelLeft"), WheelPlace + FVector(0.0, 12.0, 0.0), FVector(4.0, 11.5, 21.0));
+	MakeGrip(TEXT("GripWheelRight"), WheelPlace + FVector(0.0, -12.0, 0.0), FVector(4.0, 11.5, 21.0));
 	MakeGrip(TEXT("GripSpeedUp"), SpeedPlace + FVector(-11.0, 0.0, 6.0), FVector(10.0, 12.0, 6.0));
 	MakeGrip(TEXT("GripSpeedDown"), SpeedPlace + FVector(11.0, 0.0, 6.0), FVector(9.0, 12.0, 6.0));
 	MakeGrip(TEXT("GripLock"), LockPlace + FVector(0.0, 0.0, 12.0), FVector(16.0, 13.0, 13.0));
@@ -145,7 +164,7 @@ AHelmConsole::AHelmConsole()
 	MakePlate(FVector(67.0, SpeedPlace.Y, HelmDesk - 5.0), Up, FVector2D(44.0, 6.0), 36.f, LOCTEXT("PlateSpeed", "СКОРОСТ"));
 	MakePlate(FVector(67.0, LockPlace.Y, HelmDesk - 7.0), Up, FVector2D(50.0, 10.0), 34.f, LOCTEXT("PlateLock", "СПРИ И ЗАКЛЮЧИ\nКУРСА"));
 	MakePlate(FVector(67.0, HelmCameraPlace.Y, HelmDesk - 5.0), Up, FVector2D(40.0, 6.0), 36.f, LOCTEXT("PlateHelmCamera", "КАМ 1 – 2 – 3"));
-	MakePlate(FVector(HelmWallX + 0.6, SonarPlace.Y, SonarPlace.Z + 40.0), Up, FVector2D(60.0, 5.0), 34.f, LOCTEXT("PlateSonar", "СОНАР   200 – 400 – 600 м"));
+	MakePlate(FVector(HelmWallX + 0.6, SonarPlace.Y, SonarPlace.Z - 43.4), Up, FVector2D(60.0, 5.0), 34.f, LOCTEXT("PlateSonar", "СОНАР   200 – 400 – 600 м"));
 	MakePlate(FVector(HelmWallX + 0.6, -118.0, 180.0), Up, FVector2D(68.0, 6.0), 32.f, LOCTEXT("PlateDistance", "РАЗСТОЯНИЕ ДО РАКЕТИТЕ"));
 
 	DistanceScreen = MakeLabel(TEXT("DistanceScreen"), FVector(HelmWallX + 0.8, -118.0, 168.0), Up, FVector2D(62.0, 15.0), 84.f);
@@ -158,11 +177,29 @@ AHelmConsole::AHelmConsole()
 		Label->BackColor = FLinearColor(0.01f, 0.01f, 0.01f);
 	}
 
-	DeskLight = ShapeParts::MakeGlow(*this, TEXT("DeskLight"), RootComponent, FVector(92.0, -30.0, 176.0), 0.55f, 170.f);
+	DeskLight = ShapeParts::MakeGlow(*this, TEXT("DeskLight"), RootComponent, FVector(80.0, -44.0, 160.0), 0.3f, 150.f);
 	DeskLight->SetVolumetricScatteringIntensity(0.f);
 	DeskLight->SetSpecularScale(0.2f);
 	DeskLight->SetLightColor(FLinearColor(1.f, 0.72f, 0.5f));
 	DeskLight->SetVisibility(true);
+
+	SonarGlow = ShapeParts::MakeGlow(*this, TEXT("SonarGlow"), RootComponent, SonarPlace + FVector(26.0, 0.0, 0.0), 0.35f, 330.f);
+	SonarGlow->SetLightColor(FLinearColor(0.2f, 1.f, 0.45f));
+	ScreenGlow = ShapeParts::MakeGlow(*this, TEXT("ScreenGlow"), RootComponent, FVector(HelmWallX + 34.0, 72.0, 150.0), 0.4f, 380.f);
+	ScreenGlow->SetLightColor(FLinearColor(0.45f, 1.f, 0.7f));
+	for (UPointLightComponent* Light : { SonarGlow.Get(), ScreenGlow.Get() })
+	{
+		// Екранът е широк: без остри отблясъци по него самия.
+		Light->SetSourceRadius(24.f);
+		Light->SetSpecularScale(0.25f);
+		Light->SetVolumetricScatteringIntensity(0.f);
+		Light->SetVisibility(true);
+	}
+
+	FlowLoop = CreateDefaultSubobject<UAudioComponent>(TEXT("FlowLoop"));
+	FlowLoop->SetupAttachment(RootComponent);
+	FlowLoop->SetRelativeLocation(FVector(200.0, 0.0, 190.0));
+	FlowLoop->bAutoActivate = false;
 
 	EngineLoop = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineLoop"));
 	EngineLoop->SetupAttachment(RootComponent);
@@ -306,17 +343,21 @@ FText AHelmConsole::GetInteractionPrompt(const ANereyCharacter& Player, const UP
 	const EHelmGrip Grip = static_cast<EHelmGrip>(Index);
 	if (Grip == EHelmGrip::Lock)
 	{
-		return IsConfirming() ? LOCTEXT("ConfirmLock", "ПОТВЪРДИ: спри тук завинаги") : LOCTEXT("PullLock", "Спри и заключи курса");
+		return !CanReach(Player, Grip) ? LOCTEXT("HelmCloserLock", "Застани до лоста") : IsConfirming() ? LOCTEXT("ConfirmLock", "ПОТВЪРДИ: спри тук завинаги") : LOCTEXT("PullLock", "Спри и заключи курса");
+	}
+	if (!CanReach(Player, Grip))
+	{
+		return LOCTEXT("HelmCloser", "Застани до пулта");
 	}
 	if (!Voyage.CanSteer())
 	{
 		return Voyage.GetState() == EVoyageState::Hit ? LOCTEXT("WaitHit", "Изчакай: подводницата се връща в канала") : LOCTEXT("WaitReturn", "Изчакай: връща се до разклонението");
 	}
-	const int32 Lever = static_cast<int32>(Voyage.Lever);
+	const int32 Lever = GetPlannedSpeed(), Wheel = GetPlannedWheel();
 	switch (Grip)
 	{
-	case EHelmGrip::WheelLeft: return Voyage.Wheel <= -FBoatMotion::RudderSteps ? LOCTEXT("WheelEnd", "Щурвалът е докрай") : FText::Format(LOCTEXT("WheelTo", "Щурвал: {0}"), GetWheelName(Voyage.Wheel - 1));
-	case EHelmGrip::WheelRight: return Voyage.Wheel >= FBoatMotion::RudderSteps ? LOCTEXT("WheelEnd", "Щурвалът е докрай") : FText::Format(LOCTEXT("WheelTo", "Щурвал: {0}"), GetWheelName(Voyage.Wheel + 1));
+	case EHelmGrip::WheelLeft: return Wheel <= -FBoatMotion::RudderSteps ? LOCTEXT("WheelEnd", "Щурвалът е докрай") : FText::Format(LOCTEXT("WheelTo", "Щурвал: {0}"), GetWheelName(Wheel - 1));
+	case EHelmGrip::WheelRight: return Wheel >= FBoatMotion::RudderSteps ? LOCTEXT("WheelEnd", "Щурвалът е докрай") : FText::Format(LOCTEXT("WheelTo", "Щурвал: {0}"), GetWheelName(Wheel + 1));
 	case EHelmGrip::SpeedUp: return Lever + 1 >= static_cast<int32>(EBoatSpeed::Count) ? LOCTEXT("SpeedEnd", "Това е най-бързото") : FText::Format(LOCTEXT("SpeedTo", "Ход: {0}"), GetSpeedName(static_cast<EBoatSpeed>(Lever + 1)));
 	default: return Lever == 0 ? LOCTEXT("SpeedZero", "Двигателите са спрени") : FText::Format(LOCTEXT("SpeedTo", "Ход: {0}"), GetSpeedName(static_cast<EBoatSpeed>(Lever - 1)));
 	}
@@ -337,13 +378,116 @@ void AHelmConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part)
 	{
 		return;
 	}
-	switch (static_cast<EHelmGrip>(Index))
+	const EHelmGrip Grip = static_cast<EHelmGrip>(Index);
+	const int32 Wheel = GetPlannedWheel(), Lever = GetPlannedSpeed();
+	const bool bFree = Grip == EHelmGrip::Lock ? !Reaches.Contains(EHelmGrip::Lock)
+		: Voyage.CanSteer() && (Grip == EHelmGrip::WheelLeft ? Wheel > -FBoatMotion::RudderSteps : Grip == EHelmGrip::WheelRight ? Wheel < FBoatMotion::RudderSteps
+			: Grip == EHelmGrip::SpeedUp ? Lever + 1 < static_cast<int32>(EBoatSpeed::Count) : Lever > 0);
+	if (!bFree || !CanReach(Player, Grip))
 	{
-	case EHelmGrip::WheelLeft: Click(TurnWheel(-1) ? WheelSound : WrongSound); break;
-	case EHelmGrip::WheelRight: Click(TurnWheel(1) ? WheelSound : WrongSound); break;
-	case EHelmGrip::SpeedUp: Click(MoveSpeed(1) ? LeverSound : WrongSound); break;
-	case EHelmGrip::SpeedDown: Click(MoveSpeed(-1) ? LeverSound : WrongSound); break;
-	default: Click(LeverSound); PullLock(); break;
+		Click(WrongSound);
+		return;
+	}
+	if (Reaches.IsEmpty())
+	{
+		ReachTime = 0.f;
+		GrabFor(Grip);
+	}
+	Reaches.Add(Grip);
+}
+
+USceneComponent* AHelmConsole::GetHandle(EHelmGrip Grip) const
+{
+	return Grip == EHelmGrip::Lock ? LockPivot.Get() : Grip == EHelmGrip::SpeedUp || Grip == EHelmGrip::SpeedDown ? SpeedPivot.Get() : WheelHolds[Hold].Get();
+}
+
+bool AHelmConsole::CanReach(const ANereyCharacter& Player, EHelmGrip Grip) const
+{
+	const FVector Place = GetActorTransform().InverseTransformPosition(Player.GetActorLocation());
+	const double Side = Grip == EHelmGrip::Lock ? LockPlace.Y : Grip == EHelmGrip::SpeedUp || Grip == EHelmGrip::SpeedDown ? SpeedPlace.Y : WheelPlace.Y;
+	return Place.X > 0.0 && Place.X <= HelmFrontReach && FMath::Abs(Place.Y - Side) <= HelmSideReach;
+}
+
+int32 AHelmConsole::GetPlannedWheel() const
+{
+	int32 Planned = Voyage.Wheel;
+	for (const EHelmGrip Grip : Reaches)
+	{
+		Planned += Grip == EHelmGrip::WheelRight ? 1 : Grip == EHelmGrip::WheelLeft ? -1 : 0;
+	}
+	return Planned;
+}
+
+int32 AHelmConsole::GetPlannedSpeed() const
+{
+	int32 Planned = static_cast<int32>(Voyage.Lever);
+	for (const EHelmGrip Grip : Reaches)
+	{
+		Planned += Grip == EHelmGrip::SpeedUp ? 1 : Grip == EHelmGrip::SpeedDown ? -1 : 0;
+	}
+	return Planned;
+}
+
+void AHelmConsole::GrabFor(EHelmGrip Grip)
+{
+	if (!Operator.IsValid())
+	{
+		return;
+	}
+	const bool bWheel = Grip == EHelmGrip::WheelLeft || Grip == EHelmGrip::WheelRight;
+	if (bWheel)
+	{
+		// Хваща венеца там, откъдето завъртането е удобно за лявата ръка. Мястото се върти заедно с щурвала.
+		Hold = 1 - Hold;
+		const double Angle = (Grip == EHelmGrip::WheelRight ? HoldBeforeRight : HoldBeforeLeft) - WheelStep * WheelShown;
+		const double Radians = FMath::DegreesToRadians(Angle);
+		WheelHolds[Hold]->SetRelativeLocationAndRotation(FVector(0.0, -FMath::Sin(Radians), FMath::Cos(Radians)) * WheelRadius, FRotator(0.0, 0.0, -Angle));
+	}
+	Operator->GetWatch()->Grab(GetHandle(Grip), bWheel ? FVector::ZeroVector : HelmLeverGrip);
+}
+
+void AHelmConsole::UpdateHand(float DeltaTime)
+{
+	ReachTime += DeltaTime;
+	if (IsSolved() || !Voyage.CanSteer())
+	{
+		// При удар ръката изпуска щурвала, но заключването може да се дръпне по всяко време.
+		Reaches.RemoveAll([this](EHelmGrip Grip) { return IsSolved() || Grip != EHelmGrip::Lock; });
+	}
+	UWristWatchComponent* Watch = Operator.IsValid() ? Operator->GetWatch() : nullptr;
+	if (!Reaches.IsEmpty())
+	{
+		const EHelmGrip Grip = Reaches[0];
+		if (ReachTime <= HandWait && !(Watch && Watch->IsHolding(GetHandle(Grip))))
+		{
+			return;
+		}
+		Reaches.RemoveAt(0);
+		ReachTime = 0.f;
+		USoundBase* Sound = Grip == EHelmGrip::Lock ? LockSound : Grip == EHelmGrip::SpeedUp || Grip == EHelmGrip::SpeedDown ? LeverSound : WheelSound;
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetHandle(Grip)->GetComponentLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f));
+		switch (Grip)
+		{
+		case EHelmGrip::WheelLeft: TurnWheel(-1); break;
+		case EHelmGrip::WheelRight: TurnWheel(1); break;
+		case EHelmGrip::SpeedUp: MoveSpeed(1); break;
+		case EHelmGrip::SpeedDown: MoveSpeed(-1); break;
+		default: PullLock(); break;
+		}
+		if (!Reaches.IsEmpty())
+		{
+			GrabFor(Reaches[0]);
+		}
+	}
+	else if (Watch && (ReachTime > HelmHandRest || !Voyage.CanSteer()))
+	{
+		for (const USceneComponent* Handle : { WheelHolds[0].Get(), WheelHolds[1].Get(), SpeedPivot.Get(), LockPivot.Get() })
+		{
+			if (Watch->IsHolding(Handle))
+			{
+				Watch->Release();
+			}
+		}
 	}
 }
 
@@ -387,6 +531,7 @@ void AHelmConsole::SendBoat()
 		// Сцената е в сантиметри. Дълбочината се държи сама.
 		Sea->SetBoat(FTransform(FRotator(0.0, Voyage.Boat.Yaw, 0.0), FVector(Voyage.Boat.Place * 100.0, 0.0)));
 		Sea->SetSpeed(Voyage.Boat.Speed);
+		Sea->SetRudder(Voyage.Boat.Rudder);
 	}
 }
 
@@ -443,15 +588,20 @@ void AHelmConsole::UpdateHull(float DeltaTime)
 		CreakTime = FMath::FRandRange(3.5f, 7.f);
 		UGameplayStatics::PlaySoundAtLocation(this, CreakSounds[FMath::RandRange(0, CreakSounds.Num() - 1)], GetActorLocation() + FVector(FMath::FRandRange(-500.0, 0.0), FMath::FRandRange(-240.0, 240.0), 200.0), 0.7f, FMath::FRandRange(0.9f, 1.05f));
 	}
-	if (EngineLoop->GetSound())
+	const auto Loop = [this](UAudioComponent& Audio, float Volume, float Pitch)
 	{
-		if (Voyage.IsMoving() != EngineLoop->IsPlaying())
+		if (Audio.GetSound())
 		{
-			Voyage.IsMoving() ? EngineLoop->Play() : EngineLoop->Stop();
+			if (Voyage.IsMoving() != Audio.IsPlaying())
+			{
+				Voyage.IsMoving() ? Audio.Play() : Audio.Stop();
+			}
+			Audio.SetVolumeMultiplier(FMath::Max(Volume, 0.001f));
+			Audio.SetPitchMultiplier(Pitch);
 		}
-		EngineLoop->SetVolumeMultiplier(0.15f + 0.85f * Share);
-		EngineLoop->SetPitchMultiplier(0.6f + 0.55f * Share);
-	}
+	};
+	Loop(*EngineLoop, 0.12f + 0.88f * FMath::Pow(Share, 0.8), 0.62f + 0.5f * Share);
+	Loop(*FlowLoop, Share * Share, 0.85f + 0.25f * Share);
 }
 
 void AHelmConsole::UpdateSonar(float DeltaTime)
@@ -469,7 +619,7 @@ void AHelmConsole::UpdateSonar(float DeltaTime)
 		Sonar.Ping(Voyage);
 		if (bNear)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, PingSound, SonarGlass->GetComponentLocation(), 0.35f, 0.8f);
+			UGameplayStatics::PlaySoundAtLocation(this, PingSound, SonarGlass->GetComponentLocation());
 		}
 	}
 	if (DrawTime >= SonarDrawStep && (bNear || Sonar.Pixels.IsEmpty()))
@@ -506,6 +656,12 @@ void AHelmConsole::UpdateLook(float DeltaTime)
 	ShowHelmText(*SpeedScreen, FText::Format(LOCTEXT("SpeedShown", "ХОД: {0}\n{1} м/с"), GetSpeedName(Voyage.Lever), FMath::RoundToInt32(Voyage.Boat.Speed)), HelmAmber);
 	ShowHelmText(*WheelScreen, FText::Format(LOCTEXT("WheelShown", "ЩУРВАЛ:\n{0}"), GetWheelName(Voyage.Wheel)), HelmAmber);
 	ShowHelmText(*StatusScreen, GetStatusText(), Voyage.CanSteer() && !IsConfirming() ? (bFar ? HelmGreen : HelmAmber) : bLocked && bFar ? HelmGreen : HelmRed);
+
+	// Импулсът осветява лицето на играча за миг. „Намалено мигане“ го оставя почти равен.
+	const bool bLive = Screen && Screen->IsLive();
+	const float Flash = FMath::Exp(-PingAge * 2.2f) * UNereyUserSettings::GetFlashShare();
+	SonarGlow->SetIntensity(0.30f + 0.35f * Flash);
+	ScreenGlow->SetIntensity(bLive ? 0.42f * Screen->GetSignal() : 0.f);
 
 	WheelShown = FMath::FInterpTo(WheelShown, static_cast<float>(Voyage.Wheel), DeltaTime, 5.f);
 	SpeedShown = FMath::FInterpTo(SpeedShown, static_cast<float>(Voyage.Lever), DeltaTime, 7.f);
@@ -563,6 +719,7 @@ void AHelmConsole::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	UpdateVoyage(DeltaTime);
+	UpdateHand(DeltaTime);
 	UpdateHull(DeltaTime);
 	UpdateSonar(DeltaTime);
 	UpdateLook(DeltaTime);
