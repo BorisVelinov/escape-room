@@ -247,11 +247,24 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Скорост на „Висока“, 1920x1080 | пултът с включени камери 88 FPS средно, 72 за най-бавния 1%; цялата игра 86 и 64; коридорът с пара 69 и 62 |
 | Не е проверено | игра от човек, билд (той е в етап Б), звукът: засега е от другите загадки |
 
+Загадка 7, етап Б (28.12.2026), в билд Development, извън редактора:
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 30 от 30, през Unreal |
+| Цялата игра | `Nerey.Playthrough` от предупреждението и менюто до люка на мостика, после рестарт и загуба |
+| Другите тестове | `Nerey.Ballast`, `Nerey.Menu`, `Nerey.Missile`, `Nerey.Cabinets`, `Nerey.Intro`, `Nerey.Watch`, `Nerey.Held`, `Nerey.Steam` минават |
+| Ръката | тестът проверява, че стиска точния лост и че не минава през пулта и стените |
+| Врати и предмети | `check_layout.py`: 0 проблема |
+| Скорост на „Висока“, 1920x1080 | пултът с включени камери 82 FPS средно, 67 за най-бавния 1%; цялата игра 86 и 64; ракетният пулт 82 и 62; коридорът с пара 69 и 62 |
+| Звук | записан, без претоварване. Не е слушан от човек |
+| Билд Shipping | `check_shipping.py`: предупреждение, меню, интро, събуждане, часовник, ходене, пауза. `check_launch.py`: 0 замръзвания от 6 |
+| Не е проверено | загадка 7 в Shipping (в него няма автоматичен играч), мнението на автора, друг компютър, цели 60 минути |
+
 ### Място в Git LFS
 Безплатният лимит на GitHub е 10 GB място и 10 GB трафик на месец ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
 | Какво | Колко |
 |---|---|
-| Всички версии в историята (28.12.2026) | 643 MB, около 6% от лимита |
+| Всички версии в историята (28.12.2026, след загадка 7) | 728 MB, около 7% от лимита |
 | Едно ново клониране | 459 MB, тоест около 22 клонирания на месец |
 
 Всяка промяна на голям файл добавя цяло ново копие. Сметнато е от този клон. Ако в профила има и други репота с LFS, лимитът е общ: точното число е в GitHub > Settings > Billing.
@@ -264,7 +277,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 27.12.2026, 14:57). Не иска Unreal:
+Пускане на играта (най-новият билд, 28.12.2026, 17:54). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -463,7 +476,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="$PWD\Nerey\Nerey.uproject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -prereqs -archive -archivedirectory="$PWD\Builds\Shipping"
 ```
-Шестте загадки са в билда Shipping от 27.12.2026, 23:46. Пускане:
+Седемте загадки са в билда Shipping от 28.12.2026, 17:54. Пускане:
 ```powershell
 & "$PWD\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -527,6 +540,10 @@ uv run --with pillow --with numpy python Nerey\Tools\models\access_signs.py "C:\
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_models.py
 ```
+Табелите на загадка 7 и плочките на корпуса:
+```powershell
+uv run --with pillow --with numpy python Nerey\Tools\models\ballast_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
+```
 Служебният телефон: първо повърхността, после моделът (предишната команда с `-- --only "SM_Phone"` накрая). Ако са сменени размерите му, след това и ръката (`--hold`, долу).
 ```powershell
 uv run --with pillow --with numpy python Nerey\Tools\models\phone_signs.py "C:\Program Files\Epic Games\UE_5.9\Engine\Content\Slate\Fonts\Roboto-Bold.ttf"
@@ -569,7 +586,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
 | Слабата светлина за четене на тъмно и тази за кожата | `EyeLightIntensity`, `HandLightIntensity` в `HeldItemComponent.h` |
 | Фенерът, докато се носи и гледа предмет | `FlashlightHoldPlace`, `FlashlightClosePlace`, `FlashlightCloseShare` в `NereyCharacter.cpp` |
 
-Само звуците на реактора: същата команда за `make_sounds.py` с `reactor` накрая. Само на ракетния отсек: `missile`.
+Само звуците на реактора: същата команда за `make_sounds.py` с `reactor` накрая. Само на ракетния отсек: `missile`. Само на баласта: `ballast`.
 
 След всяко местене на мебел, врата или предмет трябва да пише „0 проблема“. Освен проблемите излизат и „бележки“ (12 на 27.12.2026): допирания, които не са грешка, например уплътнения и закопчалки.
 
@@ -654,7 +671,8 @@ Claude Code вече чете записа, но се свързва само п
 - [ ] Авторът казва за загадка 6: шахтите, помощник-капитанът, ръката, силата на алармата, тишината, намират ли се ключът в дланта и пружината, стигат ли 60-те секунди.
 - [ ] Авторът да отговори на въпроси 11 (одеялото), 12 (петте заключени шкафа) и 13 (ключ 2 преди реактора) в [GDD.md](GDD.md).
 - [x] Загадка 7, етап А: с прости форми.
-- [ ] Загадка 7, етап Б: само след „да“ от автора. Въпроси 14, 15 и 16 в [GDD.md](GDD.md).
+- [x] Загадка 7, етап Б: вид, ръка, звук и билд.
+- [ ] Авторът казва за загадка 7: камерите, наклонът, ръката, звуците, трудността. Въпроси 14, 15 и 16 в [GDD.md](GDD.md).
 
 ## Известни проблеми
 - **Външната камера не слуша експонация, цвят и материал за крайна обработка (post process):** Unreal 5.9 не ги изпълнява за нея, каквото и да се зададе. Затова тя подава суров цвят и разстояние (`SCS_SceneColorSceneDepth`), а водата и цветовете са в `M_CameraFeed`. В празното разстоянието е безкрайно: там е ограничено до 60 метра. Частиците и мехурчетата са с непрозрачен материал (`M_SeaSpeck`), иначе се гасят заедно с празното зад тях.

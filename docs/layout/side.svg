@@ -14,7 +14,7 @@
 <rect x="377.6" y="209.6" width="144.0" height="38.4" fill="#a9cdf5" stroke="#333" />
 <text x="449.6" y="233.1" font-size="12" text-anchor="middle" fill="#111" >5 Реактор</text>
 <rect x="526.4" y="209.6" width="191.4" height="38.4" fill="#a9cdf5" stroke="#333" />
-<rect x="526.4" y="257.6" width="191.4" height="38.4" fill="#a9cdf5" stroke="#333" />
+<rect x="526.4" y="257.6" width="191.4" height="38.4" fill="#bfe3c4" stroke="#333" />
 <rect x="724.8" y="257.6" width="112.0" height="38.4" fill="#bfe3c4" stroke="#333" />
 <text x="780.8" y="281.1" font-size="12" text-anchor="middle" fill="#111" >1 Електроотсек</text>
 <rect x="839.0" y="209.6" width="65.0" height="86.4" fill="#a9cdf5" stroke="#333" />
