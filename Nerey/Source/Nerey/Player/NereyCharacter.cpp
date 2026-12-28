@@ -168,6 +168,13 @@ void ANereyCharacter::Shake(float Seconds)
 
 void ANereyCharacter::UpdateShake(float DeltaTime)
 {
+	if (Rumble > 0.f)
+	{
+		// Толкова дребна, че мерникът не мърда забележимо. „Намалено тресене“ почти я спира.
+		RumbleTime = FMath::Fmod(RumbleTime + DeltaTime, 100.f);
+		const float Force = Rumble * RumbleAngle * UNereyUserSettings::GetFlashShare();
+		Camera->AddLocalRotation(FRotator(FMath::PerlinNoise1D(RumbleTime * 17.f) * Force * 2.f, 0.f, FMath::PerlinNoise1D(RumbleTime * 13.f + 50.f) * Force * 2.f));
+	}
 	if (ShakeTime <= 0.f)
 	{
 		return;

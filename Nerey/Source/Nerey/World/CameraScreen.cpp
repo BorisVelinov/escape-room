@@ -34,6 +34,8 @@ ACameraScreen::ACameraScreen()
 	NameLabel = MakeLabel(TEXT("NameLabel"), FVector(0.4, 47.0, 30.5), FVector2D(30.0, 4.6));
 	DateLabel = MakeLabel(TEXT("DateLabel"), FVector(0.4, -48.0, 30.5), FVector2D(28.0, 4.6));
 	DepthLabel = MakeLabel(TEXT("DepthLabel"), FVector(0.4, 46.0, -30.5), FVector2D(32.0, 4.6));
+	SpeedLabel = MakeLabel(TEXT("SpeedLabel"), FVector(0.4, -48.0, -30.5), FVector2D(28.0, 4.6));
+	SpeedLabel->SetVisibility(false);
 }
 
 void ACameraScreen::BeginPlay()
@@ -42,6 +44,7 @@ void ACameraScreen::BeginPlay()
 	Material = Glass->GetStaticMesh() ? Glass->CreateDynamicMaterialInstance(0) : nullptr;
 	DateLabel->SetText(Date);
 	NextDrop = FMath::FRandRange(8.f, 20.f);
+	SpeedLabel->SetVisibility(bShowSpeed);
 }
 
 bool ACameraScreen::IsPlayerNear() const
@@ -71,6 +74,7 @@ void ACameraScreen::Tick(float DeltaTime)
 		{
 			Label->SetVisibility(bLive);
 		}
+		SpeedLabel->SetVisibility(bLive && bShowSpeed);
 	}
 	if (!Material)
 	{
@@ -91,6 +95,10 @@ void ACameraScreen::Tick(float DeltaTime)
 		};
 		Show(*NameLabel, AOuterSea::GetCameraName(Sea->GetCamera()));
 		Show(*DepthLabel, FText::Format(LOCTEXT("CameraDepth", "ДЪЛБОЧИНА {0} м"), Sea->GetDepth()));
+		if (bShowSpeed)
+		{
+			Show(*SpeedLabel, FText::Format(LOCTEXT("CameraSpeed", "СКОРОСТ {0} м/с"), FMath::RoundToInt32(Sea->GetSpeed())));
+		}
 		NextDrop -= DeltaTime;
 		if (NextDrop <= 0.f)
 		{

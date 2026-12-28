@@ -45,6 +45,7 @@
 #include "Puzzles/CerberusTerminal.h"
 #include "Puzzles/CodeSafe.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/HelmConsole.h"
 #include "Puzzles/MissileConsole.h"
 #include "Puzzles/ReactorConsole.h"
 #include "Puzzles/ReactorLock.h"
@@ -215,15 +216,30 @@ namespace
 		return GetBallast()->GetScreen()->GetSea();
 	}
 
-	/** Стълбата към баласта е под нулата, а към мостика е над нея. */
+	/** Стълбата към баласта е в ракетния отсек, а към мостика в тамбура. */
 	ALadder* GetLadder(bool bBridge)
 	{
-		return FindActor<ALadder>([bBridge](ALadder& L) { return (L.GetActorLocation().X > 0.0) == bBridge; });
+		return FindActor<ALadder>([bBridge](ALadder& L) { return (L.GetActorLocation().X > 0.0) == bBridge && L.GetActorLocation().Z < 100.0; });
+	}
+
+	ALadder* GetCapsuleLadder()
+	{
+		return FindActor<ALadder>([](ALadder& L) { return L.GetActorLocation().Z > 100.0; });
+	}
+
+	AHingedDoor* GetCapsuleHatch()
+	{
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetOpensAfterPuzzle() == 8; });
+	}
+
+	AHelmConsole* GetHelm()
+	{
+		return FindActor<AHelmConsole>([](AHelmConsole&) { return true; });
 	}
 
 	AHingedDoor* GetBridgeHatch()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2642.0, 5.0) && D.GetActorLocation().Z > 200.0; });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return D.GetOpensAfterPuzzle() == 7; });
 	}
 
 	/** Средното чекмедже на бюрото в радиорубката. */
@@ -264,7 +280,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, BallastOnly, CamerasOnly, IntroOnly, SystemsOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, BallastOnly, BridgeOnly, BridgeViews, VoyageOnly, CamerasOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -315,6 +331,9 @@ public:
 		case ERoute::ReactorOnly: BuildReactorSteps(); break;
 		case ERoute::MissileOnly: BuildMissileSteps(); break;
 		case ERoute::BallastOnly: BuildBallastSteps(); break;
+		case ERoute::BridgeOnly: BuildBridgeSteps(); break;
+		case ERoute::BridgeViews: BuildBridgeViewSteps(); break;
+		case ERoute::VoyageOnly: BuildVoyageSteps(); break;
 		case ERoute::CamerasOnly: BuildCamerasSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
 		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
@@ -333,6 +352,7 @@ public:
 			ReportFrameTime(TEXT("Reactor"), ReactorTimes);
 			ReportFrameTime(TEXT("Missile console"), MissileTimes);
 			ReportFrameTime(TEXT("Ballast with cameras"), BallastTimes);
+			ReportFrameTime(TEXT("Bridge with cameras"), BridgeTimes);
 			return true;
 		}
 		const double Now = FPlatformTime::Seconds();
@@ -352,6 +372,10 @@ public:
 		if (bBallastPart)
 		{
 			BallastTimes.Add(FApp::GetDeltaTime());
+		}
+		if (bBridgePart)
+		{
+			BridgeTimes.Add(FApp::GetDeltaTime());
 		}
 		if (bReactorPart)
 		{
@@ -1744,18 +1768,275 @@ private:
 		WalkTo(TEXT("прага"), [] { return FVector(-560.0, 430.0, 100.0); }, 10.f);
 		WalkTo(TEXT("завоя"), [] { return FVector(2570.0, 430.0, 100.0); }, 15.f);
 		WalkTo(TEXT("тамбура"), [] { return FVector(2570.0, 0.0, 100.0); }, 15.f);
+		ClimbToTheBridge();
+	}
+
+	void ClimbToTheBridge()
+	{
 		WalkTo(TEXT("стълбата към мостика"), [] { return FVector(2640.0, -20.0, 100.0); }, 10.f);
 		Check(TEXT("Преди мостика играта още върви"), [] { return GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
-		Do(TEXT("поглед към люка"), [] { AimAt(FVector(2690.0, -50.0, 215.0)); });
+		Do(TEXT("поглед към люка"), [] { AimAt(FVector(2675.0, -50.0, 215.0)); });
 		Wait(0.5);
 		TakeShot(TEXT("c13_bridge_hatch"));
-		Use(TEXT("стълбата към мостика"), [] { return FVector(2690.0, -82.0, 150.0); }, [](UPrimitiveComponent* Part) { return Part == GetLadder(true)->GetGrip(); });
+		Use(TEXT("стълбата към мостика"), [] { return FVector(2675.0, -72.0, 150.0); }, [](UPrimitiveComponent* Part) { return Part == GetLadder(true)->GetGrip(); });
 		Wait(2.6);
 		TakeShot(TEXT("c14_bridge_open"));
-		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 10.0);
+		Add(TEXT("качва се"), [](double) { return !GetLadder(true)->IsClimbing(); }, 12.0);
+		Wait(0.6);
+		Check(TEXT("Стои на мостика, а играта продължава"), [] { return FMath::Abs(GetHero()->GetActorLocation().Z - 390.0) < 8.0 && !GetHero()->GetCharacterMovement()->IsFalling() && GetBridgeHatch()->IsOpen() && GetPhase() == EGamePhase::Playing && GetCountdown()->IsRunning(); });
+		WalkTo(TEXT("покрай пулта"), [] { return FVector(2660.0, 175.0, 0.0); }, 12.f);
+		WalkTo(TEXT("зад пулта"), [] { return FVector(2300.0, 175.0, 0.0); }, 12.f);
+		Do(TEXT("поглед към мостика"), [] { AimAt(FVector(2600.0, -60.0, 430.0)); });
+		Wait(0.8);
+		TakeShot(TEXT("d1_bridge"));
+		StandAtHelm();
+	}
+
+	void StandAtHelm()
+	{
+		WalkTo(TEXT("мястото до пулта"), [] { return FVector(2330.0, -40.0, 0.0); }, 12.f);
+		WalkTo(TEXT("щурвала"), [] { return FVector(2456.0, -40.0, 0.0); }, 6.f);
+		Wait(0.6);
+		Check(TEXT("До пулта камерите са живи"), [] { return GetHelm()->GetScreen()->IsLive() && GetSea()->IsAwake() && GetSea()->GetCamera() >= EOuterCamera::Bow; });
+	}
+
+	/** Едно натискане на E върху част от пулта. */
+	void UseHelm(const FString& Name, EHelmGrip Grip)
+	{
+		Use(Name, [Grip] { return GetHelm()->GetGrip(Grip)->Bounds.Origin; }, [Grip](UPrimitiveComponent* Part) { return Part == GetHelm()->GetGrip(Grip); });
+	}
+
+	void ShootHelm(const TCHAR* Name)
+	{
+		// Между екрана с камерите и сонара.
+		Do(TEXT("поглед към екраните"), [] { AimAt((GetHelm()->GetScreen()->GetActorLocation() + GetHelm()->GetSonarGlass()->GetComponentLocation()) / 2.0 + FVector(0.0, 0.0, 4.0)); });
+		Wait(0.35);
+		TakeShot(Name);
+	}
+
+	/** Кара с истински E: гледа щурвала или лоста и натиска, когато трябва. Свършва, когато Done е вярно. */
+	void SailAlong(const FString& Name, EBoatSpeed Speed, bool bDead, TFunction<bool()> Done, double Timeout)
+	{
+		Add(TEXT("пътуване: ") + Name, [this, Speed, bDead, Done](double Time)
+		{
+			if (Time < 0.05)
+			{
+				LastPress = 0.0;
+			}
+			SendKey(EKeys::E, IE_Released);
+			if (Done())
+			{
+				return true;
+			}
+			const FVoyage& Voyage = GetHelm()->GetVoyage();
+			if (!Voyage.CanSteer())
+			{
+				return false;
+			}
+			const int32 Wheel = FTestPilot::ChooseWheel(Voyage, bDead ? FSeaMap::Get().Dead : FSeaMap::Get().Open);
+			const EHelmGrip Grip = Voyage.Lever < Speed ? EHelmGrip::SpeedUp : Voyage.Lever > Speed ? EHelmGrip::SpeedDown : Wheel < Voyage.Wheel ? EHelmGrip::WheelLeft : EHelmGrip::WheelRight;
+			const bool bNeeded = Voyage.Lever != Speed || Wheel != Voyage.Wheel;
+			AimAt(GetHelm()->GetGrip(Grip)->Bounds.Origin);
+			if (bNeeded && Time - LastPress > 0.4 && GetHero()->GetInteraction()->GetFocusedPart() == GetHelm()->GetGrip(Grip))
+			{
+				LastPress = Time;
+				SendKey(EKeys::E, IE_Pressed);
+			}
+			return false;
+		}, Timeout);
+	}
+
+	static bool HasReached(double Along) { return FSeaMap::Get().Open.Project(GetHelm()->GetVoyage().Boat.Place) >= Along; }
+
+	/** Целият път до 3 км с тази скорост, после заключване на безопасно разстояние. */
+	void PlayPuzzle8(EBoatSpeed Speed, double Low, double High)
+	{
+		Check(TEXT("Люкът към капсулата още е заключен"), [] { return GetCapsuleHatch()->IsLocked() && !GetHelm()->IsSolved() && GetHelm()->GetDistanceKm() < 0.05; });
+		Do(TEXT("начало на пътя"), [this] { bBridgePart = true; SavedTime = GetCountdown()->GetRemainingSeconds(); });
+		ShootHelm(TEXT("d2_start"));
+		UseHelm(TEXT("копчето за камерата"), EHelmGrip::Camera);
+		SailAlong(TEXT("първите метри"), Speed, false, [] { return HasReached(110.0); }, 90.0);
+		ShootHelm(TEXT("d3_missiles_behind"));
+		UseHelm(TEXT("копчето за камерата"), EHelmGrip::Camera);
+		SailAlong(TEXT("откритото"), Speed, false, [] { return HasReached(500.0); }, 180.0);
+		ShootHelm(TEXT("d4_tower"));
+		UseHelm(TEXT("копчето за камерата"), EHelmGrip::Camera);
+		SailAlong(TEXT("първият завой"), Speed, false, [] { return HasReached(960.0); }, 180.0);
+		ShootHelm(TEXT("d5_first_bend"));
+		SailAlong(TEXT("трите завоя"), Speed, false, [] { return HasReached(1900.0); }, 300.0);
+		ShootHelm(TEXT("d6_fork"));
+		SailAlong(TEXT("десният канал"), Speed, false, [] { return HasReached(2420.0); }, 240.0);
+		ShootHelm(TEXT("d7_narrow"));
+		SailAlong(TEXT("до 3 км"), Speed, false, [] { return GetHelm()->GetDistanceKm() >= 3.0; }, 240.0);
+		Check(TEXT("Времето до 3 км е според скоростта и няма удар"), [this, Low, High]
+		{
+			const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds();
+			UE_LOG(LogNerey, Display, TEXT("Voyage time: %.0f seconds, hits %d"), Spent, GetHelm()->GetVoyage().GetHits());
+			return Spent > Low && Spent < High && GetHelm()->GetVoyage().GetHits() == 0;
+		});
+		ShootHelm(TEXT("d8_safe"));
+		UseHelm(TEXT("лостът за заключване"), EHelmGrip::Lock);
+		Wait(0.8);
+		Check(TEXT("Над 3 км се заключва веднага"), [] { return GetHelm()->IsSolved() && GetHelm()->IsSafe() && GetHelm()->GetStatusText().ToString().Contains(TEXT("БЕЗОПАСНО РАЗСТОЯНИЕ")); });
+		FinishPuzzle8();
+	}
+
+	/** Часовникът, записът, люкът и екранът за край. */
+	void FinishPuzzle8()
+	{
+		Wait(0.8);
+		Check(TEXT("Часовникът праща към капсулата, а таймерът тече"), []
+		{
+			return GetHero()->GetWatch()->IsRaised() && GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("НАМЕРИ СПАСИТЕЛНАТА КАПСУЛА")) && GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit()
+				&& GetCountdown()->IsRunning() && GetPhase() == EGamePhase::Playing;
+		});
+		TakeShot(TEXT("d9_watch"));
+		Check(TEXT("Има запис след загадка 8"), [] { return GetSaves()->GetLastSlot().EndsWith(TEXT("_8")) && GetSaves()->GetSecondsSinceSave() < 20.0; });
+		Check(TEXT("Люкът към капсулата е отключен"), [] { return !GetCapsuleHatch()->IsLocked(); });
+		Do(TEXT("край на мостика"), [this] { bBridgePart = false; });
+		Tap(EKeys::Tab);
+		Wait(1.0);
+		ShootHelm(TEXT("d10_locked"));
+		WalkTo(TEXT("стълбата към капсулата"), [] { return FVector(2456.0, 45.0, 0.0); }, 10.f);
+		Wait(0.4);
+		Do(TEXT("поглед към люка"), [] { AimAt(FVector(2405.0, 45.0, 530.0)); });
+		Wait(0.5);
+		TakeShot(TEXT("d11_capsule_hatch"));
+		Use(TEXT("стълбата към капсулата"), [] { return GetCapsuleLadder()->GetActorLocation() + FVector(0.0, 0.0, 150.0); }, [](UPrimitiveComponent* Part) { return Part == GetCapsuleLadder()->GetGrip(); });
+		Wait(2.6);
+		TakeShot(TEXT("d12_capsule_open"));
+		Add(TEXT("край на прототипа"), [](double) { return GetPhase() == EGamePhase::Finished; }, 12.0);
 		Wait(0.4);
 		TakeShot(TEXT("40_end"));
-		Check(TEXT("Екранът за край е след люка на мостика"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа") && GetHero()->GetActorLocation().Z > 250.0 && GetBridgeHatch()->IsOpen(); });
+		Check(TEXT("Екранът за край е след люка към капсулата"), [] { return GetPlayer()->GetScreen() && GetPlayer()->GetScreen()->GetTitle().ToString() == TEXT("Край на прототипа") && GetHero()->GetActorLocation().Z > 560.0 && GetCapsuleHatch()->IsOpen(); });
+	}
+
+	/** До тамбура, със седем решени загадки. */
+	void SkipToTheBridge()
+	{
+		SkipTo(FVector(2570.0, 0.0, 92.0), 7);
+		Do(TEXT("ракетите са на дъното"), []
+		{
+			GetReactor()->RestoreSolved();
+			GetLaunch()->RestoreSolved();
+			GetBallast()->RestoreSolved();
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld())) { if (Lamp->IsEmergency()) { Lamp->OnPuzzleRestored(); } }
+		});
+		Wait(0.5);
+		ClimbToTheBridge();
+	}
+
+	/** Загадка 8 накратко: камерите, удар, задънен канал, подсказките, заключване под 3 км. Местата по пътя се прескачат. */
+	void BuildBridgeSteps()
+	{
+		SkipToTheBridge();
+		Do(TEXT("начало на измерването"), [this] { bBridgePart = true; });
+		UseHelm(TEXT("лост: бавен"), EHelmGrip::SpeedUp);
+		UseHelm(TEXT("лост: среден"), EHelmGrip::SpeedUp);
+		UseHelm(TEXT("щурвал: дясно"), EHelmGrip::WheelRight);
+		UseHelm(TEXT("щурвал: направо"), EHelmGrip::WheelLeft);
+		Check(TEXT("Лостът и щурвалът слушат"), [] { return GetHelm()->GetVoyage().Lever == EBoatSpeed::Medium && GetHelm()->GetVoyage().Wheel == 0 && GetHelm()->GetVoyage().Boat.Speed > 0.2; });
+
+		// Пълен ход към стената на първия завой.
+		Do(TEXT("пред първия завой"), [] { GetHelm()->PlaceBoat({ 560.0, 0.0 }, 0.0); });
+		UseHelm(TEXT("лост: бавен"), EHelmGrip::SpeedUp);
+		UseHelm(TEXT("лост: среден"), EHelmGrip::SpeedUp);
+		UseHelm(TEXT("лост: пълен"), EHelmGrip::SpeedUp);
+		Do(TEXT("поглед към екрана"), [] { AimAt(GetHelm()->GetScreen()->GetActorLocation()); });
+		Add(TEXT("скалата е пред носа"), [](double) { return FSeaMap::Get().FindHit(GetHelm()->GetVoyage().Boat.Place, GetHelm()->GetVoyage().Boat.Yaw, 14.0) != nullptr; }, 60.0);
+		TakeShot(TEXT("e1_before_hit"));
+		Check(TEXT("На пълен ход сонарът е шумен"), [] { return GetHelm()->GetVoyage().GetSonarNoise() > 0.3; });
+		Add(TEXT("удар"), [](double) { return GetHelm()->GetVoyage().GetHits() == 1; }, 20.0);
+		Check(TEXT("Екранът се тресе"), [] { return GetHero()->IsShaking() && GetHelm()->GetStatusText().ToString().Contains(TEXT("УДАР В СКАЛА")); });
+		Wait(0.9);
+		TakeShot(TEXT("e2_hit"));
+		Do(TEXT("часовник"), [this] { SavedClock = FPlatformTime::Seconds(); });
+		Add(TEXT("връща се в канала"), [](double) { return GetHelm()->GetVoyage().CanSteer(); }, 12.0);
+		Check(TEXT("Свободна е и е спряла"), [] { return !GetHelm()->GetVoyage().IsMoving() && !FSeaMap::Get().FindHit(GetHelm()->GetVoyage().Boat.Place, GetHelm()->GetVoyage().Boat.Yaw, 8.0); });
+
+		// Завой: наклон и камерата отстрани.
+		SailAlong(TEXT("през завоя"), EBoatSpeed::Medium, false, [] { return FMath::Abs(GetHelm()->GetVoyage().Boat.GetTurnShare()) > 0.45; }, 60.0);
+		Check(TEXT("В завоя корпусът се накланя"), [] { return GetGameWorld()->GetSubsystem<UHullSubsystem>()->GetTarget().Size() > 1.0; });
+		ShootHelm(TEXT("e3_turn"));
+
+		// Разклонението и подсказките.
+		Do(TEXT("пред разклонението"), []
+		{
+			const FSeaMap& Map = FSeaMap::Get();
+			GetHelm()->PlaceBoat(Map.Open.GetPoint(Map.Fork - 150.0), Map.Open.GetYaw(Map.Fork - 150.0));
+		});
+		Wait(6.0);
+		// Новото място е напредък, затова времето минава след него.
+		Do(TEXT("7 минути без напредък"), [] { GetCountdown()->AdvanceBy(425.0); });
+		Wait(0.2);
+		ShootHelm(TEXT("e4_fork_sonar"));
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			Tap(EKeys::H);
+			Wait(1.4);
+		}
+		Check(TEXT("Третата подсказка се побира на часовника и показва линията"), [] { return GetHelm()->IsPathShown() && GetHero()->GetWatch()->GetScreenWidget()->DoesMessageFit(); });
+		TakeShot(TEXT("e5_hint"));
+		Tap(EKeys::Tab);
+		Wait(4.5);
+		ShootHelm(TEXT("e6_path"));
+
+		// Левият канал е задънен.
+		Do(TEXT("в левия канал"), []
+		{
+			const FSeaMap& Map = FSeaMap::Get();
+			GetHelm()->PlaceBoat(Map.Dead.GetPoint(Map.Fork + 160.0), Map.Dead.GetYaw(Map.Fork + 160.0));
+		});
+		SailAlong(TEXT("задъненият канал"), EBoatSpeed::Medium, true, [] { return GetHelm()->GetVoyage().GetReturns() == 1; }, 60.0);
+		ShootHelm(TEXT("e7_dead_end"));
+		Add(TEXT("връща се до разклонението"), [](double) { return GetHelm()->GetVoyage().CanSteer(); }, 50.0);
+		Check(TEXT("Пак е пред разклонението, без удар"), [] { return FMath::Abs(FSeaMap::Get().Open.Project(GetHelm()->GetVoyage().Boat.Place) - FSeaMap::Get().Fork + 60.0) < 5.0 && GetHelm()->GetVoyage().GetHits() == 1; });
+
+		// Под 3 км.
+		UseHelm(TEXT("лостът за заключване"), EHelmGrip::Lock);
+		Check(TEXT("Под 3 км първо пита"), [] { return GetHelm()->IsConfirming() && !GetHelm()->IsSolved() && GetHelm()->GetStatusText().ToString() == TEXT("ОПАСНО БЛИЗО ДО РАКЕТИТЕ. ПОТВЪРДИ?"); });
+		ShootHelm(TEXT("e8_confirm"));
+		UseHelm(TEXT("потвърждение"), EHelmGrip::Lock);
+		Wait(0.8);
+		Check(TEXT("Заключено е и води към горчивия край"), [] { return GetHelm()->IsSolved() && !GetHelm()->IsSafe(); });
+		FinishPuzzle8();
+	}
+
+	/** Само видът: пултът и трите камери на избрани места по пътя. Под минута. */
+	void BuildBridgeViewSteps()
+	{
+		SkipTo(FVector(2456.0, -40.0, 392.0), 7);
+		Do(TEXT("ракетите са на дъното"), [] { GetReactor()->RestoreSolved(); GetLaunch()->RestoreSolved(); GetBallast()->RestoreSolved(); });
+		Do(TEXT("начало на измерването"), [this] { bBridgePart = true; });
+		const struct { const TCHAR* Name; double X, Y, Yaw; int32 Camera; } Views[] = {
+			{ TEXT("v01_bow_start"), 0.0, 0.0, 0.0, 0 }, { TEXT("v02_bow_wall"), 1000.0, 40.0, 0.0, 0 }, { TEXT("v03_bow_bend"), 1075.0, 105.0, 24.0, 0 }, { TEXT("v04_bow_narrow"), 2400.0, 34.0, 5.0, 0 }, { TEXT("v05_bow_close"), 1052.0, 60.0, 5.0, 0 },
+			{ TEXT("v06_stern_missiles"), 54.0, 0.0, 0.0, 1 }, { TEXT("v07_stern_later"), 66.0, 0.0, 0.0, 1 }, { TEXT("v08_stern_channel"), 2400.0, 34.0, 5.0, 1 },
+			{ TEXT("v09_tower_open"), 400.0, 0.0, 0.0, 2 }, { TEXT("v10_tower_narrow"), 2400.0, 20.0, 5.0, 2 } };
+		for (const auto& View : Views)
+		{
+			Do(View.Name, [View]
+			{
+				GetHelm()->PlaceBoat({ View.X, View.Y }, View.Yaw);
+				GetSea()->SetCamera(View.Camera == 0 ? EOuterCamera::Bow : View.Camera == 1 ? EOuterCamera::Stern : EOuterCamera::Tower);
+				AimAt(GetHelm()->GetScreen()->GetActorLocation());
+			});
+			Wait(1.0);
+			TakeShot(View.Name);
+		}
+		Wait(4.0);
+		ShootHelm(TEXT("v11_console"));
+		Do(TEXT("поглед надолу"), [] { AimAt(GetHelm()->GetGrip(EHelmGrip::SpeedUp)->Bounds.Origin); });
+		Wait(0.4);
+		TakeShot(TEXT("v12_desk"));
+	}
+
+	/** Целият път на среден ход, с истински клавиши: около 6 минути. */
+	void BuildVoyageSteps()
+	{
+		Add(TEXT("зареждане за записа"), [](double) { return GetHero() != nullptr; }, 60.0);
+		Do(TEXT("начало на звукозаписа"), [] { UAudioMixerBlueprintLibrary::StartRecordingOutput(GetGameWorld(), 120.f); });
+		SkipToTheBridge();
+		PlayPuzzle8(EBoatSpeed::Medium, 290.0, 370.0);
 	}
 
 	void WalkToTheEnd()
@@ -1768,6 +2049,7 @@ private:
 		ClimbDown();
 		PlayPuzzle7({ 1, 4, 2, 3 });
 		WalkToTheBridge();
+		PlayPuzzle8(EBoatSpeed::Full, 195.0, 270.0);
 	}
 
 	/** Прескача предишните загадки: токът е върнат, а играчът е на друго място. Solved: колко загадки са зад него. */
@@ -2348,6 +2630,21 @@ private:
 				&& GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("ПОНЕ 3 КМ")) && GetLaunch()->GetStatusText().ToString().Contains(TEXT("ШАХТИТЕ СА ПРАЗНИ"));
 		});
 
+		// Записът след загадка 8: заключено под 3 км.
+		Do(TEXT("заключване под 3 км"), [] { GetHelm()->PlaceBoat({ 1200.0, 120.0 }, 0.0); GetHelm()->PullLock(); GetHelm()->PullLock(); });
+		Wait(0.5);
+		Do(TEXT("записът след нея"), [this] { SecondSlot = GetSaves()->GetLastSlot(); });
+		Tap(EKeys::Escape);
+		Wait(0.3);
+		Do(TEXT("записи от паузата"), [] { GetPlayer()->GetScreen()->GetSavesButton()->OnClicked.Broadcast(); });
+		Wait(0.3);
+		LoadFromList([this] { return SecondSlot; });
+		Check(TEXT("От записа след загадка 8: изборът и мястото са същите, люкът е отключен"), [this]
+		{
+			return SecondSlot.EndsWith(TEXT("_8")) && GetHelm()->IsSolved() && !GetHelm()->IsSafe() && !GetCapsuleHatch()->IsLocked() && FMath::IsNearlyEqual(GetSea()->GetBoat().GetLocation().X, 120000.0, 10.0)
+				&& GetHero()->GetWatch()->GetShownMessage().ToString().Contains(TEXT("НАМЕРИ СПАСИТЕЛНАТА КАПСУЛА"));
+		});
+
 		// Последните 10 минути.
 		Do(TEXT("последните минути"), [] { GetCountdown()->AdvanceBy(GetCountdown()->GetRemainingSeconds() - 60.0); });
 		Wait(3.0);
@@ -2602,7 +2899,7 @@ private:
 		Check(TEXT("Историята е стигнала до загадка 4"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 4; });
 		StopRecording(TEXT("Playthrough"));
 		WalkToTheEnd();
-		Check(TEXT("Загадки 1 до 7 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 7; });
+		Check(TEXT("Загадки 1 до 8 са решени поред"), [] { return GetGameWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() == 8; });
 		Do(TEXT("край на измерването"), [this] { bMeasure = false; });
 
 		// Рестарт и загуба.
@@ -2647,6 +2944,7 @@ private:
 	TArray<double> ReactorTimes;
 	TArray<double> MissileTimes;
 	TArray<double> BallastTimes;
+	TArray<double> BridgeTimes;
 	FMorseListener Heard;
 	int32 Current = 0;
 	double StepStart = -1.0;
@@ -2673,6 +2971,8 @@ private:
 	bool bReactorPart = false;
 	bool bMissilePart = false;
 	bool bBallastPart = false;
+	bool bBridgePart = false;
+	double LastPress = 0.0;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaythroughTest, "Nerey.Playthrough", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -2734,6 +3034,33 @@ bool FBallastPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BallastOnly));
+	return true;
+}
+
+/** Загадка 8 накратко: удар, задънен канал, подсказки, заключване под 3 км. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBridgePlayTest, "Nerey.Bridge", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FBridgePlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BridgeOnly));
+	return true;
+}
+
+/** Само видът на мостика и трите му камери. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBridgeViewsTest, "Nerey.HelmViews", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FBridgeViewsTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BridgeViews));
+	return true;
+}
+
+/** Загадка 8 от стълбата до капсулата, целият път на среден ход. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVoyagePlayTest, "Nerey.Voyage", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FVoyagePlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::VoyageOnly));
 	return true;
 }
 

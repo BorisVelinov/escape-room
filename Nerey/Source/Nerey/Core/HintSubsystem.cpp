@@ -9,6 +9,7 @@
 #include "Player/NereyCharacter.h"
 #include "Puzzles/BallastConsole.h"
 #include "Puzzles/FusePanel.h"
+#include "Puzzles/HelmConsole.h"
 #include "Puzzles/MissileConsole.h"
 #include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
@@ -200,6 +201,18 @@ bool UHintSubsystem::IsDone(EStep Which) const
 		return Progress >= 7;
 	}
 	case EStep::ReleaseMissiles: return Progress >= 7;
+	case EStep::BridgeHatch:
+		// Горе е или подводницата вече е тръгвала.
+		for (const AHelmConsole* Helm : TActorRange<AHelmConsole>(GetWorld()))
+		{
+			const TActorIterator<ANereyCharacter> Hero(GetWorld());
+			if (Helm->GetProgressMark() > 0 || (Hero && FMath::Abs(Hero->GetActorLocation().Z - Helm->GetActorLocation().Z) < 150.0 && FVector::Dist2D(Hero->GetActorLocation(), Helm->GetActorLocation()) < 700.0))
+			{
+				return true;
+			}
+		}
+		return Progress >= 8;
+	case EStep::SteerAway: return Progress >= 8;
 	default: return false;
 	}
 }
@@ -284,10 +297,18 @@ FText UHintSubsystem::GetHint(int32 Level) const
 			Rule.Released.Num() == FBallastRule::MissileCount ? LOCTEXT("Hint7a4", "Всички ракети са навън. Изравни наклона с помпите.")
 				: FText::Format(LOCTEXT("Hint7a3", "Пусни поред {0}. Изравнявай с помпите след всяка."), FText::FromString(FBallastRule::ToText(Rule.GetBestOrder()))));
 	}
-	default: return Pick(
+	case EStep::BridgeHatch: return Pick(
 		LOCTEXT("Hint7b1", "Ракетите са на дъното. „Нерей“ трябва да се отдалечи от тях."),
 		LOCTEXT("Hint7b2", "Мостикът вече е отключен. Влиза се през тамбура."),
 		LOCTEXT("Hint7b3", "По обходния проход до тамбура, после по стълбата през люка на тавана."));
+	case EStep::SteerAway: return Pick(
+		LOCTEXT("Hint8a1", "На среден ход сонарът е ясен."),
+		LOCTEXT("Hint8a2", "На разклонението десният канал е отворен."),
+		LOCTEXT("Hint8a3", "Жълтата линия на сонара показва пътя. Над 3 км заключи курса."));
+	default: return Pick(
+		LOCTEXT("Hint8b1", "Курсът е заключен. Остава капсулата."),
+		LOCTEXT("Hint8b2", "На тавана на мостика има люк. Вече е отключен."),
+		LOCTEXT("Hint8b3", "Качи се по стълбата в задния край на мостика."));
 	}
 }
 
@@ -306,9 +327,15 @@ void UHintSubsystem::Tick(float DeltaTime)
 	{
 		Gone = Console->GetRule().Released.Num();
 	}
-	const bool bMoved = Gone != Released;
+	int32 Marks = 0;
+	for (const AHelmConsole* Helm : TActorRange<AHelmConsole>(GetWorld()))
+	{
+		Marks = Helm->GetProgressMark();
+	}
+	const bool bMoved = Gone != Released || Marks != Sailed;
 	Released = Gone;
-	while (Step != EStep::BridgeHatch && IsDone(Step))
+	Sailed = Marks;
+	while (Step != EStep::CapsuleHatch && IsDone(Step))
 	{
 		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
 	}

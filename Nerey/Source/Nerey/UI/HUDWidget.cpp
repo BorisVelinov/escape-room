@@ -13,6 +13,7 @@
 #include "Inventory/ItemDefinition.h"
 #include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
+#include "Player/WristWatchComponent.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
@@ -78,7 +79,8 @@ void UHUDWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	}
 
 	const FText& Prompt = Current->GetInteraction()->GetPrompt();
-	PromptText->SetText(Prompt.IsEmpty() ? Prompt : FText::Format(LOCTEXT("Prompt", "[E]  {0}"), Prompt));
+	// Докато героят чете часовника, надписът би закрил точно текста му. E пак действа.
+	PromptText->SetText(Prompt.IsEmpty() || Current->GetWatch()->GetRaise() > 0.5f ? FText::GetEmpty() : FText::Format(LOCTEXT("Prompt", "[E]  {0}"), Prompt));
 	HintText->SetText(Current->GetHint());
 	// Бележката към предмет не е реч: вижда се и без субтитри, но чака капитанът да свърши.
 	SubtitleText->SetText(Current->GetShownSubtitle());

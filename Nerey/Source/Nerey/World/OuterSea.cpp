@@ -1,5 +1,6 @@
 #include "World/OuterSea.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -7,6 +8,7 @@
 #include "Core/NereySave.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Puzzles/VoyageRule.h"
 #include "World/SeaParticles.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -39,7 +41,38 @@ namespace
 	const FMountPlace MountPlaces[] = {
 		{ FVector(520.0, 0.0, 1010.0), FVector(-1050.0, 0.0, 795.0), 70.f },
 		{ FVector(-330.0, -640.0, -260.0), FVector(-1010.0, -1300.0, -2400.0), 64.f },
-		{ FVector(-330.0, 640.0, -260.0), FVector(-1010.0, 1300.0, -2400.0), 64.f } };
+		{ FVector(-330.0, 640.0, -260.0), FVector(-1010.0, 1300.0, -2400.0), 64.f },
+		// Мостикът: нос напред, кърма към винта и дъното зад него, кула покрай борда надолу.
+		{ FVector(3560.0, 0.0, -365.0), FVector(6000.0, 0.0, -1010.0), 88.f },
+		{ FVector(-4050.0, -980.0, -150.0), FVector(-5300.0, -80.0, -535.0), 100.f },
+		{ FVector(2440.0, -480.0, 860.0), FVector(3350.0, -760.0, -900.0), 80.f } };
+	/** Вторите прожектори на трите камери от мостика: мястото и накъде светят. */
+	const FMountPlace KeelPlaces[] = {
+		{ FVector(3500.0, 0.0, -420.0), FVector(5400.0, 0.0, -2500.0), 58.f },
+		{ FVector(-3900.0, -500.0, -560.0), FVector(-5100.0, -700.0, -2550.0), 58.f },
+		{ FVector(2700.0, -520.0, -330.0), FVector(3150.0, -900.0, -2550.0), 58.f } };
+	constexpr int32 FirstBridgeMount = 3;
+	/** Силата на прожекторите на мостика в кандели. По-силни са: там се гледа по-надалеч. */
+	constexpr float BridgeLight[] = { 60000.f, 1100.f, 260.f };
+	constexpr float KeelLight[] = { 30000.f, 90000.f, 60000.f };
+	/** Толкова светла да е най-близката скала, колкото и близо да е. */
+	constexpr double IrisGoal = 2.5;
+	constexpr double IrisReach = 6000.0;
+
+	/** Парче дъно: квадрат с толкова сантиметра страна (SM_Sea_Floor). Напасват се едно до друго. */
+	constexpr double FloorTile = 6000.0;
+	/** Толкова встрани от подводницата има дъно и скали. По-далеч водата не пуска. */
+	constexpr double FloorReach = 11000.0;
+	constexpr double RockReach = 12500.0;
+	constexpr double LoadStep = 1000.0;
+	/** Докъде стига голямото дъно с ракетите (SM_Outer_Seabed). */
+	const FBox2D MissileField(FVector2D(-13500.0, -13500.0), FVector2D(11800.0, 13500.0));
+	/** Моделът на скалата е с радиус 10 м. Височината е еднаква: винаги е над корпуса. */
+	constexpr double RockModel = 1000.0;
+	constexpr double RockTall = 3.9;
+	constexpr double PropellerX = -4735.0;
+	/** Градуси за метър път. */
+	constexpr double PropellerTurn = 20.0;
 }
 
 AOuterSea::AOuterSea()
@@ -75,9 +108,22 @@ AOuterSea::AOuterSea()
 	};
 
 	Seabed = MakeShape(TEXT("Seabed"), RootComponent, FVector(0.0, 0.0, SeabedZ));
+	const auto MakeMany = [this](const FName Name)
+	{
+		UInstancedStaticMeshComponent* Many = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Many->SetupAttachment(RootComponent);
+		Many->SetMobility(EComponentMobility::Movable);
+		Many->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Many->bAffectDistanceFieldLighting = false;
+		Many->bAffectDynamicIndirectLighting = false;
+		return Many;
+	};
+	SeaFloor = MakeMany(TEXT("SeaFloor"));
+	Cliffs = MakeMany(TEXT("Cliffs"));
 	Hull = CreateDefaultSubobject<USceneComponent>(TEXT("Hull"));
 	Hull->SetupAttachment(RootComponent);
 	HullShape = MakeShape(TEXT("HullShape"), Hull, FVector::ZeroVector);
+	Propeller = MakeShape(TEXT("Propeller"), Hull, FVector(PropellerX, 0.0, HullAxisZ));
 	for (int32 Index = 0; Index < FBallastRule::MissileCount; ++Index)
 	{
 		// Пантата е откъм средата на палубата: така отвореният капак не закрива ракетата, която пада навън.
@@ -94,10 +140,17 @@ AOuterSea::AOuterSea()
 		Mount->SetupAttachment(Hull);
 		Mount->SetRelativeLocationAndRotation(Where.Place, (Where.Target - Where.Place).Rotation());
 		Mounts.Add(Mount);
-		USpotLightComponent* Light = MakeLight(FString::Printf(TEXT("Floodlight%d"), Index), Mount, Index ? 3400.f : 2600.f, Index ? 46.f : 44.f, 4200.f, true);
+		USpotLightComponent* Light = MakeLight(FString::Printf(TEXT("Floodlight%d"), Index), Mount, Index >= FirstBridgeMount ? BridgeLight[Index - FirstBridgeMount] : Index ? 3400.f : 2600.f, Index ? 46.f : 44.f, Index >= FirstBridgeMount ? 6000.f : 4200.f, true);
 		// Прожекторът е встрани от обектива: иначе частиците заслепяват.
 		Light->SetRelativeLocation(FVector(-10.0, 70.0, 35.0));
 		Floodlights.Add(Light);
+	}
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(KeelPlaces); ++Index)
+	{
+		const FMountPlace& Where = KeelPlaces[Index];
+		USpotLightComponent* Light = MakeLight(FString::Printf(TEXT("KeelLight%d"), Index), Hull, KeelLight[Index], Where.Angle, 5000.f, false);
+		Light->SetRelativeLocationAndRotation(Where.Place, (Where.Target - Where.Place).Rotation());
+		KeelLights.Add(Light);
 	}
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -154,7 +207,14 @@ void AOuterSea::BeginPlay()
 
 FText AOuterSea::GetCameraName(EOuterCamera Camera)
 {
-	return Camera == EOuterCamera::Deck ? LOCTEXT("CameraDeck", "КАМ 1  ПАЛУБА") : LOCTEXT("CameraSea", "КАМ 2  ДЪНО");
+	switch (Camera)
+	{
+	case EOuterCamera::Deck: return LOCTEXT("CameraDeck", "КАМ 1  ПАЛУБА");
+	case EOuterCamera::Sea: return LOCTEXT("CameraSea", "КАМ 2  ДЪНО");
+	case EOuterCamera::Bow: return LOCTEXT("CameraBow", "КАМ 1  НОС");
+	case EOuterCamera::Stern: return LOCTEXT("CameraStern", "КАМ 2  КЪРМА");
+	default: return LOCTEXT("CameraTower", "КАМ 3  КУЛА");
+	}
 }
 
 void AOuterSea::Watch()
@@ -189,6 +249,10 @@ int32 AOuterSea::GetMount() const
 	if (Shown == EOuterCamera::Deck)
 	{
 		return 0;
+	}
+	if (Shown >= EOuterCamera::Bow)
+	{
+		return FirstBridgeMount + static_cast<int32>(Shown) - static_cast<int32>(EOuterCamera::Bow);
 	}
 	// Камерата гледа към борда, от който пада последната ракета.
 	return LastMissile > 0 && OuterShaftY[LastMissile - 1] > 0.0 ? 2 : 1;
@@ -280,8 +344,92 @@ void AOuterSea::LoadState(const FActorRecord& Record)
 	FinishRelease();
 }
 
+void AOuterSea::StrikeRock(const FVector2D& Place)
+{
+	StrikePlace = FVector(Place, HullAxisZ);
+	StrikeTime = 0.f;
+}
+
+int32 AOuterSea::GetRockCount() const { return Cliffs->GetInstanceCount(); }
+int32 AOuterSea::GetFloorCount() const { return SeaFloor->GetInstanceCount(); }
+
+void AOuterSea::LoadAround()
+{
+	const FVector2D Here(Boat.GetLocation());
+	if (FVector2D::DistSquared(Here, LoadedAt) < LoadStep * LoadStep)
+	{
+		return;
+	}
+	LoadedAt = Here;
+	Seabed->SetVisibility(MissileField.ExpandBy(FloorReach).IsInside(Here));
+
+	TArray<FTransform> Tiles;
+	const auto GetCell = [](double Value) { return FMath::FloorToInt32(Value / FloorTile + 0.5); };
+	for (int32 X = GetCell(Here.X - FloorReach); X <= GetCell(Here.X + FloorReach); ++X)
+	{
+		for (int32 Y = GetCell(Here.Y - FloorReach); Y <= GetCell(Here.Y + FloorReach); ++Y)
+		{
+			const FVector2D Middle(X * FloorTile, Y * FloorTile);
+			// Там, където са ракетите, дъното е отделен голям модел.
+			if (!MissileField.ExpandBy(-FloorTile / 2.0).IsInside(Middle))
+			{
+				Tiles.Emplace(FQuat::Identity, FVector(Middle, SeabedZ));
+			}
+		}
+	}
+	SeaFloor->ClearInstances();
+	SeaFloor->AddInstances(Tiles, false);
+
+	TArray<FTransform> Shapes;
+	const TArray<FSeaRock>& Rocks = FSeaMap::Get().Rocks;
+	for (int32 Index = 0; Index < Rocks.Num(); ++Index)
+	{
+		const FVector2D Place = Rocks[Index].Place * 100.0;
+		const double Radius = Rocks[Index].Radius * 100.0;
+		if (FVector2D::Distance(Place, Here) < RockReach + Radius)
+		{
+			// На височината на корпуса скалата е точно толкова широка, колкото при удар и на сонара.
+			Shapes.Emplace(FRotator(0.0, Index * 77.0, 0.0), FVector(Place, HullAxisZ), FVector(Radius / RockModel, Radius / RockModel, RockTall));
+		}
+	}
+	Cliffs->ClearInstances();
+	Cliffs->AddInstances(Shapes, false);
+}
+
+void AOuterSea::UpdateIris()
+{
+	const int32 Mount = GetMount();
+	if (Mount < FirstBridgeMount)
+	{
+		return;
+	}
+	const FVector Lens = GetActorTransform().InverseTransformPosition(Mounts[Mount]->GetComponentLocation());
+	const FVector2D Forward = FVector2D(Mounts[Mount]->GetForwardVector()).GetSafeNormal();
+	double Nearest = IrisReach;
+	for (const FSeaRock& Rock : FSeaMap::Get().Rocks)
+	{
+		const FVector2D Way = Rock.Place * 100.0 - FVector2D(Lens);
+		const double Distance = Way.Size() - Rock.Radius * 100.0;
+		if (Distance < Nearest && (Way.GetSafeNormal() | Forward) > 0.45)
+		{
+			Nearest = Distance;
+		}
+	}
+	// Светлината отслабва с квадрата на разстоянието, а мътната вода изяжда половината на всеки 10 метра.
+	const double Meters = FMath::Max(Nearest / 100.0, 2.0);
+	const auto Close = [Meters](double Candelas) { return FMath::Clamp(IrisGoal * Meters * Meters / (Candelas * FMath::Pow(0.5, Meters / 10.0)), 0.0002, 1.0); };
+	const float Wanted = Close(BridgeLight[0]);
+	Iris = Mount == IrisMount ? FMath::FInterpTo(Iris, Wanted, 1.f / PictureRate, 5.f) : Wanted;
+	IrisMount = Mount;
+	const int32 Index = Mount - FirstBridgeMount;
+	// Кърмата и кулата светят слабо по самия корпус: там прегаря само силният прожектор към дъното.
+	Floodlights[Mount]->SetIntensity(BridgeLight[Index] * (Index == 0 ? Iris : 1.f));
+	KeelLights[Index]->SetIntensity(KeelLight[Index] * FMath::Lerp(Iris, 1.f, Index == 0 ? 0.02f : 0.15f));
+}
+
 void AOuterSea::Arrange()
 {
+	LoadAround();
 	const UHullSubsystem* Motion = GetWorld()->GetSubsystem<UHullSubsystem>();
 	const FQuat Tilt = Motion ? FHullTilt::ToQuat(Motion->GetTilt()) : FQuat::Identity;
 	const FVector Axis(-300.0, 0.0, HullAxisZ);
@@ -307,7 +455,13 @@ void AOuterSea::Arrange()
 	{
 		Light->SetVisibility(Shown == EOuterCamera::Deck);
 	}
+	for (int32 Index = 0; Index < KeelLights.Num(); ++Index)
+	{
+		KeelLights[Index]->SetVisibility(FirstBridgeMount + Index == GetMount());
+	}
+	Propeller->SetRelativeRotation(FRotator(0.0, 0.0, PropellerAngle));
 
+	UpdateIris();
 	const USceneComponent* Mount = Mounts[GetMount()];
 	Eye->SetWorldLocationAndRotation(Mount->GetComponentLocation(), Mount->GetComponentQuat());
 	Eye->FOVAngle = MountPlaces[GetMount()].Angle;
@@ -321,13 +475,23 @@ void AOuterSea::Arrange()
 	else
 	{
 		Bubbles->Clear();
-		Silt->Clear();
+		// След удар в скала: облакът тръгва от мястото на допира.
+		if (StrikeTime < 27.f)
+		{
+			Silt->ShowSilt(Eyes, GetActorTransform().TransformPosition(StrikePlace), StrikeTime);
+		}
+		else
+		{
+			Silt->Clear();
+		}
 	}
 }
 
 void AOuterSea::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	StrikeTime += DeltaTime;
+	PropellerAngle = FMath::Fmod(PropellerAngle + Speed * PropellerTurn * DeltaTime, 360.0);
 	if (!bAwake)
 	{
 		return;

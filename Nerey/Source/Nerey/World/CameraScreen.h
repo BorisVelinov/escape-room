@@ -36,6 +36,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float LiveDistance = 480.f;
 
+	/** На мостика се вижда и скоростта. */
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	bool bShowSpeed = false;
+
 	/** Датата в играта: патрулът започва на 15.10, а денят е 71-ви. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	FText Date;
@@ -52,6 +56,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<ULabelComponent> DepthLabel;
+
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<ULabelComponent> SpeedLabel;
 
 private:
 	bool IsPlayerNear() const;

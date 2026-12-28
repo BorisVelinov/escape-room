@@ -6,6 +6,7 @@
 import math
 
 from missile_layout import spot as missile_spot
+from ballast_layout import BRIDGE, BRIDGE_HOLE
 from passage_layout import (DOORWAY, GRILLE, GRILLE_DOOR, HATCH, HATCH_RADIUS, LAYOUT, MISSILE, SHAFT, SHAFTS, SIDE, SIDE_X, STAIR, THICK, TOP, VESTIBULE, WELL, spot)
 from cabin_layout import spot as cabin_spot
 from cabinets import MISSILE_LOCKERS
@@ -152,10 +153,11 @@ def vestibule():
     side.box(((x0 + x1) / 2, 120, 243), (x1 - x0, 62, 6), "PaintUpper", bevel=0.05, wear=0)
     door_wall(end, forward(x1), -164, 164, 240, 0, back=False)
     # Стълбата към мостика. Люкът ѝ е отделен модел (SM_Hatch).
-    for x in (2672, 2708):
-        end.tube([(x, -82, 0), (x, -82, 236)], 2, "Red", sides=12, wear=0.4)
+    x, y = BRIDGE[0], BRIDGE[1] - BRIDGE_HOLE + 2.5
+    for way in (-1, 1):
+        end.tube([(x + way * 18, y, 0), (x + way * 18, y, 236)], 1.8, "Red", sides=12, wear=0.4)
     for k in range(9):
-        end.tube([(2672, -82, 24 + k * 25), (2708, -82, 24 + k * 25)], 1.4, "Steel", sides=10, wear=0.4)
+        end.tube([(x - 17, y, 24 + k * 25), (x + 17, y, 24 + k * 25)], 1.3, "Steel", sides=10, wear=0.4)
     return [hull_side("SM_Vestibule_Left", -1, x0, x1, half, 60), floor("SM_Vestibule_Floor", x0, x1, half), side, end, *vestibule_services()]
 
 

@@ -606,6 +606,10 @@ void ABallastConsole::HandleLevel()
 		// Преди записа: на часовника остава новото съобщение.
 		Hero->GetWatch()->ShowMessage(GetDoneText());
 	}
+	if (UHullSubsystem* Hull = GetWorld()->GetSubsystem<UHullSubsystem>())
+	{
+		Hull->SetTarget(FVector2D::ZeroVector);
+	}
 	ReportResult(EPuzzleResult::Solved);
 }
 
@@ -616,7 +620,11 @@ void ABallastConsole::UpdateHull(float DeltaTime)
 	{
 		return;
 	}
-	Hull->SetTarget(GetShownTilt() * DegreesPerMark);
+	if (!IsSolved())
+	{
+		// После корпусът е на мостика (AHelmConsole).
+		Hull->SetTarget(GetShownTilt() * DegreesPerMark);
+	}
 	CreakTime -= DeltaTime;
 	if (Hull->GetSpeed() > 0.35 && CreakTime <= 0.f && !CreakSounds.IsEmpty())
 	{
@@ -687,6 +695,11 @@ FText ABallastConsole::GetTiltText() const
 
 void ABallastConsole::UpdateLook(float DeltaTime)
 {
+	if (AOuterSea* Sea = GetSea(); Sea && Screen->IsLive() && Sea->GetCamera() >= EOuterCamera::Bow)
+	{
+		// Горе последно е гледана камера от мостика.
+		Sea->SetCamera(EOuterCamera::Sea);
+	}
 	ShowText(*StatusScreen, GetStatusText());
 	ShowText(*TiltScreen, GetTiltText());
 	const FVector2D Pump = GetShownPump();

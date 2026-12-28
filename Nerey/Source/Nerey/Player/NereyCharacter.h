@@ -43,6 +43,10 @@ public:
 	void Shake(float Seconds);
 	bool IsShaking() const { return ShakeTime > 0.f; }
 
+	/** Постоянна дребна вибрация, 0 до 1: двигателите според скоростта. */
+	void SetRumble(float Power) { Rumble = Power; }
+	float GetRumble() const { return Rumble; }
+
 	UCameraComponent* GetCamera() const { return Camera; }
 	UInventoryComponent* GetInventory() const { return Inventory; }
 	UInteractionComponent* GetInteraction() const { return Interaction; }
@@ -99,6 +103,10 @@ protected:
 	/** Най-силното тресене в градуси. */
 	UPROPERTY(EditDefaultsOnly, Category = "Look")
 	float ShakeAngle = 1.6f;
+
+	/** Вибрацията на пълен ход, в градуси. */
+	UPROPERTY(EditDefaultsOnly, Category = "Look")
+	float RumbleAngle = 0.07f;
 
 	/** Колко секунди трае събуждането. */
 	UPROPERTY(EditDefaultsOnly, Category = "Wake Up")
@@ -182,6 +190,8 @@ private:
 	FTimerHandle HintTimer;
 	float WakeUpTime = 0.f;
 	float ShakeTime = 0.f;
+	float Rumble = 0.f;
+	float RumbleTime = 0.f;
 	float ShakeDuration = 1.f;
 	float StepDistance = 0.f;
 	int32 LastStep = INDEX_NONE;

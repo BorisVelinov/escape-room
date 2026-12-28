@@ -1,4 +1,4 @@
-"""Сглобява загадки от 1 до 5: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
+"""Сглобява загадки от 1 до 8: текстури, материали, модели, звуци, предмети, интерфейс, Blueprints и нивото.
 
 ВНИМАНИЕ: пренаписва L_Electrical и WBP_*. Ръчните промени в тях се губят.
 Пускане в редактора: Tools > Execute Python Script. Етапите се избират с променливата на средата NEREY_STEPS,
@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(SOURCE), "Tools", "models"))
 import passage_layout as passage  # noqa: E402
 import missile_layout as missile  # noqa: E402
 import ballast_layout as ballast  # noqa: E402
+import bridge_layout as bridge  # noqa: E402
 import reactor_layout as reactor  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, MISSILE_LOCKERS, RADIO_DESK  # noqa: E402
 
@@ -683,6 +684,11 @@ def build_ballast_materials():
     instance("MI_CameraFeed", camera_material())
     for name in ("Seabed", "Boulder", "Algae"):
         surface_instance(name)
+    # Дъното и скалите по пътя (загадка 8) са повторени модели: без това разрешение излизат на сиви квадрати.
+    surface = asset("Materials/M_Surface")
+    MEL.set_base_material_usage(surface, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    MEL.recompile_material(surface)
+    save(surface)
 
 
 def build_access_materials():
@@ -840,7 +846,7 @@ def slot_material(slot):
     return asset(f"Materials/MI_{slot}")
 
 
-EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Ballast_Machines", "SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
+EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Ballast_Machines", "SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bridge_", "SM_Capsule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
 
 
 def build_models():
@@ -1555,13 +1561,15 @@ def build_ballast_blueprints():
 
     bp, cdo = blueprint("BP_CameraScreen", unreal.CameraScreen)
     cdo.get_editor_property("glass").set_static_mesh(asset("Models/SM_Camera_Screen"))
-    for name in ("name_label", "date_label", "depth_label"):
+    for name in ("name_label", "date_label", "depth_label", "speed_label"):
         cdo.get_editor_property(name).set_material(0, asset("Materials/M_Screen"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_OuterSea", unreal.OuterSea)
     cdo.get_editor_property("seabed").set_static_mesh(asset("Models/SM_Outer_Seabed"))
     cdo.get_editor_property("hull_shape").set_static_mesh(asset("Models/SM_Outer_Hull"))
+    for part, mesh in (("sea_floor", "SM_Sea_Floor"), ("cliffs", "SM_Sea_Cliff"), ("propeller", "SM_Outer_Propeller")):
+        cdo.get_editor_property(part).set_static_mesh(asset(f"Models/{mesh}"))
     for parts, mesh in (("lids", "Lid"), ("missiles", "Missile")):
         for part in cdo.get_editor_property(parts):
             part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
@@ -1580,6 +1588,28 @@ def build_ballast_blueprints():
 
     bp, cdo = blueprint("BP_Ladder", unreal.Ladder)
     cdo.set_editor_property("step_sounds", sounds("S_Step"))
+    finish_blueprint(bp)
+
+
+def build_bridge_blueprints():
+    """Загадка 8: пултът на мостика. Засега е с прости форми: само екраните светят и щурвалът и лостовете са с цвят."""
+    bp, cdo = blueprint("BP_HelmConsole", unreal.HelmConsole)
+    cdo.set_editor_properties({
+        "button_sound": asset("Audio/S_Ballast_Button"), "lever_sound": asset("Audio/S_Ballast_Lever"), "wheel_sound": asset("Audio/S_Valve_1"), "wrong_sound": asset("Audio/S_Wrong"),
+        "ping_sound": asset("Audio/S_Morse_Dot"), "hit_sound": asset("Audio/S_Ballast_Impact"), "warning_sound": asset("Audio/S_Ballast_Emergency"), "done_sound": asset("Audio/S_Ballast_Done"),
+        "creak_sounds": sounds("S_Ballast_Creak")})
+    cdo.get_editor_property("engine_loop").set_editor_property("sound", asset("Audio/S_Reactor_Pumps"))
+    for part, paint in (("desk", "Rubber"), ("back", "Rubber"), ("speed_lever", "Ceramic"), ("lock_lever", "Towel"), ("camera_button", "Ceramic")):
+        cdo.get_editor_property(part).set_material(0, asset(f"Materials/MI_{paint}"))
+    for part in cdo.get_editor_property("wheel_parts"):
+        part.set_material(0, asset("Materials/MI_Ceramic"))
+    # Стъклото е същото като на камерите, но квадратно.
+    glass = cdo.get_editor_property("sonar_glass")
+    glass.set_static_mesh(asset("Models/SM_Camera_Screen"))
+    glass.set_material(0, asset("Materials/M_Screen"))
+    glass.set_editor_property("relative_scale3d", unreal.Vector(1, 72 / 128, 1))
+    for name in ("distance_screen", "speed_screen", "wheel_screen", "status_screen"):
+        cdo.get_editor_property(name).set_material(0, asset("Materials/M_Screen"))
     finish_blueprint(bp)
 
 
@@ -1640,6 +1670,7 @@ def build_blueprints():
     build_lock_blueprint()
     build_missile_blueprint()
     build_ballast_blueprints()
+    build_bridge_blueprints()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -1959,17 +1990,53 @@ def ladder(label, foot, shaft, top_step, low_step, height, over):
 
 
 def bridge_hatch():
-    """Люкът към мостика: отключва го загадка 7 и се отваря нагоре. Самият мостик е загадка 8, затова зад люка е краят на прототипа."""
+    """Люкът към мостика: отключва го загадка 7 и се отваря нагоре, до левия борд."""
     x, y = ballast.BRIDGE
-    # Лежи върху горния под, с колелото надолу в отвора: така се отваря нагоре, без да опира в тавана.
-    lid = door("Bridge_Hatch", (x - ballast.BRIDGE_RADIUS, y, 264), "SM_Hatch", leaf=(ballast.BRIDGE_RADIUS, 0, 0), locked=True, lid=True, opens_after_puzzle=7, open_angle=-85.0, open_duration=2.0,
+    # Лежи върху пода на мостика, с колелото надолу в отвора.
+    r = ballast.BRIDGE_RADIUS
+    lid = door("Bridge_Hatch", (x, y - r, bridge.LOW + 3.2), "SM_Missile_Hatch", leaf=(r, 0, 0), locked=True, lid=True, opens_after_puzzle=7, open_angle=-88.0, open_duration=2.0,
                blocks_player=False, open_sound=asset("Audio/S_Door"), locked_text="Люкът към мостика е заключен.")
-    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=0), False)
+    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=90), False)
     model("SM_Bridge_Well", folder="Vestibule")
-    ladder("Bridge_Ladder", (x, y - 50, 0), (0, 50, 0), (62, 50, 256), (0, 50, 0), 256, lid)
-    zone = place(unreal.EndZone, "End_Zone", (x + 62, y, 405))
+    # Горе слиза от стълбата към десния борд: оттам се заобикаля пултът.
+    ladder("Bridge_Ladder", (x, y - ballast.BRIDGE_HOLE, 0), (0, ballast.BRIDGE_HOLE, 0), (0, 145, bridge.LOW), (0, 60, 0), bridge.LOW, lid)
+
+
+def build_bridge():
+    """Загадка 8: мостикът с прости форми, пултът, екранът с камерите и люкът към капсулата. Връща лампите, които чакат тока."""
+    x0, x1, half = bridge.ROOM
+    low = bridge.LOW
+    for name in ("Bridge_Walls", "Bridge_Floor", "Bridge_Ceiling", "Capsule_Well"):
+        model(f"SM_{name}", folder="Bridge")
+    model("SM_Bridge_Ladder", folder="Bridge", solid=False)
+    hx, hy = bridge.HELM
+    helm = place(bp_class("BP_HelmConsole"), "Helm_Console", (hx, hy, low), (0, 180, 0), "Bridge")
+    across, up = bridge.SCREEN
+    # Пултът е обърнат: +Y по него е към левия борд. Сцената отвън е същата като на баластната палуба.
+    screen = place(bp_class("BP_CameraScreen"), "Bridge_Screen", (hx - bridge.HELM_WALL - 1.6, hy - across, low + up), (0, 180, 0), "Bridge")
+    sea = next(a for a in ACTORS.get_all_level_actors() if isinstance(a, unreal.OuterSea))
+    screen.set_editor_properties({"sea": sea, "show_speed": True})
+    helm.set_editor_property("screen", screen)
+
+    # Люкът към капсулата се отключва след загадка 8. Самата капсула е загадка 9, затова зад него е краят на прототипа.
+    cx, cy = bridge.CAPSULE
+    r = bridge.CAPSULE_RADIUS
+    lid = door("Capsule_Hatch", (cx, cy - r, bridge.CAPSULE_ROOM[4] + 3.2), "SM_Missile_Hatch", leaf=(r, 0, 0), locked=True, lid=True, opens_after_puzzle=8, open_angle=-85.0, open_duration=2.0,
+               blocks_player=False, open_sound=asset("Audio/S_Door"), locked_text="Люкът към капсулата е заключен.")
+    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=90), False)
+    height, hole = bridge.CAPSULE_ROOM[4] - low, bridge.CAPSULE_HOLE
+    steps = ladder("Capsule_Ladder", (cx - hole, cy, low), (hole, 0, 0), (hole + 95, 0, height), (hole + 22, 0, 0), height, lid)
+    # Завърта се само мястото, което се хваща: стъпалата са напречно на корпуса.
+    steps.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=90), False)
+    zone = place(unreal.EndZone, "End_Zone", (cx + 95, cy, low + height + 149))
     # Високо е: играта свършва чак когато героят е минал през люка.
     zone.set_actor_scale3d(unreal.Vector(1.2, 1.0, 0.3))
+    plate("bridge", (x0 + 0.1, 0, low + 170), 0, label="Plate_bridge_room")
+    lamps = [lamp("BP_Lamp", "Lamp_Bridge_0", (2470, -120, bridge.TOP - 0.5), (0, 0, 0), intensity=4.5, color=color(1.0, 0.34, 0.22)),
+             lamp("BP_Lamp", "Lamp_Bridge_1", (2230, -40, bridge.TOP - 0.5), (0, 90, 0), intensity=6.0, color=color(1.0, 0.34, 0.22))]
+    for one in lamps:
+        one.get_editor_property("light").set_editor_property("attenuation_radius", 360)
+    return lamps
 
 
 def build_vestibule():
@@ -1994,7 +2061,7 @@ def build_vestibule():
     plate("torpedo", (2739.4, 0, 228), 180)
     plate("sealed", (2739.4, 96, 150), 180)
     plate("command", (2466, 149.9, 166), -90)
-    plate("bridge", (2645, -149.9, 166), 90)
+    plate("bridge", (2625, -149.9, 166), 90)
     plate("bypass", (passage.DOORWAY, 149.9, 228), -90)
     plate("starboard", (passage.DOORWAY + 98, 149.9, 150), -90)
     wall = passage.SIDE[1] - 0.1
@@ -2197,6 +2264,8 @@ def build_next_rooms():
          required_item=asset("Items/DA_AccessCard"), locked_text="Заключена. Трябва карта за достъп.")
     far_lamps = build_steam_hall() + build_radio_room() + build_vestibule()
     build_reactor(build_missile_room())
+    # След баластната палуба: екранът на мостика ползва нейната сцена отвън.
+    far_lamps += build_bridge()
     plate("starboard", (964, 99.9, 161), -90)
     cabin_door = door("Cabin_Door", (909, 115.5, 0), "SM_Cabin_Door", yaw=180, leaf=(0, 9.5, 0), open_angle=-90.0, open_duration=0.9, open_sound=asset("Audio/S_Locker"))
 
@@ -2399,7 +2468,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "bridge_blueprints": build_bridge_blueprints, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

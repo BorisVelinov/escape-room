@@ -8,7 +8,7 @@ import random
 from mathutils import noise
 
 import ballast_layout
-from ballast_layout import (BRIDGE, BRIDGE_HOLE, BRIDGE_ROOM, DECK, DESK, HULL_AXIS, HULL_RADIUS, LID, LOW, MISSILE, ROOM, SCREEN, SEABED, TOP, TOWER, WALL, WIDTH)
+from ballast_layout import (BRIDGE, BRIDGE_HOLE, DECK, DESK, HULL_AXIS, HULL_RADIUS, LID, LOW, MISSILE, ROOM, SCREEN, SEABED, TOP, TOWER, WALL, WIDTH)
 from fittings import CABLES, clips, dial, junction, louvers, pilot, tray, valve
 from missile_layout import spot as missile_spot
 from passage import aft, deck, forward, panel, port, roof, starboard
@@ -334,7 +334,7 @@ def hook():
 
 
 def bridge():
-    """Таванът на тамбура с отвор за стълбата и тъмната шахта над него. Самият мостик е загадка 8."""
+    """Таванът на тамбура с отвор за стълбата и облицовката между него и пода на мостика (bridge.py)."""
     x0, x1, side = VESTIBULE
     half, (hx, hy), r = side - 60, BRIDGE, BRIDGE_HOLE
     top, well = Model("SM_Vestibule_Ceiling"), Model("SM_Bridge_Well")
@@ -346,15 +346,14 @@ def bridge():
     for a, b in ((x0, x1),):
         top.box(((a + b) / 2, y, 238), (b - a, 1, 4), "PaintUpper", bevel=0.15)
         top.box(((a + b) / 2, y, 235.7), (b - a, 5, 0.8), "PaintUpper", bevel=0.15)
-    a0, a1, b0, b1, high = BRIDGE_ROOM
-    middle, tall = (255 + high) / 2, high - 255
-    for x in (a0 - 3, a1 + 3):
-        well.box((x, (b0 + b1) / 2, middle), (6, b1 - b0 + 12, tall), "DarkSteel", bevel=0.2, wear=0)
-    for y in (b0 - 3, b1 + 3):
-        well.box(((a0 + a1) / 2, y, middle), (a1 - a0, 6, tall), "DarkSteel", bevel=0.2, wear=0)
-    well.box(((a0 + a1) / 2, (b0 + b1) / 2, high + 3), (a1 - a0 + 12, b1 - b0 + 12, 6), "DarkSteel", bevel=0.2, wear=0)
-    for x in (hx - 18, hx + 18):
-        well.tube([(x, hy - 50, 236), (x, hy - 50, 345)], 2, "Red", sides=12, wear=0.4)
+    for side in (-1, 1):
+        well.box((hx + side * (r + 2), hy, 270), (4, 2 * r + 8, 32), "DarkSteel", bevel=0.2, wear=0)
+        well.box((hx, hy + side * (r + 2), 270), (2 * r, 4, 32), "DarkSteel", bevel=0.2, wear=0)
+    # Стълбата продължава до горния под. Плитка е, за да мине играчът покрай нея.
+    for side in (-1, 1):
+        well.tube([(hx + side * 18, hy - r + 2.5, 236), (hx + side * 18, hy - r + 2.5, 293)], 1.8, "Red", sides=12, wear=0.4)
+    for z in (249, 274):
+        well.tube([(hx - 17, hy - r + 2.5, z), (hx + 17, hy - r + 2.5, z)], 1.3, "Steel", sides=10, wear=0.4)
     return [top, well]
 
 
