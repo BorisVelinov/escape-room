@@ -142,7 +142,7 @@ ABallastConsole::ABallastConsole()
 			// Зоните са ниски: близката не бива да закрива далечната, гледани от средата на пулта.
 			// Далечната половина е към носа, дясната за гледащия е към десния борд.
 			const FVector Side = Axis == 0 ? FVector(-13.0 * Way, 0.0, 0.0) : FVector(0.0, -13.0 * Way, 0.0);
-			MakeGrip(FString::Printf(TEXT("PumpGrip%d%s"), Axis, Way > 0 ? TEXT("Plus") : TEXT("Minus")), Place + Side + FVector(0.0, 0.0, Axis == 0 ? 8.0 : 6.0), Axis == 0 ? FVector(12.5, 11.0, 8.0) : FVector(15.0, 9.0, 6.0));
+			MakeGrip(FString::Printf(TEXT("PumpGrip%d%s"), Axis, Way > 0 ? TEXT("Plus") : TEXT("Minus")), Place + Side + FVector(0.0, 0.0, 6.0), Axis == 0 ? FVector(Way > 0 ? 12.0 : 9.0, 11.0, 6.0) : FVector(15.0, 9.0, 6.0));
 		}
 		MakePlate(FVector(67.5, Place.Y, BallastDesk - 5.0), Up, FVector2D(50.0, 6.0), 34.f, PumpNames[Axis]);
 		PumpScreens.Add(MakeLabel(FString::Printf(TEXT("PumpScreen%d"), Axis), FVector(67.6, Place.Y, BallastDesk - 13.0), Up, FVector2D(40.0, 7.0), 42.f));
