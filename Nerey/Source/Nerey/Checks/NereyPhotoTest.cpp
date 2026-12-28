@@ -109,6 +109,15 @@ namespace
 		{ TEXT("m6_officer"), FVector(-1520.0, -270.0, 90.0), FVector(-1570.0, -420.0, 10.0) },
 		{ TEXT("m6_crate"), FVector(-1500.0, 370.0, 90.0), FVector(-1560.0, 465.0, 45.0) },
 		{ TEXT("m6_hatch"), FVector(-1260.0, -350.0, 90.0), FVector(-1375.0, -400.0, 5.0) },
+		{ TEXT("w7_entry"), FVector(-1362.0, -335.0, -210.0), FVector(-700.0, -330.0, -170.0) },
+		{ TEXT("w7_middle"), FVector(-1420.0, -10.0, -210.0), FVector(-500.0, 0.0, -170.0) },
+		{ TEXT("w7_pumps"), FVector(-1400.0, 60.0, -210.0), FVector(-1640.0, 120.0, -230.0) },
+		{ TEXT("w7_manifold"), FVector(-1010.0, 296.0, -210.0), FVector(-820.0, 390.0, -195.0) },
+		{ TEXT("w7_port"), FVector(-1000.0, -312.0, -210.0), FVector(-1210.0, -400.0, -165.0) },
+		{ TEXT("w7_console"), FVector(-655.0, 0.0, -210.0), FVector(-480.0, 0.0, -160.0) },
+		{ TEXT("w7_console_left"), FVector(-600.0, -70.0, -210.0), FVector(-488.0, -112.0, -170.0) },
+		{ TEXT("w7_console_right"), FVector(-600.0, 90.0, -210.0), FVector(-500.0, 108.0, -190.0) },
+		{ TEXT("w7_shaft_window"), FVector(-800.0, 15.0, 90.0), FVector(-800.0, -65.0, 118.0) },
 		{ TEXT("f_desk"), FVector(880.0, 215.0, 90.0), FVector(985.0, 262.0, 85.0) },
 	};
 

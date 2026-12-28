@@ -53,7 +53,13 @@ public:
 	/** Последната ракета още не е стигнала дъното. */
 	bool IsReleasing() const { return ReleaseTime < FReleaseTimeline::End; }
 	float GetReleaseTime() const { return ReleaseTime; }
-	bool IsPumping() const { return !Orders[0].IsEmpty() || !Orders[1].IsEmpty(); }
+	/** Водата се мести или ръката тъкмо посяга към помпа. */
+	bool IsPumping() const { return !Orders[0].IsEmpty() || !Orders[1].IsEmpty() || !Reaches.IsEmpty(); }
+	/** Ракетата вече е излязла от шахтата си. */
+	bool IsShaftEmpty(int32 Missile) const { return Rule.Released.Contains(Missile) && (Rule.Released.Last() != Missile || ReleaseTime >= FReleaseTimeline::Free); }
+	/** Около какво се върти лостът „ОСВОБОДИ“ и двата лоста на помпите. Дръжката е на 23 см над оста. */
+	USceneComponent* GetReleasePivot() const { return ReleasePivot; }
+	USceneComponent* GetPumpPivot(int32 Axis) const { return PumpPivots[Axis]; }
 	bool IsEmergency() const { return EmergencyLeft > 0.f; }
 	float GetEmergencyLeft() const { return EmergencyLeft; }
 	/** Наклонът, който уредът показва: и между деленията. */
@@ -83,6 +89,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> LeverSound;
+
+	/** Дългото стържене, докато лостът „ОСВОБОДИ“ се дърпа, и тежкото щракване накрая. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> PullSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> ReleaseSound;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> WrongSound;
@@ -174,6 +187,13 @@ private:
 	void UpdatePumps(float DeltaTime);
 	void UpdateEmergency(float DeltaTime);
 	void UpdateLever(float DeltaTime);
+	/** Ръката стига лоста на помпата, дърпа го и посяга към следващия. */
+	void UpdateHand(float DeltaTime);
+	bool IsHandReady(const USceneComponent* Pivot, float Waited) const;
+	/** Играчът стои достатъчно близо встрани, за да стигне лоста. */
+	bool CanReach(const ANereyCharacter& Player, const USceneComponent* Pivot) const;
+	/** Къде ще е водата, когато всичко натиснато се изпълни. */
+	int32 GetPlannedPump(int32 Axis) const;
 	void UpdateHull(float DeltaTime);
 	void UpdateLook(float DeltaTime);
 	/** Наклоните са нула: записва играта или свършва загадката. */
@@ -207,6 +227,12 @@ private:
 	/** Колко се е държал лостът. */
 	float Held = 0.f;
 	bool bHolding = false;
+	/** Откога ръката посяга към „ОСВОБОДИ“ и стиснала ли го е. */
+	float GrabTime = 0.f;
+	bool bPulling = false;
+	/** Натиснатите помпи, към които ръката още посяга: X е помпата, Y посоката. */
+	TArray<FIntPoint> Reaches;
+	float ReachTime = 0.f;
 	bool bSpent = false;
 	float LeverShown[3] = {};
 	float CreakTime = 0.f;

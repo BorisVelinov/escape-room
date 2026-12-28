@@ -20,7 +20,9 @@ HEADERS = {"User-Agent": "asset-script/1.0"}
 # Poly Haven: име и резолюция
 TEXTURES = {"green_metal_rust": "2k", "rusty_metal_04": "2k", "rusty_metal_05": "2k", "rust_coarse_01": "2k",
             "metal_plate": "2k", "denim_fabric_05": "1k", "scuffed_cement": "1k",
-            "walnut_veneer": "2k", "lacquered_cherry_wood": "1k", "poly_wool_herringbone": "1k", "cotton_jersey": "1k", "brown_leather": "1k"}
+            "walnut_veneer": "2k", "lacquered_cherry_wood": "1k", "poly_wool_herringbone": "1k", "cotton_jersey": "1k", "brown_leather": "1k",
+            # Загадка 7: камъните пред външните камери
+            "rock_boulder_cracked": "1k"}
 # Снимки за рамките в каютата: изрязват се от панорами на Poly Haven
 PANORAMAS = ("gray_pier", "white_cliff_top")
 MODELS = {name: "1k" for name in (
@@ -38,7 +40,9 @@ MODELS = {name: "1k" for name in (
 ARCHIVE = {
     "GOLD_TAPE_45_Submarine_Effects": [
         "G45-15-Hornlike Sub Alarm", "G45-17-Hum in Conning Tower", "G45-21-Submarine Interior General",
-        "G45-30-Submarine Hatch Opening"],
+        "G45-30-Submarine Hatch Opening",
+        # Загадка 7: въздухът от шахтите, помпите, водата по корпуса и ударите в дъното
+        "G45-13-Submarine Torpedo Fire", "G45-16-Submarine Compressor Motor", "G45-31-Submarine Churn Underwater", "G45-35-Distant Explosions Underwater"],
     "GOLD_TAPE_32_Electricity": ["G32-11-Sparks from Panel", "G32-17-Electrical Buzz"],
     "GOLD_TAPE_31_Doors": ["G31-03-Huge Metal Door", "G31-15-Small Metal Door"],
     "SSE_Library_METAL": ["MOVEMENT/METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC"],
@@ -46,7 +50,8 @@ ARCHIVE = {
     "Red_Library_Footsteps_2": ["R10-56-Footsteps on Metal Staircase", "R10-43-Footsteps on Hard Hollow Floor"],
     "GOLD_TAPE_53_54_Water": ["G53-16-Water Drip"],
     # Загадка 3: пара, скърцащ вентил, тътен
-    "SSE_Library_WATER": ["STEAM/WATRStm_Steam or air hissing_CS_USC", "STEAM/WATRStm_Large burst of steam_CS_USC"],
+    "SSE_Library_WATER": ["STEAM/WATRStm_Steam or air hissing_CS_USC", "STEAM/WATRStm_Large burst of steam_CS_USC",
+                          "FLOW/WATRFlow_Mountain stream gurgling and splashing_CS_USC", "FLOW/WATRFlow_large water flowing movement_CS_USC"],
     "GOLD_TAPE_27_Creaks": ["G27-02-Metal Squeak"],
     "Red_Library_Explosions": ["R29-03-Long Rumble for Earthquake or Explosion"],
     # Загадка 4: пращене в ефира
@@ -72,7 +77,7 @@ def read(url, tries=4):
             raise RuntimeError(f"{error.code}: {url}") from error
         time.sleep(3)
         return read(url, tries - 1)
-    except (urllib.error.URLError, ConnectionError) as error:
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
         # Сървърът понякога къса връзката, когато има много заявки наведнъж.
         if tries <= 1:
             raise RuntimeError(f"{error}: {url}") from error

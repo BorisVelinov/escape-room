@@ -113,7 +113,13 @@ def shafts():
         # Ревизионният люк е към десния борд.
         face = Frame((x, y + SHAFT - 5, 92), (-1, 0, 0), (0, 0, 1), (0, 1, 0))
         m.plate(rounded(66, 100, 12), 9, "PaintDoor", face, bevel=0.8)
-        handwheel(m, face.at(c=12), 14)
+        handwheel(m, face.at(0, -18, 12), 14)
+        # Прозорче с дебело стъкло: през него се вижда има ли ракета (World/ShaftGauge).
+        m.lathe([(19, 8), (19, 11.5), (17.6, 13), (14.4, 13), (13.2, 11.6), (13, 9.1)], "Steel", face.at(0, 24), 44, 0.6)
+        m.lathe([(13, 9.1), (0, 9.1)], "Rubber", face.at(0, 24), 40, 0)
+        for k in range(8):
+            t = 2 * math.pi * (k + 0.5) / 8
+            m.bolt(face.at(math.cos(t) * 16.2, 24 + math.sin(t) * 16.2, 13), 0.7)
         for a in (-27, 27):
             for b in (-42, 0, 42):
                 m.bolt(face.at(a, b, 9), 1.2)

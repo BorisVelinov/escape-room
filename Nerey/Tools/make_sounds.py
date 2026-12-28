@@ -1,7 +1,7 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
-Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile.
+Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile. Само баласта: ballast.
 """
 import io
 import sys
@@ -260,6 +260,63 @@ def missile():
     save("S_Launch_Cancel", fade(room(mix((0, drop), (0.09, 0.7 * clack), (0.2, 0.5 * drop)), 1.2, 0.35), 0.001, 0.5), 0.98)
 
 
+def ballast():
+    """Загадка 7: капаците над главата, въздухът, глухият удар от дъното, скърцането, помпите, водата и пултът."""
+    ramp = lambda x, times, values: x * np.interp(np.arange(len(x)) / RATE, times, values)
+    slam, click = pack("metal_slam_01"), level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)])
+
+    # Капакът се чува през корпуса: ключалките падат, тежкото крило стърже 3 секунди и опира. Колкото FReleaseTimeline::HatchOpen.
+    locks = level(band(pitch(tape("G45-30", 2.5, 4.1), 0.6), 35, 1800))
+    grind = level(ramp(band(pitch(tape("G31-03", 14.3, 17.0), 0.62), 28, 900), (0, 0.6, 3.4, 4.3), (0, 1, 0.8, 0)))
+    groan = level(ramp(band(pitch(tape("METLMvmt", 29.8, 31.6), 0.5), 30, 1100), (0, 0.8, 2.4, 3.6), (0, 1, 0.7, 0)))
+    stop = level(band(pitch(slam, 0.34), 24, 1300))
+    save("S_Ballast_Hatch", fade(room(mix((0, 0.8 * locks), (0.5, 0.75 * grind), (0.7, 0.5 * groan), (3.85, stop), (4.0, 0.5 * stop)), 1.6, 0.4), 0.002, 0.8), 0.95)
+
+    # Въздухът изхвърля ракетата: натиск, рев и мехурчета, които се качват покрай корпуса.
+    shot = level(band(pitch(tape("G45-13", 1.0, 4.0), 0.8), 28, 3000))
+    rush = level(ramp(band(tape("WATRStm_Large", 0.3, 6.3), 60, 2600), (0, 0.15, 1.6, 6), (0.3, 1, 0.55, 0)))
+    churn = level(ramp(band(pitch(tape("G45-31", 8, 15), 1.15), 90, 1800), (0, 0.8, 2.5, 6), (0, 1, 0.8, 0)))
+    save("S_Ballast_Air", fade(room(mix((0, level(band(pitch(slam, 0.38), 24, 900))), (0.02, 0.9 * shot), (0.05, 0.75 * rush), (0.4, 0.8 * churn)), 1.6, 0.35), 0.001, 1.0), 0.98)
+
+    # Ударът в дъното: далечен подводен гръм без високи честоти, после тътенът минава през корпуса.
+    boom = level(band(pitch(tape("G45-35", 24.0, 28.5), 0.7), 22, 260))
+    thud = level(band(pitch(slam, 0.22), 20, 160))
+    save("S_Ballast_Impact", fade(room(mix((0, thud), (0.03, 0.9 * boom), (0.9, 0.18 * level(band(pitch(tape("METLMvmt", 13.2, 15.0), 0.42), 30, 500)))), 2.0, 0.4), 0.001, 1.2), 0.98)
+
+    # Корпусът скърца при наклон: по-дълго и по-ниско от обикновеното S_Creak.
+    for i, (start, end, factor) in enumerate(((2.2, 4.6, 0.4), (13.2, 15.6, 0.36), (29.8, 32.2, 0.44), (40.6, 43.0, 0.38)), 1):
+        save(f"S_Ballast_Creak_{i}", fade(room(fade(level(band(pitch(tape("METLMvmt", start, end), factor), 28, 1300)), 0.8, 1.8), 2.2, 0.8), 0.01, 0.8), 0.85)
+
+    # Помпата: истински компресор от подводница, по-бавен, с биене на буталата.
+    motor = band(pitch(tape("G45-16", 7, 20), 0.8), 40, 2800)
+    beat = 0.78 + 0.22 * np.sin(2 * np.pi * 4.0 * np.arange(len(motor)) / RATE) ** 2
+    deep = band(pitch(tape("G45-17", 14.5, 32), 0.6), 28, 200)
+    size = min(len(motor), len(deep))
+    save("S_Ballast_Pump", loop(loudness((motor * beat)[:size], -14) + 0.6 * loudness(deep[:size], -16), 2.0), 0.8)
+
+    # Водата в тръбите: поток, затворен в стомана, с клокочене.
+    flow = band(pitch(tape("WATRFlow_large", 1, 18), 0.7), 70, 1300)
+    gurgle = band(pitch(tape("WATRFlow_Mountain", 2, 26), 0.62), 180, 1700)
+    size = min(len(flow), len(gurgle))
+    save("S_Ballast_Water", loop(loudness(flow[:size], -15) + 0.6 * loudness(gurgle[:size], -17), 3.0), 0.75)
+
+    # Пултът: дълго стържене на лоста „ОСВОБОДИ“, щракването накрая, лостовете на помпите и бутоните.
+    pull = level(band(pitch(tape("R16-30", 1.05, 2.0), 0.4), 70, 1900))
+    save("S_Ballast_Pull", fade(room(mix((0, 0.6 * click), (0.05, 0.5 * fade(pull, 0.1, 0.5))), 0.8, 0.3), 0.002, 0.3), 0.6)
+    clack = level(band(pitch(slam, 0.66), 38, 4200))
+    save("S_Ballast_Release", fade(room(mix((0, clack), (0.05, 0.7 * click), (0.16, 0.5 * level(band(pitch(slam, 0.5), 30, 1600)))), 1.2, 0.35), 0.001, 0.4), 0.95)
+    valve = level(band(pitch(tape("G27-02", 9.35, 10.2), 0.55), 300, 4200))
+    save("S_Ballast_Lever", fade(room(mix((0, 0.25 * fade(valve[:int(0.35 * RATE)], 0.03, 0.15)), (0.24, level(band(pitch(slam, 0.92), 55, 4600))), (0.25, 0.4 * click)), 0.7, 0.3), 0.002, 0.2), 0.8)
+    save("S_Ballast_Button", fade(room(mix((0, 0.8 * click), (0.05, 0.5 * level(band(pitch(pack("metal_close_01"), 1.2), 200, 5000)))), 0.3, 0.2), 0.001, 0.05), 0.55)
+
+    # Аварийното изравняване: клаксон и отварящи се големи клапани.
+    horn = band(pitch(tape("G45-15", 1.9, 2.9), 0.7), 160, 2600)
+    pulse = fade(level(horn[:int(0.6 * RATE)]), 0.02, 0.1)
+    burst = level(ramp(band(tape("WATRStm_Large", 0.3, 5.3), 50, 1800), (0, 0.3, 2.5, 5), (0, 1, 0.6, 0)))
+    save("S_Ballast_Emergency", fade(room(mix((0, pulse), (0.8, pulse), (1.6, pulse), (1.0, 0.45 * burst), (1.1, 0.7 * level(band(pitch(slam, 0.4), 26, 1400)))), 1.4, 0.3), 0.002, 0.8), 0.9)
+    save("S_Ballast_Done", fade(room(mix((0, level(band(pitch(slam, 0.5), 28, 1800))), (0.25, 0.6 * clack), (0.5, 0.5 * click)), 1.2, 0.35), 0.001, 0.5), 0.8)
+
+
 def main():
     if sys.argv[1:] == ["intro"]:
         return intro()
@@ -267,6 +324,8 @@ def main():
         return reactor()
     if sys.argv[1:] == ["missile"]:
         return missile()
+    if sys.argv[1:] == ["ballast"]:
+        return ballast()
     OUT.mkdir(parents=True, exist_ok=True)
     save("S_Alarm", alarm())
 
@@ -369,6 +428,7 @@ def main():
     save("S_Pickup", fade(band(pack("metal_hit_05"), 120, 6000), 0.001), 0.6)
     reactor()
     missile()
+    ballast()
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
     intro()
 

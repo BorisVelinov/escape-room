@@ -1318,8 +1318,8 @@ bool FBallastConsoleTest::RunTest(const FString&)
 	Hold(2.6f);
 	Run(0.3f);
 	TestTrue(TEXT("Под 3 секунди ракетата остава"), Console->GetRule().Released.IsEmpty() && Console->GetSelected() == 1);
-	Hold(3.2f);
-	TestTrue(TEXT("След 3 секунди е освободена"), Console->GetRule().Released == TArray<int32>({ 1 }) && Console->IsReleasing());
+	Hold(4.2f);
+	TestTrue(TEXT("След 3 секунди с ръка на лоста е освободена"), Console->GetRule().Released == TArray<int32>({ 1 }) && Console->IsReleasing());
 	Run(3.f);
 	TestTrue(TEXT("Докато е в шахтата, няма наклон"), Console->GetRule().IsLevel() && Hull->GetTilt().IsNearlyZero());
 	TestFalse(TEXT("Втора не се пуска, докато първата пада"), Console->SelectMissile(4) && Console->ReleaseSelected());
@@ -1337,13 +1337,17 @@ bool FBallastConsoleTest::RunTest(const FString&)
 	Run(14.f);
 	TestTrue(TEXT("Ракетата е на дъното, но наклонът блокира следващата"), !Console->IsReleasing() && Says(TEXT("БЛОКИРАНО")) && Asks(Console->GetReleaseGrip()).Contains(TEXT("изравни")));
 	Hold(3.5f);
+	TestTrue(TEXT("Помпите не се стигат от лоста за ракетите"), Asks(Console->GetPumpGrip(0, 1)).Contains(TEXT("Застани до лоста")));
+	Press(Console->GetPumpGrip(0, 1));
+	TestFalse(TEXT("И не тръгват"), Console->IsPumping());
+	Hero->SetActorLocation(FVector(110.0, -111.0, 90.0));
 	TestEqual(TEXT("Лостът при наклон не пуска"), Console->GetRule().Released.Num(), 1);
 
 	// Помпите.
 	Press(Console->GetPumpGrip(0, 1));
-	Run(1.f);
+	Run(1.6f);
 	TestTrue(TEXT("Едно деление трае около 2 секунди"), Console->IsPumping() && Console->GetRule().Pump.X == 0 && Console->GetShownTilt().X < 1.7);
-	Run(1.3f);
+	Run(1.6f);
 	TestTrue(TEXT("Водата е в носа с 1"), !Console->IsPumping() && Console->GetRule().Pump.X == 1 && Console->GetRule().GetTilt().X == 1);
 	Press(Console->GetPumpGrip(0, 1));
 	TestTrue(TEXT("Третото деление не се приема"), Asks(Console->GetPumpGrip(0, 1)).Contains(TEXT("края")) && !Console->StartPump(0, 1));

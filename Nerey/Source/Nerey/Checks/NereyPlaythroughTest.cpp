@@ -1588,12 +1588,18 @@ private:
 	/** Избира ракета и държи лоста 3 секунди. */
 	void ReleaseMissile(int32 Missile)
 	{
+		WalkTo(TEXT("лоста за ракетите"), [] { return FVector(-592.0, -112.0, 0.0); }, 9.f);
+		Wait(0.4);
 		UseBallast(FString::Printf(TEXT("бутон на ракета %d"), Missile), [Missile] { return GetBallast()->GetMissileButton(Missile); });
 		Do(TEXT("поглед към лоста"), [] { AimAt(GetBallast()->GetReleaseGrip()->Bounds.Origin); });
 		Wait(0.25);
 		Check(TEXT("Лостът е под мерника"), [] { return GetHero()->GetInteraction()->GetFocusedPart() == GetBallast()->GetReleaseGrip(); });
 		Do(TEXT("държи E"), [] { SendKey(EKeys::E, IE_Pressed); });
-		Add(TEXT("ракетата е освободена"), [Missile](double) { return GetBallast()->GetRule().Released.Contains(Missile); }, 4.0);
+		Wait(1.8);
+		TakeShot(TEXT("c4_lever_hand"));
+		Add(TEXT("ракетата е освободена"), [Missile](double) { return GetBallast()->GetRule().Released.Contains(Missile); }, 5.0);
+		Check(TEXT("Ръката е стиснала точно лоста"), [] { return GetHero()->GetWatch()->IsHolding(GetBallast()->GetReleasePivot()); });
+		Do(TEXT("ръката и пултът"), [this] { CheckLaunchReach(); });
 		Do(TEXT("пуска E"), [] { SendKey(EKeys::E, IE_Released); });
 	}
 
@@ -1605,7 +1611,7 @@ private:
 	/** Гледа екрана и снима. */
 	void ShootScreen(const TCHAR* Name)
 	{
-		Do(TEXT("поглед към екрана"), [] { AimAt(FVector(-489.0, 0.0, -142.0)); });
+		Do(TEXT("поглед към екрана"), [] { AimAt(FVector(-489.0, 0.0, -138.0)); });
 		Wait(0.35);
 		TakeShot(Name);
 	}
@@ -1613,14 +1619,20 @@ private:
 	/** Изравнява с истинските помпи. Нужното се смята в мига на стъпката. */
 	void Balance()
 	{
+		WalkTo(TEXT("помпите"), [] { return FVector(-592.0, 111.0, 0.0); }, 9.f);
+		Wait(0.4);
 		for (int32 Axis = 0; Axis < 2; ++Axis)
 		{
 			for (int32 Step = 0; Step < FBallastRule::LiftPerMissile; ++Step)
 			{
 				UseBallast(TEXT("помпа"), [Axis] { return GetBallast()->GetPumpGrip(Axis, GetBallast()->GetRule().Lift[Axis] >= GetBallast()->GetRule().Pump[Axis] ? 1 : -1); });
+				if (Axis == 0 && Step == 0)
+				{
+					TakeShot(TEXT("c9_pump_hand"));
+				}
 			}
 		}
-		Add(TEXT("наклонът е нула"), [](double) { return GetBallast()->GetRule().IsLevel() && !GetBallast()->IsPumping(); }, 8.0);
+		Add(TEXT("наклонът е нула"), [](double) { return GetBallast()->GetRule().IsLevel() && !GetBallast()->IsPumping(); }, 10.0);
 	}
 
 	void PlayPuzzle7(const TArray<int32>& Order)

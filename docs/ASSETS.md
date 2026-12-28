@@ -22,6 +22,7 @@
 | [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | одеяло, завеса, килимче, плат в сейфа |
 | [cotton_jersey](https://polyhaven.com/a/cotton_jersey) | чаршаф, възглавница, кърпа, хартия |
 | [brown_leather](https://polyhaven.com/a/brown_leather) | пейки, подложка на бюрото, дневник, книги |
+| [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) | камъните на дъното пред външните камери |
 
 ## Модели: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -98,6 +99,17 @@
 
 Шумът на лентата ползва и съскането WATRStm и бръмченето G45-17 от горните таблици. Копчетата на магнетофона и терминала са от 100 CC0 metal and wood SFX. Червеният сигнал на терминала е като на сейфа. Тонът на морзовия код е собствена работа.
 
+### Баласт
+| Запис | Лента | Звук в играта |
+|---|---|---|
+| G45-13 Submarine Torpedo Fire | [GOLD TAPE 45](https://archive.org/details/GOLD_TAPE_45_Submarine_Effects) | въздухът, който изтласква ракетата |
+| G45-16 Submarine Compressor Motor | същата | помпите |
+| G45-31 Submarine Churn Underwater | същата | мехурчетата покрай корпуса |
+| G45-35 Distant Explosions Underwater | същата | глухият удар от дъното (само ниските честоти) |
+| WATRFlow_large water flowing movement, WATRFlow_Mountain stream gurgling and splashing | [SSE Library WATER](https://archive.org/details/SSE_Library_WATER) | водата в тръбите |
+
+Останалото в `S_Ballast_*` е от записите по-горе (G27-02, G31-03, G45-15, G45-17, G45-30, METLMvmt, R16-30, WATRStm и 100 CC0 metal and wood SFX), преработено в `ballast()` в `make_sounds.py`.
+
 ## Глас на капитана: Piper
 | Ресурс | Къде се ползва | Лиценз |
 |---|---|---|
@@ -135,6 +147,8 @@
 | Стълбището, тамбурът, обходният проход, решетката, шкафовете и койката в ракетния отсек | `Nerey/Tools/models/passage.py` |
 | Ракетният отсек: шахти, решетки, мостик, тръби, кабели, пултът с ключалките и превключвателите, пружината, каишът и отвертката | `Nerey/Tools/models/missile.py` |
 | Табелите, номерата и надписите от загадка 6 | `Nerey/Tools/models/missile_signs.py` |
+| Баластната палуба: помпи, колектор, тръби, пулт; външният корпус, капаците, ракетите и дъното от загадка 7 | `Nerey/Tools/models/ballast.py` |
+| Табелите и скалите от загадка 7, плочките на външния корпус | `Nerey/Tools/models/ballast_signs.py` |
 | Табелите на отсеците, схемата и стрелките | `Nerey/Tools/models/passage_signs.py` |
 | Дихателният апарат, дрехите и фуражката на помощник-капитана, люковете | `Nerey/Tools/models/story.py` |
 | Звукът на интрото (от звуците в този списък) | `intro()` в `Nerey/Tools/make_sounds.py` |

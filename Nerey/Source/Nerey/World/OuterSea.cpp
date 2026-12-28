@@ -37,7 +37,7 @@ namespace
 
 	struct FMountPlace { FVector Place; FVector Target; float Angle; };
 	const FMountPlace MountPlaces[] = {
-		{ FVector(520.0, 0.0, 1010.0), FVector(-1050.0, 0.0, 830.0), 70.f },
+		{ FVector(520.0, 0.0, 1010.0), FVector(-1050.0, 0.0, 795.0), 70.f },
 		{ FVector(-330.0, -640.0, -260.0), FVector(-1010.0, -1300.0, -2400.0), 64.f },
 		{ FVector(-330.0, 640.0, -260.0), FVector(-1010.0, 1300.0, -2400.0), 64.f } };
 }

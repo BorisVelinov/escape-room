@@ -37,6 +37,14 @@ namespace
 	constexpr float ReleaseAngle = 62.f;
 	constexpr float PumpAngle = 24.f;
 	constexpr double BallastReach = 210.0;
+	/** Средата на дръжката спрямо оста на лоста: и трите са като в ballast.py. */
+	const FVector BallastLeverGrip(0.0, 0.0, 23.0);
+	/** Ако ръката не може да стигне, лостът пак тръгва. */
+	constexpr float BallastHandWait = 0.9f;
+	/** Толкова стои на дръжката, след като я е дръпнала. */
+	constexpr float BallastHandRest = 0.6f;
+	/** Толкова встрани стига ръката. От средата на пулта лостовете са далеч. */
+	constexpr double BallastSideReach = 66.0;
 
 	const FLinearColor BallastGreen(0.1f, 1.f, 0.25f);
 	const FLinearColor BallastAmber(1.f, 0.45f, 0.06f);
@@ -145,7 +153,7 @@ ABallastConsole::ABallastConsole()
 			MakeGrip(FString::Printf(TEXT("PumpGrip%d%s"), Axis, Way > 0 ? TEXT("Plus") : TEXT("Minus")), Place + Side + FVector(0.0, 0.0, 6.0), Axis == 0 ? FVector(Way > 0 ? 12.0 : 9.0, 11.0, 6.0) : FVector(15.0, 9.0, 6.0));
 		}
 		MakePlate(FVector(67.5, Place.Y, BallastDesk - 5.0), Up, FVector2D(50.0, 6.0), 34.f, PumpNames[Axis]);
-		PumpScreens.Add(MakeLabel(FString::Printf(TEXT("PumpScreen%d"), Axis), FVector(67.6, Place.Y, BallastDesk - 13.0), Up, FVector2D(40.0, 7.0), 42.f));
+		PumpScreens.Add(MakeLabel(FString::Printf(TEXT("PumpScreen%d"), Axis), FVector(67.6, Place.Y, BallastDesk - 18.0), Up, FVector2D(40.0, 7.0), 42.f));
 	}
 
 	CameraButton = MakePart(TEXT("CameraButton"), RootComponent, CameraPlace, FVector(9.0, 9.0, 3.0), ShapeParts::EShape::Cube, true);
@@ -263,27 +271,76 @@ bool ABallastConsole::ReleaseSelected()
 	}
 	ShowCamera(false);
 	Selected = 0;
-	UGameplayStatics::PlaySoundAtLocation(this, HatchSound, GetActorLocation() + FVector(0.0, 0.0, 230.0), 1.f, 0.6f);
+	UGameplayStatics::PlaySoundAtLocation(this, HatchSound, GetActorLocation() + GetActorForwardVector() * 300.0 + FVector(0.0, 0.0, 230.0));
 	return true;
 }
 
 bool ABallastConsole::StartPump(int32 Axis, int32 Way)
 {
-	if (IsSolved() || IsEmergency())
-	{
-		return false;
-	}
-	int32 Planned = Rule.Pump[Axis] + Way;
-	for (const int32 Order : Orders[Axis])
-	{
-		Planned += Order;
-	}
-	if (FMath::Abs(Planned) > FBallastRule::PumpLimit)
+	if (IsSolved() || IsEmergency() || FMath::Abs(GetPlannedPump(Axis) + Way) > FBallastRule::PumpLimit)
 	{
 		return false;
 	}
 	Orders[Axis].Add(Way);
 	return true;
+}
+
+int32 ABallastConsole::GetPlannedPump(int32 Axis) const
+{
+	int32 Planned = Rule.Pump[Axis];
+	for (const int32 Order : Orders[Axis])
+	{
+		Planned += Order;
+	}
+	for (const FIntPoint& Reach : Reaches)
+	{
+		Planned += Reach.X == Axis ? Reach.Y : 0;
+	}
+	return Planned;
+}
+
+bool ABallastConsole::CanReach(const ANereyCharacter& Player, const USceneComponent* Pivot) const
+{
+	return FMath::Abs(GetActorTransform().InverseTransformPosition(Player.GetActorLocation()).Y - Pivot->GetRelativeLocation().Y) <= BallastSideReach;
+}
+
+bool ABallastConsole::IsHandReady(const USceneComponent* Pivot, float Waited) const
+{
+	return Waited > BallastHandWait || (Operator.IsValid() && Operator->GetWatch()->IsHolding(Pivot));
+}
+
+void ABallastConsole::UpdateHand(float DeltaTime)
+{
+	ReachTime += DeltaTime;
+	if (IsEmergency() || IsSolved())
+	{
+		Reaches.Reset();
+	}
+	if (!Reaches.IsEmpty())
+	{
+		const FIntPoint Reach = Reaches[0];
+		if (IsHandReady(PumpPivots[Reach.X], ReachTime))
+		{
+			Reaches.RemoveAt(0);
+			ReachTime = 0.f;
+			StartPump(Reach.X, Reach.Y);
+			UGameplayStatics::PlaySoundAtLocation(this, LeverSound, PumpPivots[Reach.X]->GetComponentLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f));
+			if (!Reaches.IsEmpty() && Operator.IsValid())
+			{
+				Operator->GetWatch()->Grab(PumpPivots[Reaches[0].X], BallastLeverGrip);
+			}
+		}
+	}
+	else if (!bHolding && Operator.IsValid() && ReachTime > BallastHandRest)
+	{
+		for (const USceneComponent* Pivot : { ReleasePivot.Get(), PumpPivots[0].Get(), PumpPivots[1].Get() })
+		{
+			if (Operator->GetWatch()->IsHolding(Pivot))
+			{
+				Operator->GetWatch()->Release();
+			}
+		}
+	}
 }
 
 FText ABallastConsole::GetInteractionPrompt(const ANereyCharacter& Player, const UPrimitiveComponent* Part) const
@@ -309,6 +366,10 @@ FText ABallastConsole::GetInteractionPrompt(const ANereyCharacter& Player, const
 	{
 		return LOCTEXT("WaitEmergency", "Изчакай аварийното изравняване");
 	}
+	if (!CanReach(Player, Grip == 0 ? ReleasePivot : PumpPivots[(Grip - 1) / 2]))
+	{
+		return LOCTEXT("StepCloser", "Застани до лоста");
+	}
 	if (Grip == 0)
 	{
 		return IsReleasing() ? LOCTEXT("WaitMissile", "Изчакай ракетата да стигне дъното")
@@ -317,12 +378,7 @@ FText ABallastConsole::GetInteractionPrompt(const ANereyCharacter& Player, const
 			: FText::Format(LOCTEXT("HoldRelease", "Задръж: освободи ракета {0}"), Selected);
 	}
 	const int32 Axis = (Grip - 1) / 2, Way = (Grip - 1) % 2 ? 1 : -1;
-	int32 Planned = Rule.Pump[Axis] + Way;
-	for (const int32 Order : Orders[Axis])
-	{
-		Planned += Order;
-	}
-	if (FMath::Abs(Planned) > FBallastRule::PumpLimit)
+	if (FMath::Abs(GetPlannedPump(Axis) + Way) > FBallastRule::PumpLimit)
 	{
 		return LOCTEXT("PumpLimit", "Помпата е стигнала края си");
 	}
@@ -351,7 +407,7 @@ void ABallastConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Par
 		return;
 	}
 	const int32 Grip = Grips.IndexOfByKey(Part);
-	if (Grip == INDEX_NONE || IsSolved())
+	if (Grip == INDEX_NONE || IsSolved() || !CanReach(Player, Grip == 0 ? ReleasePivot : PumpPivots[(Grip - 1) / 2]))
 	{
 		return;
 	}
@@ -360,8 +416,11 @@ void ABallastConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Par
 		if (CanReleaseNow())
 		{
 			bHolding = true;
+			bPulling = false;
+			GrabTime = 0.f;
+			Reaches.Reset();
 			Player.HoldUse();
-			Click(LeverSound);
+			Player.GetWatch()->Grab(ReleasePivot, BallastLeverGrip);
 		}
 		else
 		{
@@ -369,7 +428,19 @@ void ABallastConsole::Interact(ANereyCharacter& Player, UPrimitiveComponent* Par
 		}
 		return;
 	}
-	Click(StartPump((Grip - 1) / 2, (Grip - 1) % 2 ? 1 : -1) ? LeverSound : WrongSound);
+	const FIntPoint Reach((Grip - 1) / 2, (Grip - 1) % 2 ? 1 : -1);
+	if (IsEmergency() || FMath::Abs(GetPlannedPump(Reach.X) + Reach.Y) > FBallastRule::PumpLimit)
+	{
+		Click(WrongSound);
+		return;
+	}
+	bHolding = false;
+	if (Reaches.IsEmpty())
+	{
+		ReachTime = 0.f;
+	}
+	Reaches.Add(Reach);
+	Player.GetWatch()->Grab(PumpPivots[Reaches[0].X], BallastLeverGrip);
 }
 
 void ABallastConsole::ShowCamera(bool bSea)
@@ -384,14 +455,31 @@ void ABallastConsole::UpdateLever(float DeltaTime)
 {
 	const ANereyCharacter* Hero = GetHero();
 	const bool bNear = Hero && FVector::Dist(Hero->GetPawnViewLocation(), Grips[0]->GetComponentLocation()) <= BallastReach;
-	bHolding &= bNear && Hero->IsUseHeld() && CanReleaseNow();
-	Held = bHolding ? Held + DeltaTime : 0.f;
+	if (bHolding)
+	{
+		// Вдигне ли се часовникът, ръката вече не държи лоста.
+		bHolding = bNear && Hero->IsUseHeld() && Hero->GetWatch()->IsReaching() && CanReleaseNow();
+		GrabTime += DeltaTime;
+		if (!bHolding)
+		{
+			Hero->GetWatch()->Release();
+		}
+		else if (!bPulling && IsHandReady(ReleasePivot, GrabTime))
+		{
+			bPulling = true;
+			UGameplayStatics::PlaySoundAtLocation(this, PullSound, ReleasePivot->GetComponentLocation());
+		}
+	}
+	bPulling &= bHolding;
+	Held = bPulling ? Held + DeltaTime : 0.f;
 	if (Held >= HoldTime)
 	{
 		bHolding = false;
 		Held = 0.f;
 		// Остава долу за миг, после се връща сам.
 		bSpent = true;
+		ReachTime = 0.f;
+		UGameplayStatics::PlaySoundAtLocation(this, ReleaseSound, ReleasePivot->GetComponentLocation());
 		ReleaseSelected();
 	}
 	bSpent &= IsReleasing() && ReleaseTime < 1.5f;
@@ -423,7 +511,7 @@ void ABallastConsole::UpdateRelease(float DeltaTime)
 	const FVector Above = GetActorLocation() + GetActorForwardVector() * 400.0 + FVector(0.0, 0.0, 260.0);
 	if (Passed(FReleaseTimeline::Eject))
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, AirSound, Above, 1.f, 0.7f);
+		UGameplayStatics::PlaySoundAtLocation(this, AirSound, Above);
 	}
 	if (Passed(FReleaseTimeline::Lift))
 	{
@@ -441,7 +529,7 @@ void ABallastConsole::UpdateRelease(float DeltaTime)
 	}
 	if (Passed(FReleaseTimeline::Impact))
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, GetActorLocation() - FVector(0.0, 0.0, 200.0), 1.f, 0.55f);
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, GetActorLocation() + GetActorForwardVector() * 200.0 - FVector(0.0, 0.0, 150.0));
 		if (Screen)
 		{
 			Screen->Disturb(0.25f);
@@ -451,15 +539,10 @@ void ABallastConsole::UpdateRelease(float DeltaTime)
 			Hero->Shake(0.5f);
 		}
 	}
-	if (!IsReleasing())
-	{
-		HandleLevel();
-	}
 }
 
 void ABallastConsole::UpdatePumps(float DeltaTime)
 {
-	const bool bWasPumping = IsPumping();
 	for (int32 Axis = 0; Axis < 2; ++Axis)
 	{
 		if (Orders[Axis].IsEmpty())
@@ -474,10 +557,6 @@ void ABallastConsole::UpdatePumps(float DeltaTime)
 			Rule.MovePump(Axis, Orders[Axis][0]);
 			Orders[Axis].RemoveAt(0);
 		}
-	}
-	if (bWasPumping && !IsPumping())
-	{
-		HandleLevel();
 	}
 }
 
@@ -504,7 +583,6 @@ void ABallastConsole::UpdateEmergency(float DeltaTime)
 		if (!IsEmergency())
 		{
 			Rule.LevelOut();
-			HandleLevel();
 		}
 	}
 }
@@ -542,9 +620,9 @@ void ABallastConsole::UpdateHull(float DeltaTime)
 	CreakTime -= DeltaTime;
 	if (Hull->GetSpeed() > 0.35 && CreakTime <= 0.f && !CreakSounds.IsEmpty())
 	{
-		CreakTime = FMath::FRandRange(1.6f, 3.6f);
+		CreakTime = FMath::FRandRange(2.6f, 4.6f);
 		const FVector Place = GetActorLocation() + FVector(FMath::FRandRange(-900.0, 0.0), FMath::FRandRange(-380.0, 380.0), 200.0);
-		UGameplayStatics::PlaySoundAtLocation(this, CreakSounds[FMath::RandRange(0, CreakSounds.Num() - 1)], Place, FMath::FRandRange(0.9f, 1.4f), FMath::FRandRange(0.75f, 1.f));
+		UGameplayStatics::PlaySoundAtLocation(this, CreakSounds[FMath::RandRange(0, CreakSounds.Num() - 1)], Place, FMath::FRandRange(0.7f, 1.f), FMath::FRandRange(0.92f, 1.05f));
 	}
 	const auto Loop = [](UAudioComponent& Audio, bool bOn, float Volume)
 	{
@@ -553,9 +631,9 @@ void ABallastConsole::UpdateHull(float DeltaTime)
 			bOn ? Audio.FadeIn(0.35f, Volume) : Audio.FadeOut(0.6f, 0.f);
 		}
 	};
-	const bool bWater = IsPumping() || IsEmergency();
+	const bool bWater = !Orders[0].IsEmpty() || !Orders[1].IsEmpty() || IsEmergency();
 	Loop(*PumpLoop, bWater, 1.f);
-	Loop(*WaterLoop, bWater || Hull->GetSpeed() > 0.25, 0.5f);
+	Loop(*WaterLoop, bWater || Hull->GetSpeed() > 0.25, 0.8f);
 }
 
 FText ABallastConsole::GetStatusText() const
@@ -622,7 +700,7 @@ void ABallastConsole::UpdateLook(float DeltaTime)
 	if (PointMaterial)
 	{
 		PointMaterial->SetVectorParameterValue(TEXT("Color"), Tilt.IsNearlyZero(0.05) ? BallastGreen : BallastRed);
-		PointMaterial->SetScalarParameterValue(TEXT("Glow"), 6.f);
+		PointMaterial->SetScalarParameterValue(TEXT("Glow"), 2.5f);
 	}
 	for (int32 Index = 0; Index < LampMaterials.Num(); ++Index)
 	{
@@ -708,8 +786,10 @@ void ABallastConsole::Tick(float DeltaTime)
 		UpdateRelease(DeltaTime);
 		UpdatePumps(DeltaTime);
 		UpdateEmergency(DeltaTime);
+		HandleLevel();
 	}
 	UpdateLever(DeltaTime);
+	UpdateHand(DeltaTime);
 	UpdateHull(DeltaTime);
 	UpdateLook(DeltaTime);
 }
