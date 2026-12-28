@@ -2052,6 +2052,12 @@ private:
 		UseHelm(TEXT("лост: бавен"), EHelmGrip::SpeedUp);
 		Wait(0.2);
 		TakeShot(TEXT("v16_hand_speed"));
+		// Следата зад винта се вижда само на ход.
+		UseHelm(TEXT("лост: среден"), EHelmGrip::SpeedUp);
+		UseHelm(TEXT("лост: пълен"), EHelmGrip::SpeedUp);
+		Do(TEXT("КАМ 2"), [] { GetSea()->SetCamera(EOuterCamera::Stern); AimAt(GetHelm()->GetScreen()->GetActorLocation()); });
+		Add(TEXT("набира ход"), [](double) { return GetHelm()->GetVoyage().Boat.Speed > 9.0; }, 40.0);
+		TakeShot(TEXT("v23_wake"));
 		const struct { const TCHAR* Name; FVector From, To; } Rooms[] = {
 			{ TEXT("v17_room"), FVector(2190.0, 172.0, 392.0), FVector(2600.0, -70.0, 420.0) }, { TEXT("v18_aft"), FVector(2500.0, 150.0, 392.0), FVector(2180.0, -40.0, 410.0) },
 			{ TEXT("v19_chair"), FVector(2380.0, -40.0, 392.0), FVector(2200.0, -30.0, 410.0) }, { TEXT("v20_port"), FVector(2400.0, 60.0, 392.0), FVector(2330.0, -230.0, 430.0) },

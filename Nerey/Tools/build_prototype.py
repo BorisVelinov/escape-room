@@ -546,7 +546,8 @@ def screen_material():
     # Матирано стъкло: фенерът на играча не бива да скрива текста с отблясък.
     g.output(g.node("Constant", r=0.5), "ROUGHNESS")
     g.output(g.node("Constant", r=0.12), "SPECULAR")
-    return g.finish()
+    # Сонарът на мостика е върху модел с Nanite.
+    return g.finish(nanite=True)
 
 
 def build_radio_materials():
@@ -697,6 +698,8 @@ def build_bridge_materials():
     instance("MI_Bridge", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Bridge", "ARM": "Textures/T_Bridge_arm"})
     instance("MI_BridgeScreen", asset("Materials/M_Screen"), {"SlateUI": "Textures/T_Bridge_Screen"}, None, {"Glow": 0.9})
     surface_instance("Cliff")
+    # Мехурчетата зад винта са точно в лъча на прожектора.
+    instance("MI_WakeBubble", asset("Materials/M_SeaSpeck"), None, {"Color": (0.75, 0.95, 0.85)})
 
 
 def build_access_materials():
@@ -1586,8 +1589,8 @@ def build_ballast_blueprints():
     for parts, mesh in (("lids", "Lid"), ("missiles", "Missile")):
         for part in cdo.get_editor_property(parts):
             part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
-    for name in ("snow", "bubbles", "silt", "wake"):
-        cdo.get_editor_property(name).set_material(0, asset("Materials/M_SeaParticle" if name == "silt" else "Materials/M_SeaSpeck"))
+    for name, look in (("snow", "M_SeaSpeck"), ("bubbles", "M_SeaSpeck"), ("silt", "M_SeaParticle"), ("wake", "MI_WakeBubble")):
+        cdo.get_editor_property(name).set_material(0, asset(f"Materials/{look}"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_DripArea", unreal.DripArea)
