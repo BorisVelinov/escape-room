@@ -571,25 +571,6 @@ def build_missile_materials():
     instance("MI_Missile", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Missile", "ARM": "Textures/T_Missile_arm"})
 
 
-def water_material():
-    """Мътна вода пред външните камери: светлината гасне с разстоянието, а водата сама свети слабо от прожекторите."""
-    g = Graph("M_SeaWater")
-    # Преди прозрачните неща: мехурчетата и тинята не се губят на фона на далечната тъмнина.
-    g.material.set_editor_properties({"material_domain": unreal.MaterialDomain.MD_POST_PROCESS, "blendable_location": unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF})
-    scene = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-    depth = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
-    # Колко светлина остава след 10 метра. Червеното изчезва първо.
-    left = g.vector("LeftAfter10m", 0.22, 0.46, 0.36)
-    # Където няма нищо, дълбочината е безкрайна и сметката се чупи: стига 100 метра.
-    meters = g.mul(g.node("Min", {"A": g.node("ComponentMask", {"": (depth[0], "Color")}, r=True), "B": 10000.0}), g.scalar("Murk", 0.001))
-    through = g.node("Power", {"Base": left, "Exp": meters})
-    glow = g.node("Distance", {"A": g.node("TextureCoordinate"), "B": g.node("Constant2Vector", r=0.5, g=0.55)})
-    water = g.mul(g.vector("Water", 0.010, 0.036, 0.024), g.clamp(g.invert(g.mul(glow, 1.15))))
-    color_in = g.node("ComponentMask", {"": (scene[0], "Color")}, r=True, g=True, b=True)
-    g.output(g.add(g.mul(color_in, through), g.mul(water, g.invert(through))), "EMISSIVE_COLOR")
-    return g.finish()
-
-
 def sea_particle_material():
     """Частици, мехурчета и тиня пред външните камери. Прожекторът е до обектива, затова близкото е по-светло."""
     g = Graph("M_SeaParticle")
@@ -602,7 +583,7 @@ def sea_particle_material():
     noise = g.clamp(g.mul(g.add((cloud[0], "R"), -0.2), 1.9))
     alpha = g.mul(g.mul(edge, g.lerp(0.35, 1.0, noise)), g.node("PerInstanceCustomData", data_index=0, const_default_value=1.0))
     light = g.node("Power", {"Base": 0.55, "Exp": g.mul(g.node("PixelDepth"), 0.001)})
-    g.output(g.mul(g.mul(g.vector("Color", 1.4, 1.7, 1.3), light), g.lerp(0.55, 1.0, noise)), "EMISSIVE_COLOR")
+    g.output(g.mul(g.mul(g.vector("Color", 1.6, 1.8, 1.4), light), g.lerp(0.55, 1.0, noise)), "EMISSIVE_COLOR")
     g.output(g.node("DepthFade", {"Opacity": g.clamp(alpha), "FadeDistance": 40.0}), "OPACITY")
     return g.finish()
 
@@ -621,7 +602,8 @@ def sea_speck_material():
 
 
 def camera_material():
-    """Екранът с външните камери: редове, зърно, капки по стъклото на камерата и прекъсване на сигнала (Signal)."""
+    """Екранът с външните камери. Камерата дава суров цвят и разстояние (AOuterSea), а тук са мътната вода, експонацията, избледнелият
+    зеленикав цвят, редовете, зърното, капките по стъклото и прекъсването на сигнала (Signal)."""
     g = Graph("M_CameraFeed")
     g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     uv, time = g.node("TextureCoordinate"), g.node("Time")
@@ -633,9 +615,26 @@ def camera_material():
     drops = g.texture("Drops", "Textures/T_Drops_nor_dx", g.mul(uv, 0.7), SAMPLER.SAMPLERTYPE_NORMAL)
     bend = g.mul(g.node("ComponentMask", {"": (drops[0], "RGB")}, r=True, g=True), 0.012)
     at = g.add(g.add(uv, bend), g.node("AppendVector", {"A": tear, "B": 0.0}))
+
+    # Мътната вода. Всеки цвят отделно: Power в Unreal 5.9 не приема вектор. Числата са колко светлина остава след 10 метра, червеното изчезва първо.
+    # Където няма нищо, разстоянието е безкрайно и сметката се чупи: стига 60 метра.
+    def seen(tap):
+        meters = g.mul(g.node("Min", {"A": (tap[0], "A"), "B": 6000.0}), g.scalar("Murk", 0.001))
+        red, green, blue = (g.node("Power", {"Base": g.scalar(f"{name}After10m", left), "Exp": meters}) for name, left in (("Red", 0.26), ("Green", 0.50), ("Blue", 0.40)))
+        through = g.node("AppendVector", {"A": g.node("AppendVector", {"A": red, "B": green}), "B": blue})
+        return g.add(g.mul(g.mul((tap[0], "RGB"), g.scalar("Exposure", 5.0)), through), g.mul(water, g.invert(through)))
+
+    middle = g.node("Distance", {"A": uv, "B": g.node("Constant2Vector", r=0.5, g=0.55)})
+    # Самата вода свети слабо около лъча на прожекторите.
+    water = g.mul(g.vector("Water", 0.009, 0.028, 0.020), g.clamp(g.invert(g.mul(middle, 1.25))))
     # Стар обектив: четири леко разместени копия омекотяват ръбовете.
-    taps = [g.texture("Picture", "Textures/T_scuffed_cement_diffuse", g.add(at, g.node("Constant2Vector", r=a * 0.0008, g=b * 0.0014))) for a, b in ((1, 0.4), (-0.4, 1), (-1, -0.4), (0.4, -1))]
-    picture = g.mul(g.add(g.add((taps[0][0], "RGB"), (taps[1][0], "RGB")), g.add((taps[2][0], "RGB"), (taps[3][0], "RGB"))), 0.25)
+    taps = [seen(g.texture("Picture", "Textures/T_Puff_arm", g.add(at, g.node("Constant2Vector", r=a * 0.0008, g=b * 0.0014)), SAMPLER.SAMPLERTYPE_MASKS)) for a, b in ((1, 0.4), (-0.4, 1), (-1, -0.4), (0.4, -1))]
+    light = g.mul(g.add(g.add(taps[0], taps[1]), g.add(taps[2], taps[3])), 0.25)
+    # Меко пресветляване вместо отрязване, избледнели цветове, тъмни ъгли.
+    light = g.node("Divide", {"A": light, "B": g.add(light, 0.75)})
+    grey = g.node("Desaturation", {"": light, "Fraction": g.scalar("Fade", 0.34)})
+    picture = g.mul(g.mul(grey, g.node("Constant3Vector", constant=color(0.88, 1.06, 0.92))), g.clamp(g.invert(g.mul(g.mul(middle, middle), 0.9))))
+
     # Зърното скача 24 пъти в секунда.
     jump = g.mul(g.node("Floor", {"": g.mul(time, 24.0)}), 0.377)
     grain = g.grey(g.texture("Grain", "Textures/T_scuffed_cement_diffuse", g.add(g.mul(uv, 6.0), jump)))
@@ -658,13 +657,13 @@ def hull_material():
     arm = g.texture("ARM", "Textures/T_HullTile_arm", uv, SAMPLER.SAMPLERTYPE_MASKS)
     normal = g.texture("Relief", "Textures/T_HullTile_nor_dx", uv, SAMPLER.SAMPLERTYPE_NORMAL)
     broad = g.clamp(g.mul(g.add(g.grey(g.texture("Clouds", "Textures/T_rust_coarse_01_diffuse", g.mul(coordinates, 0.071))), -0.03), 11.0))
-    up = g.clamp(g.node("ComponentMask", {"": g.node("VertexNormalWS")}, r=False, b=True))
+    up = g.clamp(g.node("ComponentMask", {"": g.node("VertexNormalWS")}, r=False, g=False, b=True))
     # Тинята ляга отгоре и се задържа във фугите.
     silt = g.clamp(g.mul(up, g.add(g.mul(broad, 0.42), g.mul((arm[0], "B"), 0.5))))
-    rubber = g.mul(g.vector("Color", 0.17, 0.18, 0.175), g.mul(tile, g.lerp(1.5, 3.4, tile)))
+    rubber = g.mul(g.vector("Color", 0.062, 0.066, 0.064), g.mul(tile, g.lerp(1.5, 3.4, tile)))
     growth = g.clamp(g.mul(g.add(broad, -0.72), 4.0))
-    final = g.lerp(rubber, g.vector("Silt", 0.15, 0.15, 0.11), silt)
-    final = g.lerp(final, g.vector("Growth", 0.05, 0.095, 0.035), g.mul(growth, 0.55))
+    final = g.lerp(rubber, g.vector("Silt", 0.052, 0.052, 0.038), silt)
+    final = g.lerp(final, g.vector("Growth", 0.018, 0.034, 0.012), g.mul(growth, 0.55))
     g.output(final, "BASE_COLOR")
     g.output((arm[0], "G"), "ROUGHNESS")
     g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
@@ -679,7 +678,6 @@ def build_ballast_materials():
     instance("MI_HullTile", hull_material())
     # Локвите са тънък прозрачен слой: рифелът се вижда под водата.
     instance("MI_Puddle", asset("Materials/M_Glass"), None, {"Color": (0.012, 0.016, 0.014)}, {"Opacity": 0.3})
-    water_material()
     sea_particle_material()
     sea_speck_material()
     instance("MI_CameraFeed", camera_material())
@@ -1562,7 +1560,6 @@ def build_ballast_blueprints():
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_OuterSea", unreal.OuterSea)
-    cdo.set_editor_property("water_material", asset("Materials/M_SeaWater"))
     cdo.get_editor_property("seabed").set_static_mesh(asset("Models/SM_Outer_Seabed"))
     cdo.get_editor_property("hull_shape").set_static_mesh(asset("Models/SM_Outer_Hull"))
     for parts, mesh in (("lids", "Lid"), ("missiles", "Missile")):
@@ -2102,7 +2099,7 @@ def build_ballast_room():
     plate("ballast", (-1130, -half + 0.1, low + 176), 90)
     plate("bow", (x1 - 0.1, 290, low + 186), 180)
     plate("stern", (x0 + 0.6, 0, low + 160), 0)
-    lamps = [late_lamp(f"Lamp_Ballast_{i}", (x, y, top), power, 400, 4.0 + 0.3 * i)
+    lamps = [late_lamp(f"Lamp_Ballast_{i}", (x, y, top), power, 370, 4.0 + 0.3 * i)
             for i, (x, y, power) in enumerate(((-1480, -240, 13.0), (-1000, 0, 13.0), (-590, -120, 10.0), (-590, 140, 10.0), (-1500, 90, 11.0), (-1290, -342, 4.0), (-1130, 306, 9.0), (-760, 306, 8.0)))]
     # Двете по десния борд са без сенки: там тръбите ги закриват, а сенките са най-скъпи.
     for one in lamps[-2:]:

@@ -119,9 +119,11 @@ AOuterSea::AOuterSea()
 	Eye->SetupAttachment(RootComponent);
 	Eye->bCaptureEveryFrame = false;
 	Eye->bCaptureOnMovement = false;
-	Eye->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	// Суров цвят и разстояние до всяка точка. Водата, експонацията и цветовете са в материала на екрана (M_CameraFeed):
+	// крайната обработка на Unreal не се изпълнява за тази камера.
+	Eye->CaptureSource = ESceneCaptureSource::SCS_SceneColorSceneDepth;
 	Eye->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-	// Само това, което стара камера би видяла в мътна вода: без отразена светлина и скъпи ефекти.
+	// Без отразена светлина и скъпи ефекти.
 	Eye->ShowFlags.SetGlobalIllumination(false);
 	Eye->ShowFlags.SetLumenGlobalIllumination(false);
 	Eye->ShowFlags.SetLumenReflections(false);
@@ -134,44 +136,18 @@ AOuterSea::AOuterSea()
 	Eye->ShowFlags.SetSkyLighting(false);
 	Eye->ShowFlags.SetMotionBlur(false);
 	Eye->ShowFlags.SetTemporalAA(false);
-	Eye->ShowFlags.SetEyeAdaptation(true);
-	FPostProcessSettings& Look = Eye->PostProcessSettings;
-	Look.bOverride_DynamicGlobalIlluminationMethod = true;
-	Look.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
-	Look.bOverride_ReflectionMethod = true;
-	Look.ReflectionMethod = EReflectionMethod::None;
-	Look.bOverride_AutoExposureMethod = true;
-	Look.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
-	Look.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-	Look.AutoExposureApplyPhysicalCameraExposure = false;
-	Look.bOverride_AutoExposureBias = true;
-	Look.AutoExposureBias = 2.7f;
-	Look.bOverride_VignetteIntensity = true;
-	Look.VignetteIntensity = 0.75f;
-	Look.bOverride_FilmGrainIntensity = true;
-	Look.FilmGrainIntensity = 0.f;
-	Look.bOverride_BloomIntensity = true;
-	Look.BloomIntensity = 0.9f;
-	Look.bOverride_ColorSaturation = true;
-	Look.ColorSaturation = FVector4(1.0, 1.0, 1.0, 0.45);
-	Look.bOverride_ColorGain = true;
-	Look.ColorGain = FVector4(0.82, 1.06, 0.88, 1.0);
 }
 
 void AOuterSea::BeginPlay()
 {
 	Super::BeginPlay();
 	Picture = NewObject<UTextureRenderTarget2D>(this);
-	Picture->RenderTargetFormat = RTF_RGBA8_SRGB;
+	Picture->RenderTargetFormat = RTF_RGBA16f;
 	Picture->ClearColor = FLinearColor::Black;
 	Picture->InitAutoFormat(PictureSize.X, PictureSize.Y);
 	Picture->UpdateResourceImmediate(true);
 	Eye->TextureTarget = Picture;
 	Eye->ShowOnlyActors = { this };
-	if (WaterMaterial)
-	{
-		Eye->PostProcessSettings.WeightedBlendables.Array = { FWeightedBlendable(1.f, WaterMaterial) };
-	}
 	bAwake = true;
 	SetAwake(false);
 }

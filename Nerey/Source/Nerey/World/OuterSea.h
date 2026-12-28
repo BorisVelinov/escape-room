@@ -5,7 +5,6 @@
 #include "Puzzles/BallastRule.h"
 #include "OuterSea.generated.h"
 
-class UMaterialInterface;
 class USceneCaptureComponent2D;
 class USeaParticles;
 class USpotLightComponent;
@@ -39,6 +38,7 @@ public:
 	void SetCamera(EOuterCamera Camera) { Shown = Camera; }
 	EOuterCamera GetCamera() const { return Shown; }
 	static FText GetCameraName(EOuterCamera Camera);
+	/** Суров цвят, а в четвъртия канал е разстоянието в сантиметри. */
 	UTextureRenderTarget2D* GetPicture() const { return Picture; }
 
 	/** Ракетата е освободена. Веднага се помни къде ще легне. */
@@ -72,10 +72,6 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	FIntPoint PictureSize = FIntPoint(960, 540);
-
-	/** Мътната вода: колкото по-далеч, толкова по-малко се вижда. */
-	UPROPERTY(EditDefaultsOnly, Category = "Camera")
-	TObjectPtr<UMaterialInterface> WaterMaterial;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Seabed;

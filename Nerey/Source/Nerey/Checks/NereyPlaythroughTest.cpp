@@ -264,7 +264,7 @@ namespace
 	}
 
 	/** Коя част от играта минава тестът. */
-	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, BallastOnly, IntroOnly, SystemsOnly };
+	enum class ERoute : uint8 { Whole, SteamOnly, RadioOnly, BypassOnly, ReactorOnly, MissileOnly, BallastOnly, CamerasOnly, IntroOnly, SystemsOnly };
 
 	bool HasItem(const TCHAR* AssetName)
 	{
@@ -315,6 +315,7 @@ public:
 		case ERoute::ReactorOnly: BuildReactorSteps(); break;
 		case ERoute::MissileOnly: BuildMissileSteps(); break;
 		case ERoute::BallastOnly: BuildBallastSteps(); break;
+		case ERoute::CamerasOnly: BuildCamerasSteps(); break;
 		case ERoute::IntroOnly: BuildIntroSteps(); break;
 		case ERoute::SystemsOnly: BuildSystemsSteps(); break;
 		default: BuildSteps(); break;
@@ -1871,6 +1872,32 @@ private:
 		WalkToTheBridge();
 	}
 
+	/** Само външните камери: едно падане от началото до края, гледано право в екрана. За бърза проверка на вида им. */
+	void BuildCamerasSteps()
+	{
+		SkipTo(FVector(-1000.0, 0.0, 92.0), 6);
+		Do(TEXT("до екрана, с ток"), []
+		{
+			GetReactor()->RestoreSolved();
+			GetLaunch()->RestoreSolved();
+			for (ANereyLamp* Lamp : TActorRange<ANereyLamp>(GetGameWorld())) { if (Lamp->IsEmergency()) { Lamp->OnPuzzleRestored(); } }
+			GetHero()->SetActorLocation(FVector(-585.0, 0.0, -208.0), false, nullptr, ETeleportType::TeleportPhysics);
+		});
+		Wait(2.5);
+		Do(TEXT("начало на измерването"), [this] { bBallastPart = true; });
+		ShootScreen(TEXT("k1_deck"));
+		Do(TEXT("камера към дъното"), [] { GetSea()->SetCamera(EOuterCamera::Sea); });
+		Wait(0.5);
+		ShootScreen(TEXT("k2_seabed"));
+		Do(TEXT("ракета 1"), [this] { GetBallast()->SelectMissile(1); Test->TestTrue(TEXT("Ракетата е освободена"), GetBallast()->ReleaseSelected()); });
+		for (const TPair<float, const TCHAR*>& Moment : { TPair<float, const TCHAR*>(3.0f, TEXT("k3_hatch")), { 5.8f, TEXT("k4_launch") }, { 9.0f, TEXT("k5_topple") }, { 19.6f, TEXT("k6_sinking") }, { 23.4f, TEXT("k7_impact") }, { 26.0f, TEXT("k8_silt") } })
+		{
+			WaitRelease(Moment.Key);
+			ShootScreen(Moment.Value);
+		}
+		Do(TEXT("край на измерването"), [this] { bBallastPart = false; });
+	}
+
 	/** Цялото интро без прескачане, екраните за трите края и важните предмети. */
 	void BuildIntroSteps()
 	{
@@ -2707,6 +2734,15 @@ bool FBallastPlayTest::RunTest(const FString&)
 {
 	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
 	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::BallastOnly));
+	return true;
+}
+
+/** Само външните камери, под минута. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCamerasPlayTest, "Nerey.Cameras", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FCamerasPlayTest::RunTest(const FString&)
+{
+	AutomationOpenMap(TEXT("/Game/Nerey/Maps/L_Electrical"), true);
+	ADD_LATENT_AUTOMATION_COMMAND(FPlaythroughCommand(this, ERoute::CamerasOnly));
 	return true;
 }
 
