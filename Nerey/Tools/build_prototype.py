@@ -793,7 +793,7 @@ def build_tower_materials():
     plan = plan_material()
     for number in (1, 2):
         # В ръката фолиото е матово, за да личи в тъмното. На светещото табло е почти прозрачно: иначе горният лист избелва долния.
-        for name, film in ((f"MI_Plan{number}", 0.35), (f"MI_Plan{number}_Board", 0.03)):
+        for name, film in ((f"MI_Plan{number}", 0.5), (f"MI_Plan{number}_Board", 0.03)):
             instance(name, plan, {"Ink": f"Textures/T_Plan_{number}_arm"}, {"InkColor": (0.002, 0.004, 0.03) if number == 1 else (0.16, 0.006, 0.004)}, {"FilmOpacity": film})
     porthole_material()
     sea_surface_materials()
@@ -2259,7 +2259,8 @@ def build_bridge():
     # Завърта се само мястото, което се хваща: стъпалата са напречно на корпуса.
     steps.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=90), False)
     tower_lamp = build_tower(helm, sea)
-    lay("DA_Plan_1", (x0 + 40, -14, low + 85.8), (90, 12, 0))
+    # Върху самата карта прозрачният лист не личи: лежи на тъмното дърво до нея.
+    lay("DA_Plan_1", (x0 + 42, -36, low + 85.8), (90, 16, 0))
     plate("bridge", (x0 + 0.1, 0, low + 170), 0, label="Plate_bridge_room")
     # Чашата е оставена набързо и се плъзга при завой.
     loose("Bridge_Mug", (hx - 47, hy - 116, low + 84.1), (0, 70, 0), reach=(9, 11), hold_angle=1.7)
