@@ -1477,7 +1477,7 @@ WARNING = ("Играта има мигащи светлини, искри, въ�
 CREDITS = (
     ("НЕРЕЙ", "Идея и дизайн: Борис Велинов\nРазработка: с помощта на Claude Code"),
     ("МОДЕЛИ И ТЕКСТУРИ, CC0", "Poly Haven (polyhaven.com)\nHuman Base Meshes: Blender Studio, „Hand - Realistic“ от Dan Ulrich"),
-    ("ЗВУЦИ, CC0", "Записи от архива на USC, качени от Craig Smith в Internet Archive\n100 CC0 metal and wood SFX, OpenGameArt"),
+    ("ЗВУЦИ, CC0", "Записи от архива на USC, качени от Craig Smith в Internet Archive\n100 CC0 metal and wood SFX, OpenGameArt\nМузика на края: „Emotional Piano“ от Centurion_of_war, OpenGameArt"),
     ("ГЛАСЪТ НА КАПИТАНА", "Синтезиран глас „dimitar“ от проекта Piper"),
     ("ШРИФТОВЕ", "Roboto, Apache License 2.0\nBad Script, SIL Open Font License 1.1"),
     ("ЕНДЖИН", "„Нерей“ ползва Unreal® Engine. Unreal® е търговска марка или регистрирана търговска марка на Epic Games, Inc. "

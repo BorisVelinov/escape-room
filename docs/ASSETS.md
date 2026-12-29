@@ -122,6 +122,23 @@
 
 Останалото в `S_Helm_*` е от записите по-горе (G27-02, G45-31, METLMvmt, R29-03, WATRFlow и 100 CC0 metal and wood SFX), преработено в `helm()` в `make_sounds.py`.
 
+### Кулата, капсулата и краят
+| Запис | Лента | Звук в играта |
+|---|---|---|
+| AMBUndwtr_Aqualung underwater | [SSE Library AMBIENCE](https://archive.org/details/SSE_Library_AMBIENCE) | дишането на героя |
+| AMBUndwtr_Underwater metal clanking | същата | свален, не се ползва |
+| G54-06 Bubbles and Splashes | [GOLD TAPE 53-54](https://archive.org/details/GOLD_TAPE_53_54_Water) | мехурчетата при тласъка |
+| G54-30 Waves Heard from Ship's Hold, G54-32 Muffled Waves | същата | приглушената вода около капсулата |
+| G54-01 Water Splash and Splosh, G54-08 Reverberant Splash | същата | изскачането на повърхността |
+| G53-01 Quiet Surf, G53-07 Surf with Wind, G54-29 Light Splashing on Bow | същата | спокойният океан и вятърът |
+
+Взривните скоби, тласъкът и ударните вълни (`S_Escape_Clamp`, `Boost`, `Shock`, `Shock_2`) са от G45-13, G45-35, R29-03, METLMvmt и 100 CC0 metal and wood SFX. Коланът, пукането на стъклото и дозиметърът (`Belt`, `Crack`, `Tick`) са смятани, без чужд запис. Всичко е в `escape()` в `make_sounds.py`.
+
+### Музика на края
+| Ресурс | Автор | Лиценз |
+|---|---|---|
+| [Emotional Piano](https://opengameart.org/content/emotional-piano-0), вариантът solo | Centurion_of_war, OpenGameArt | CC0. Проверено на страницата на 29.12.2026 |
+
 ## Глас на капитана: Piper
 | Ресурс | Къде се ползва | Лиценз |
 |---|---|---|
@@ -162,7 +179,8 @@
 | Баластната палуба: помпи, колектор, тръби, пулт; външният корпус, капаците, ракетите и дъното от загадка 7 | `Nerey/Tools/models/ballast.py` |
 | Табелите и скалите от загадка 7, плочките на външния корпус | `Nerey/Tools/models/ballast_signs.py` |
 | Мостикът: пулт, щурвал, шкафове, перископ, стол, чаша, шахтата към капсулата; отвън: парче дъно, скалите, стабилизаторите, рулът и винтът от загадка 8 | `Nerey/Tools/models/bridge.py` |
-| Кулата, капсулата, двата прозрачни листа, небето и океанът от загадка 9 (етап А). Нищо ново не е сваляно, звуците са от другите загадки | `Nerey/Tools/models/tower.py`, `plan_signs.py`, `sea_surface_materials()` в `build_prototype.py` |
+| Кулата, люковете, капсулата, коланите, пукнатината, подробностите по корпуса отвън и двата прозрачни листа от загадка 9 | `Nerey/Tools/models/tower.py`, `plan_signs.py` |
+| Океанът, небето, мехурчетата и капките по стъклото (собствени шейдъри) | `DAWN`, `FOAM` и `DROPS` в `Nerey/Tools/build_prototype.py` |
 | Табелите, скалите, измислената морска карта и светещите екрани от загадка 8 | `Nerey/Tools/models/bridge_signs.py` |
 | Табелите на отсеците, схемата и стрелките | `Nerey/Tools/models/passage_signs.py` |
 | Дихателният апарат, дрехите и фуражката на помощник-капитана, люковете | `Nerey/Tools/models/story.py` |

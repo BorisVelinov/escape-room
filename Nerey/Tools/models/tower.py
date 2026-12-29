@@ -91,7 +91,7 @@ def services():
     valve(m, (2356, half - 10, TOP - 14), 4.2, "PipeGreen", (0, -0.75, -0.66))
     tray(m, x0, x1, -34, TOP - 12, 22, TOP, 6)
     # Щрангове до пода в ъглите и по преградата.
-    for x, y, r, mat in ((x0 + 8, -half + 8, 3.4, "PipeBrown"), (x0 + 17, -half + 7, 2.0, "Galvanized"), (x1 - 9, half - 22, 3.0, "PipeBlue"), (x1 - 8, half - 32, 1.8, "Copper")):
+    for x, y, r, mat in ((x0 + 8, -half + 8, 3.4, "PipeBrown"), (x0 + 17, -half + 7, 2.0, "Galvanized"), (x1 - 9, -half + 8, 3.0, "PipeBlue"), (x1 - 8, -half + 17, 1.8, "Copper")):
         m.tube([(x, y, LOW), (x, y, TOP - 6)], r, mat, sides=18, wear=0.4)
         for z in (LOW + 30, LOW + 120, LOW + 190):
             m.lathe([(r, -1.2), (r + 0.9, -1.2), (r + 0.9, 1.2), (r, 1.2)], "Steel", FLOOR.at(x, y, z), 20, 0.6)
