@@ -963,7 +963,7 @@ private:
 				continue;
 			}
 			// Подът на палубата, на която е предметът.
-			const double Floor = Item.Z < -20.0 ? -300.0 : 0.0;
+			const double Floor = Item.Z < -20.0 ? -300.0 : Item.Z > 540.0 ? 532.0 : Item.Z > 300.0 ? 300.0 : 0.0;
 			bool bReached = false;
 			for (double X = Item.X - 150.0; X <= Item.X + 150.0 && !bReached; X += 12.0)
 			{
