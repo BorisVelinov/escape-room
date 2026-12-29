@@ -21,7 +21,7 @@ struct NEREY_API FHintRule
 
 /**
  * Подсказките на часовника. Играчът ги иска сам с H. Времето без напредък тече с общия таймер, затова паузата не се брои.
- * Напредък е всяка стъпка от списъка: намерени бушони, решена загадка, отключена врата, сложена лента, взета карта за реактора, позната дума, намерен ключ 2, слизане при баласта, всяка освободена ракета, качване на мостика, всеки 300 метра по верния път.
+ * Напредък е всяка стъпка от списъка: намерени бушони, решена загадка, отключена врата, сложена лента, взета карта за реактора, позната дума, намерен ключ 2, слизане при баласта, всяка освободена ракета, качване на мостика, всеки 300 метра по верния път, качване в кулата.
  */
 UCLASS()
 class NEREY_API UHintSubsystem : public UTickableWorldSubsystem
@@ -30,7 +30,7 @@ class NEREY_API UHintSubsystem : public UTickableWorldSubsystem
 
 public:
 	/** Стъпките по реда на играта. */
-	enum class EStep : uint8 { FindFuses, FusePanel, SafeCode, AccessCard, Valves, Tape, Morse, ReactorCard, ReactorWord, HoldReactor, MissileRoom, LaunchKeys, BallastHatch, ReleaseMissiles, BridgeHatch, SteerAway, CapsuleHatch, Count };
+	enum class EStep : uint8 { FindFuses, FusePanel, SafeCode, AccessCard, Valves, Tape, Morse, ReactorCard, ReactorWord, HoldReactor, MissileRoom, LaunchKeys, BallastHatch, ReleaseMissiles, BridgeHatch, SteerAway, CapsuleHatch, Evacuate, Count };
 
 	/** Играчът иска подсказка. bMore: вече гледа една и иска следващата. */
 	void Ask(bool bMore);
@@ -47,6 +47,7 @@ public:
 
 	/** Колко подсказки са ползвани от последното питане насам. */
 	int32 TakeUsedCount();
+	int32 GetUsedCount() const { return Used; }
 
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;

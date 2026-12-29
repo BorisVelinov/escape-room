@@ -60,6 +60,11 @@ public:
 
 	/** 0: затворени очи, 1: отворени. */
 	float GetEyeOpenness() const { return EyeOpenness; }
+	void SetEyeOpenness(float Openness) { EyeOpenness = Openness; }
+
+	/** Сцена на живо: играчът само гледа. Мерникът, предметите и клавишите за тях чакат. */
+	void SetCinematic(bool bOn);
+	bool IsCinematic() const { return bCinematic; }
 
 	/** Къса подсказка на екрана, например за фенера. */
 	const FText& GetHint() const { return Hint; }
@@ -199,4 +204,5 @@ private:
 	float EyeOpenness = 0.f;
 	bool bAwake = false;
 	bool bHasFlashlight = false;
+	bool bCinematic = false;
 };

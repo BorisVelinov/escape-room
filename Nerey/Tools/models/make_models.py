@@ -25,6 +25,7 @@ from reactor import build_reactor  # noqa: E402
 from room import build_room  # noqa: E402
 from steam import build_steam  # noqa: E402
 from story import STORY, build_story  # noqa: E402
+from tower import build_tower  # noqa: E402
 
 OUT = HERE.parents[1] / "SourceAssets" / "Models"
 
@@ -41,7 +42,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio() + build_passage() + build_missile() + build_ballast() + build_bridge() + build_reactor() + build_access()]
+    objects = [m.build() for m in build_room()] + build_props() + [m.build() for m in build_cabin()] + [m.build() for m in build_steam()] + [m.build() for m in build_radio() + build_passage() + build_missile() + build_ballast() + build_bridge() + build_reactor() + build_access() + build_tower()]
     # Одеялото е симулация и отнема половин минута, затова се прави само когато трябва.
     if any(re.search(only, name) for name in STORY):
         objects += build_story()

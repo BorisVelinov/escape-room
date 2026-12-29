@@ -9,8 +9,6 @@ enum class EGamePhase : uint8
 {
 	WakingUp,
 	Playing,
-	/** Край на готовата част. */
-	Finished,
 	/** Избягал е с капсулата. */
 	Escaped,
 	Lost
@@ -31,9 +29,6 @@ public:
 
 	/** Играчът се е изправил: таймерът тръгва. RemainingSeconds е от запис, без него времето е цялото. */
 	void BeginGame(TOptional<double> RemainingSeconds = {});
-
-	/** Играчът е минал през последната готова врата. */
-	void FinishPrototype();
 
 	/** Капсулата се е откачила на толкова километра от ракетите. Важи само след всичките 9 загадки. */
 	void Escape(double DistanceKm);

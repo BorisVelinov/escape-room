@@ -352,9 +352,20 @@ void ANereyCharacter::RestoreFrom(const UNereySave& Save)
 	Interaction->SetInteractionEnabled(true);
 }
 
+void ANereyCharacter::SetCinematic(bool bOn)
+{
+	bCinematic = bOn;
+	Interaction->SetInteractionEnabled(!bOn);
+	if (bOn)
+	{
+		HeldItem->PutAway();
+		Flashlight->SetVisibility(false);
+	}
+}
+
 void ANereyCharacter::AskForHint()
 {
-	if (bAwake && !IsReading())
+	if (bAwake && !bCinematic && !IsReading())
 	{
 		GetWorld()->GetSubsystem<UHintSubsystem>()->Ask(Watch->IsShowingHint());
 		Watch->ShowHint();
@@ -517,7 +528,7 @@ void ANereyCharacter::Look(const FInputActionValue& Value)
 void ANereyCharacter::ScrollInventory(const FInputActionValue& Value)
 {
 	const float Direction = Value.Get<float>();
-	if (bAwake && !IsReading() && Direction != 0.f)
+	if (bAwake && !bCinematic && !IsReading() && Direction != 0.f)
 	{
 		Inventory->CycleSelection(Direction > 0.f ? -1 : 1);
 	}
@@ -525,6 +536,10 @@ void ANereyCharacter::ScrollInventory(const FInputActionValue& Value)
 
 void ANereyCharacter::Interact()
 {
+	if (bCinematic)
+	{
+		return;
+	}
 	if (IsReading())
 	{
 		GetController<ANereyPlayerController>()->CloseDocument();
@@ -563,7 +578,7 @@ bool ANereyCharacter::IsReading() const
 void ANereyCharacter::ReadSelected()
 {
 	ANereyPlayerController* Reader = GetController<ANereyPlayerController>();
-	if (!bAwake || !Reader)
+	if (!bAwake || bCinematic || !Reader)
 	{
 		return;
 	}
@@ -582,7 +597,7 @@ void ANereyCharacter::ReadSelected()
 
 void ANereyCharacter::ToggleFlashlight()
 {
-	if (bAwake && bHasFlashlight)
+	if (bAwake && !bCinematic && bHasFlashlight)
 	{
 		Flashlight->ToggleVisibility();
 		UGameplayStatics::PlaySound2D(this, FlashlightSound);
@@ -591,7 +606,7 @@ void ANereyCharacter::ToggleFlashlight()
 
 void ANereyCharacter::ToggleWatch()
 {
-	if (bAwake)
+	if (bAwake && !bCinematic)
 	{
 		Watch->Toggle();
 	}

@@ -52,6 +52,9 @@ public:
 	/** Колко секунди е отнела всяка решена загадка. */
 	const TArray<double>& GetPuzzleSeconds() const { return PuzzleSeconds; }
 
+	/** Колко подсказки са ползвани през цялата игра, с тези от сегашната загадка. */
+	int32 GetHintsUsed() const;
+
 	static FString GetTimesPath();
 
 private:

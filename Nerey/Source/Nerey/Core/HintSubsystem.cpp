@@ -14,6 +14,7 @@
 #include "Puzzles/ReactorLock.h"
 #include "Puzzles/SteamValves.h"
 #include "Puzzles/TapeRecorder.h"
+#include "Puzzles/TowerHatch.h"
 #include "World/HingedDoor.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -213,6 +214,17 @@ bool UHintSubsystem::IsDone(EStep Which) const
 		}
 		return Progress >= 8;
 	case EStep::SteerAway: return Progress >= 8;
+	case EStep::CapsuleHatch:
+		// В кулата е.
+		for (const ATowerHatch* Hatch : TActorRange<ATowerHatch>(GetWorld()))
+		{
+			const TActorIterator<ANereyCharacter> Hero(GetWorld());
+			if (Hero && FMath::Abs(Hero->GetActorLocation().Z - Hatch->GetActorLocation().Z) < 90.0 && FVector::Dist2D(Hero->GetActorLocation(), Hatch->GetActorLocation()) < 700.0)
+			{
+				return true;
+			}
+		}
+		return Progress >= 9;
 	default: return false;
 	}
 }
@@ -305,10 +317,14 @@ FText UHintSubsystem::GetHint(int32 Level) const
 		LOCTEXT("Hint8a1", "На среден ход сонарът е ясен."),
 		LOCTEXT("Hint8a2", "На разклонението десният канал е отворен."),
 		LOCTEXT("Hint8a3", "Жълтата линия на сонара показва пътя. Над 3 км заключи курса."));
-	default: return Pick(
+	case EStep::CapsuleHatch: return Pick(
 		LOCTEXT("Hint8b1", "Курсът е заключен. Остава капсулата."),
 		LOCTEXT("Hint8b2", "На тавана на мостика има люк. Вече е отключен."),
 		LOCTEXT("Hint8b3", "Качи се по стълбата в задния край на мостика."));
+	default: return Pick(
+		LOCTEXT("Hint9a1", "Двата листа са част от един план."),
+		LOCTEXT("Hint9a2", "Завърти втория лист, докато линиите се свържат."),
+		LOCTEXT("Hint9a3", "Люк 4, после 1."));
 	}
 }
 
@@ -335,7 +351,7 @@ void UHintSubsystem::Tick(float DeltaTime)
 	const bool bMoved = Gone != Released || Marks != Sailed;
 	Released = Gone;
 	Sailed = Marks;
-	while (Step != EStep::CapsuleHatch && IsDone(Step))
+	while (Step != EStep::Evacuate && IsDone(Step))
 	{
 		Step = static_cast<EStep>(static_cast<uint8>(Step) + 1);
 	}

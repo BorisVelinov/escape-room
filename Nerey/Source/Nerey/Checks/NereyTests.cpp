@@ -1551,7 +1551,7 @@ bool FLossTest::RunTest(const FString&)
 	UCountdownSubsystem* Countdown = World->GetSubsystem<UCountdownSubsystem>();
 	ANereyGameMode* GameMode = World->SpawnActor<ANereyGameMode>();
 
-	GameMode->FinishPrototype();
+	GameMode->Escape(9.0);
 	TestEqual(TEXT("Няма край преди началото"), GameMode->GetPhase(), EGamePhase::WakingUp);
 	GameMode->BeginGame();
 	TestTrue(TEXT("Таймерът тече"), Countdown->IsRunning());
@@ -1559,7 +1559,7 @@ bool FLossTest::RunTest(const FString&)
 	TestEqual(TEXT("Още се играе"), GameMode->GetPhase(), EGamePhase::Playing);
 	Countdown->AdvanceBy(1.0);
 	TestEqual(TEXT("Загуба при 00:00"), GameMode->GetPhase(), EGamePhase::Lost);
-	GameMode->FinishPrototype();
+	GameMode->Escape(9.0);
 	TestEqual(TEXT("След загуба няма победа"), GameMode->GetPhase(), EGamePhase::Lost);
 	return true;
 }

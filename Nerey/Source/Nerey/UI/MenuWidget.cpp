@@ -1,6 +1,7 @@
 #include "UI/MenuWidget.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Checks/TestJump.h"
 #include "Components/AudioComponent.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -75,7 +76,31 @@ void UMenuWidget::NativeOnInitialized()
 	MouseSlider->OnValueChanged.AddDynamic(this, &UMenuWidget::HandleMouse);
 	SubtitlesButton->OnClicked.AddDynamic(this, &UMenuWidget::HandleSubtitles);
 	CalmButton->OnClicked.AddDynamic(this, &UMenuWidget::HandleCalm);
+#if !UE_BUILD_SHIPPING
+	AddTestButtons();
+#endif
 }
+
+#if !UE_BUILD_SHIPPING
+void UMenuWidget::AddTestButtons()
+{
+	UPanelWidget* Column = WidgetTree->FindWidget<UPanelWidget>(TEXT("MainColumn"));
+	for (const TestJump::FPlace& Place : TestJump::GetPlaces())
+	{
+		USaveRowWidget* Row = Column && RowClass ? CreateWidget<USaveRowWidget>(this, RowClass) : nullptr;
+		if (!Row)
+		{
+			return;
+		}
+		Row->Setup(Place.Name, Place.Title, LOCTEXT("TestOnly", "Няма го в готовата игра"), true);
+		Row->OnChosen.BindWeakLambda(this, [this](const FString& Name)
+		{
+			UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, FString::Printf(TEXT("%s=%s"), TestJump::Option, *Name));
+		});
+		Column->AddChild(Row);
+	}
+}
+#endif
 
 void UMenuWidget::NativeConstruct()
 {

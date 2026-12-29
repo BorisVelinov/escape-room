@@ -4,6 +4,7 @@
 #include "NereyPlayerController.generated.h"
 
 class UDocumentWidget;
+class UEndingWidget;
 class UHUDWidget;
 class UIntroWidget;
 class UInputAction;
@@ -12,7 +13,6 @@ class UInventoryWidget;
 class UMenuWidget;
 class ACameraActor;
 class UScreenWidget;
-enum class EEnding : uint8;
 enum class EGamePhase : uint8;
 enum class EMenuPage : uint8;
 
@@ -62,8 +62,11 @@ public:
 	/** Направо към събуждането: и през главното меню, и през интрото. За тестовете. */
 	void SkipIntro();
 
-	/** Екранът за един от трите края. */
-	void ShowEnding(EEnding Ending, bool bLaunchStopped);
+	/** Краят: думите, резултатът и авторите, после главното меню. bProof: дневникът и телеграмата са у играча. */
+	void StartEnding(bool bProof);
+	UEndingWidget* GetEnding() const { return Ending; }
+	/** Интервал, Enter: следващата част от края или повърхността, ако изстрелването вече е гледано веднъж. */
+	void SkipScene();
 
 protected:
 	virtual void BeginPlay() override;
@@ -87,6 +90,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UMenuWidget> MenuClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UEndingWidget> EndingClass;
+
+	/** Самоунищожението, когато героят още е на борда. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> BlastSound;
 
 	/** Откъде се вижда корабът зад главното меню. */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -118,6 +128,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMenuWidget> Menu;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UEndingWidget> Ending;
+
+	FTimerHandle EndingTimer;
+
 	/** Има я само докато е отворено главното меню. */
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> MenuCamera;
@@ -138,6 +153,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PauseAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SkipAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> PauseMapping;

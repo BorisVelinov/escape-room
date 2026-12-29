@@ -158,6 +158,11 @@ protected:
 	TObjectPtr<UButton> CreditsBackButton;
 
 private:
+#if !UE_BUILD_SHIPPING
+	/** Бутоните за бърз достъп до краищата, само в тестовите билдове. */
+	void AddTestButtons();
+#endif
+
 	UFUNCTION()
 	void HandleWarning();
 

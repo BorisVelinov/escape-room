@@ -56,6 +56,11 @@ public:
 	/** Съобщението, което стои на екрана, без да се вдига ръката. */
 	void SetMessage(const FText& NewMessage) { Message = NewMessage; }
 
+	/** Часовникът показва това време вместо таймера на играта: капсулата вече е далеч, а „Нерей“ още отброява. */
+	void SetOwnTime(const TOptional<double>& Seconds) { OwnTime = Seconds; }
+	/** Времето на екрана. */
+	FText GetShownTime() const;
+
 	/** Вдига ръката с подсказка. Текстът е от UHintSubsystem. */
 	void ShowHint();
 	/** true: на екрана в момента е подсказка. */
@@ -178,6 +183,7 @@ private:
 
 	FText Message;
 	FString RememberedCode;
+	TOptional<double> OwnTime;
 	float RaiseAlpha = 0.f;
 	float AutoLowerTime = 0.f;
 	bool bRaised = false;

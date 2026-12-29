@@ -8,7 +8,7 @@ import random
 from mathutils import noise
 
 import bridge_layout
-from bridge_layout import (CAMERA, CAPSULE, CAPSULE_HOLE, CAPSULE_ROOM, CHAIR, FLOOR_TILE, HELM, HELM_WALL, HELM_WIDTH, LOCK, LOW, PERISCOPE, PROPELLER, RACK, RACKS, READOUT, ROCK, ROCKS,
+from bridge_layout import (CAMERA, CAPSULE, CAPSULE_HOLE, CHAIR, FLOOR_TILE, HELM, HELM_WALL, HELM_WIDTH, LOCK, LOW, PERISCOPE, PROPELLER, RACK, RACKS, READOUT, ROCK, ROCKS,
                            ROOM, SCREEN, SCREENS, SONAR, SPEED, TOP, WHEEL)
 from ballast_layout import BRIDGE, BRIDGE_HOLE, HULL_AXIS
 from ballast_layout import SCREEN as PICTURE
@@ -50,18 +50,7 @@ def room():
         ladder.tube([(x, cy + side * 18, LOW), (x, cy + side * 18, TOP + 1)], 1.8, "Red", sides=12, wear=0.4)
     for k in range(9):
         ladder.tube([(x, cy - 17, LOW + 22 + k * 25), (x, cy + 17, LOW + 22 + k * 25)], 1.3, "Steel", sides=10, wear=0.4)
-
-    # Тъмната шахта над люка. Самата капсула е загадка 9.
-    a0, a1, b0, b1, z0, z1 = CAPSULE_ROOM
-    well = Model("SM_Capsule_Well")
-    for a, b, c, d in ((a0, cx - CAPSULE_HOLE, b0, b1), (cx + CAPSULE_HOLE, a1, b0, b1), (cx - CAPSULE_HOLE, cx + CAPSULE_HOLE, b0, cy - CAPSULE_HOLE), (cx - CAPSULE_HOLE, cx + CAPSULE_HOLE, cy + CAPSULE_HOLE, b1)):
-        well.box(((a + b) / 2, (c + d) / 2, z0 - 2), (b - a, d - c, 4), "DarkSteel", bevel=0.1, wear=0)
-    for x in (a0 - 3, a1 + 3):
-        well.box((x, (b0 + b1) / 2, (z0 + z1) / 2), (6, b1 - b0 + 12, z1 - z0), "DarkSteel", bevel=0.2, wear=0)
-    for y in (b0 - 3, b1 + 3):
-        well.box(((a0 + a1) / 2, y, (z0 + z1) / 2), (a1 - a0, 6, z1 - z0), "DarkSteel", bevel=0.2, wear=0)
-    well.box(((a0 + a1) / 2, (b0 + b1) / 2, z1 + 3), (a1 - a0 + 12, b1 - b0 + 12, 6), "DarkSteel", bevel=0.2, wear=0)
-    return [walls, floor, ceiling, ladder, well]
+    return [walls, floor, ceiling, ladder]
 
 
 def plaque(m, name, frame, width, thick=0.5):

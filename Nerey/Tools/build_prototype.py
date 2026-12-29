@@ -33,6 +33,7 @@ import missile_layout as missile  # noqa: E402
 import ballast_layout as ballast  # noqa: E402
 import bridge_layout as bridge  # noqa: E402
 import reactor_layout as reactor  # noqa: E402
+import tower_layout as tower  # noqa: E402
 from cabinets import BY_NAME, CABINETS, CRATE, CRATE_DECOYS, DECOYS, MISSILE_LOCKERS, RADIO_DESK  # noqa: E402
 
 
@@ -115,7 +116,7 @@ def build_textures():
     for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
                  "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Missile", "T_Missile_arm", "T_Access", "T_Access_arm",
-                 "T_Ballast", "T_Ballast_arm", "T_Bridge", "T_Bridge_arm", "T_Bridge_Screen", "T_HullTile_diffuse", "T_HullTile_nor_dx", "T_HullTile_arm",
+                 "T_Ballast", "T_Ballast_arm", "T_Bridge", "T_Bridge_arm", "T_Bridge_Screen", "T_Plan_1_arm", "T_Plan_2_arm", "T_HullTile_diffuse", "T_HullTile_nor_dx", "T_HullTile_arm",
                  "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
@@ -702,6 +703,105 @@ def build_bridge_materials():
     instance("MI_WakeBubble", asset("Materials/M_SeaSpeck"), None, {"Color": (0.75, 0.95, 0.85)})
 
 
+def plan_material():
+    """Прозрачен лист с мастило: матирано фолио, през което светлината на таблото минава. Вижда се и от двете страни."""
+    g = Graph("M_Plan")
+    g.material.set_editor_properties({"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True, "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING})
+    ink = (g.texture("Ink", "Textures/T_Plan_1_arm", None, SAMPLER.SAMPLERTYPE_MASKS)[0], "R")
+    g.output(g.lerp(g.vector("Film", 0.55, 0.60, 0.62), g.vector("InkColor", 0.01, 0.015, 0.05), ink), "BASE_COLOR")
+    g.output(g.node("Constant", r=0.35), "ROUGHNESS")
+    g.output(g.lerp(g.scalar("FilmOpacity", 0.24), 0.97, ink), "OPACITY")
+    return g.finish()
+
+
+def porthole_material():
+    """Илюминаторът на капсулата. Камерата гледа точно от окото на героя (AOuterSea::WatchFrom), затова картината се взима по мястото на екрана.
+    Във вода (Air = 0) далечното потъва в мътилката, а на повърхността (Air = 1) се вижда направо. Отгоре са мехурчетата, взривът и стичащата се вода."""
+    g = Graph("M_Porthole")
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    screen, time = g.node("ScreenPosition"), g.node("Time")
+    spot = (screen[0], "ViewportUV")
+    surface = g.node("TextureCoordinate")
+    # Водата по стъклото огъва гледката и се стича надолу.
+    run = g.scalar("Runoff", 0.0)
+    fall = g.add(g.mul(surface, 1.6), g.node("AppendVector", {"A": 0.0, "B": g.mul(time, -0.22)}))
+    drops = g.texture("Drops", "Textures/T_Drops_nor_dx", fall, SAMPLER.SAMPLERTYPE_NORMAL)
+    bend = g.mul(g.node("ComponentMask", {"": (drops[0], "RGB")}, r=True, g=True), g.add(g.mul(run, 0.10), 0.002))
+    tap = g.texture("Picture", "Textures/T_Puff_arm", g.add(spot, bend), SAMPLER.SAMPLERTYPE_MASKS)
+    raw = g.mul((tap[0], "RGB"), g.scalar("Scene", 0.0))
+    # Числата са колко светлина остава след 10 метра. За тази сцена водата е по-бистра: корпусът се вижда до около 60 метра.
+    meters = g.mul(g.node("Min", {"A": (tap[0], "A"), "B": 30000.0}), 0.001)
+    red, green, blue = (g.node("Power", {"Base": g.scalar(f"{name}After10m", left), "Exp": meters}) for name, left in (("Red", 0.46), ("Green", 0.64), ("Blue", 0.62)))
+    through = g.node("AppendVector", {"A": g.node("AppendVector", {"A": red, "B": green}), "B": blue})
+    # Нагоре водата е по-светла.
+    up = g.node("ComponentMask", {"": g.node("CameraVectorWS")}, r=False, g=False, b=True)
+    height = g.clamp(g.add(g.mul(up, -0.75), 0.55))
+    water = g.mul(g.vector("Water", 0.0006, 0.0022, 0.0026), g.add(g.mul(height, 1.5), 0.25))
+    deep = g.add(g.mul(g.mul(raw, g.scalar("Exposure", 6.0)), through), g.mul(water, g.invert(through)))
+    deep = g.node("Divide", {"A": deep, "B": g.add(deep, 0.75)})
+    seen = g.lerp(deep, g.mul(raw, g.scalar("AirExposure", 1.0)), g.scalar("Air", 0.0))
+    # Мехурчетата: два слоя облаци, които летят надолу покрай стъклото.
+    def cloud(scale, speed):
+        at = g.add(g.mul(surface, scale), g.node("AppendVector", {"A": g.mul(time, 0.07), "B": g.mul(time, speed)}))
+        return g.texture(f"Foam{int(scale * 10)}", "Textures/T_Puff_arm", at, SAMPLER.SAMPLERTYPE_MASKS)
+    cover = g.scalar("Foam", 0.0)
+    mass = g.mul(g.add((cloud(0.7, -0.9)[0], "R"), (cloud(1.9, -1.7)[0], "R")), 0.9)
+    foam = g.clamp(g.mul(cover, g.add(g.mul(mass, 1.4), g.mul(cover, 0.75))))
+    tint = g.lerp(g.node("Constant3Vector", constant=color(0.05, 0.10, 0.11)), g.node("Constant3Vector", constant=color(0.42, 0.56, 0.58)), g.clamp(g.mul(mass, 0.9)))
+    seen = g.lerp(seen, tint, foam)
+    # Взривът е дълбоко долу: светлината идва отдолу и се разлива.
+    below = g.clamp(g.node("DotProduct", {"A": g.node("CameraVectorWS"), "B": g.node("Constant3Vector", constant=color(-0.56, 0.0, 0.83))}))
+    glow = g.mul(g.add(g.node("Power", {"Base": below, "Exp": 16.0}), g.mul(below, 0.04)), g.scalar("Blast", 0.0))
+    seen = g.add(seen, g.mul(g.node("Constant3Vector", constant=color(1.9, 1.75, 1.25)), glow))
+    g.output(g.mul(g.mul(seen, g.scalar("Glow", 1.4)), g.scalar("Live", 0.0)), "EMISSIVE_COLOR")
+    return g.finish()
+
+
+def sea_surface_materials():
+    """Небето и океанът на зазоряване, прости: етап Б ги сменя с истински. Grey = 1 е горчивият край."""
+    for name in ("M_DawnSky", "M_DawnSea"):
+        g = Graph(name)
+        g.material.set_editor_properties({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True})
+        grey = g.scalar("Grey", 0.0)
+        view = g.node("CameraVectorWS")
+        level = g.mul(g.node("ComponentMask", {"": view}, r=False, g=False, b=True), -1.0)
+        # Слънцето е точно пред илюминатора, на хоризонта.
+        sun = g.clamp(g.node("DotProduct", {"A": view, "B": g.node("Constant3Vector", constant=color(-0.9975, -0.05, -0.05))}))
+        horizon = g.lerp(g.node("Constant3Vector", constant=color(1.05, 0.50, 0.24)), g.node("Constant3Vector", constant=color(0.30, 0.33, 0.35)), grey)
+        top = g.lerp(g.node("Constant3Vector", constant=color(0.10, 0.20, 0.42)), g.node("Constant3Vector", constant=color(0.13, 0.15, 0.17)), grey)
+        halo = g.mul(g.node("Power", {"Base": sun, "Exp": 60.0}), g.invert(grey))
+        if name == "M_DawnSky":
+            sky = g.lerp(horizon, top, g.node("Power", {"Base": g.clamp(g.mul(level, 1.9)), "Exp": 0.55}))
+            disc = g.mul(g.node("Power", {"Base": sun, "Exp": 9000.0}), g.invert(grey))
+            sky = g.add(sky, g.mul(g.node("Constant3Vector", constant=color(1.0, 0.52, 0.2)), g.add(g.mul(halo, 0.8), g.mul(disc, 9.0))))
+            g.output(sky, "EMISSIVE_COLOR")
+        else:
+            at = g.mul(g.node("ComponentMask", {"": g.node("WorldPosition")}, r=True, g=True), 0.0011)
+            drift = g.mul(g.node("Time"), 0.016)
+            waves = [g.texture(f"Waves{k}", "Textures/T_Puff_arm", g.add(g.mul(at, size), g.node("AppendVector", {"A": g.mul(drift, a), "B": g.mul(drift, b)})), SAMPLER.SAMPLERTYPE_MASKS) for k, (size, a, b) in enumerate(((1.0, 1.0, 0.4), (3.1, -0.9, 1.3)))]
+            crest = g.clamp(g.mul(g.add((waves[0][0], "R"), (waves[1][0], "R")), 0.6))
+            far = g.node("Power", {"Base": g.clamp(g.add(g.mul(level, 1.6), 1.0)), "Exp": 5.0})
+            water = g.lerp(g.mul(top, 0.35), horizon, g.clamp(g.add(g.mul(far, 0.75), g.mul(g.add(crest, -0.45), 0.35))))
+            # Пътеката на слънцето по вълните.
+            path = g.mul(g.mul(g.node("Power", {"Base": sun, "Exp": 14.0}), g.node("Power", {"Base": crest, "Exp": 3.0})), g.invert(grey))
+            g.output(g.add(water, g.mul(g.node("Constant3Vector", constant=color(1.6, 0.85, 0.36)), path)), "EMISSIVE_COLOR")
+        g.finish()
+
+
+def build_tower_materials():
+    """Загадка 9: прозрачните листа, илюминаторът на капсулата, морето на зазоряване и лампите по корпуса."""
+    plan = plan_material()
+    for number in (1, 2):
+        # В ръката фолиото е матово, за да личи в тъмното. На светещото табло е почти прозрачно: иначе горният лист избелва долния.
+        for name, film in ((f"MI_Plan{number}", 0.35), (f"MI_Plan{number}_Board", 0.03)):
+            instance(name, plan, {"Ink": f"Textures/T_Plan_{number}_arm"}, {"InkColor": (0.002, 0.004, 0.03) if number == 1 else (0.16, 0.006, 0.004)}, {"FilmOpacity": film})
+    porthole_material()
+    sea_surface_materials()
+    instance("MI_LightBoard", asset("Materials/M_Glow"), None, {"Color": (0.86, 0.95, 1.0)}, {"Glow": 0.32})
+    instance("MI_HullLamp", asset("Materials/M_Glow"), None, {"Color": (0.85, 1.0, 0.88)}, {"Glow": 60.0})
+    instance("MI_Crack", asset("Materials/M_Glow"), None, {"Color": (0.75, 0.85, 0.9)}, {"Glow": 0.35})
+
+
 def build_access_materials():
     """Телефонът, картата и ключалката на реактора."""
     instance("MI_Access", asset("Materials/M_Prop"), {"BaseColor": "Textures/T_Access", "ARM": "Textures/T_Access_arm"})
@@ -824,6 +924,7 @@ def build_materials():
     build_ballast_materials()
     build_bridge_materials()
     build_access_materials()
+    build_tower_materials()
     instance("MI_Signs", prop)
     instance("MI_Cabin", prop, {"BaseColor": "Textures/T_Cabin", "ARM": "Textures/T_Cabin_ARM"})
     instance("MI_WarmGlow", asset("Materials/M_Glow"), None, {"Color": (1.0, 0.68, 0.36)}, {"Glow": 6.0})
@@ -853,6 +954,8 @@ def slot_material(slot):
         return asset("Materials/M_WatchGlass")
     if slot == "Screen_glass":
         return asset("Materials/MI_BridgeScreen")
+    if slot in ("Plan1_glass", "Plan2_glass"):
+        return asset(f"Materials/MI_{slot[:5]}")
     if slot == "Puddle_glass":
         return asset("Materials/MI_Puddle")
     if slot.endswith("_glass"):
@@ -860,7 +963,7 @@ def slot_material(slot):
     return asset(f"Materials/MI_{slot}")
 
 
-EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Ballast_Machines", "SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bridge_", "SM_Capsule_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
+EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Ballast_Machines", "SM_Bulkhead_", "SM_Stair_", "SM_Vestibule_", "SM_Bridge_", "SM_Capsule_", "SM_Tower_", "SM_Bypass_", "SM_Missile_", "SM_Grille", "SM_Reactor_")
 
 
 def build_models():
@@ -1003,7 +1106,7 @@ ICON_TURN = {
     "DA_Cigarette_Case": (-55, 25, 0), "DA_Medical_Box": (-52, 14, 0), "DA_Oil_Can": (-12, 115, 0), "DA_Medical_Tape": (-30, 20, 0),
     "DA_Pocket_Watch": (0, -76, 0), "DA_Lighter": (0, -75, 0), "DA_Magnifier": (0, -75, 0), "DA_Rubber_Duck": (-10, -55, 0), "DA_Light_Bulb": (0, 0, 20),
     "DA_Tape": (0, 22, 0), "DA_Tape_2": (0, 22, 0), "DA_ReactorCard": (0, 18, 0), "DA_Phone": (0, 24, 0), "DA_Telegram": (0, 10, 0),
-    "DA_Key_2": FACE_UP, "DA_Locker_Tag": (0, 14, 0), "DA_Strap": (-60, 20, 0), "DA_Bunk_Spring": (0, 20, 30), "DA_Long_Screwdriver": (10, 240, 35), "DA_Officer_Note": (0, 10, 0)}
+    "DA_Plan_1": (0, 14, 0), "DA_Plan_2": (0, -14, 0), "DA_Key_2": FACE_UP, "DA_Locker_Tag": (0, 14, 0), "DA_Strap": (-60, 20, 0), "DA_Bunk_Spring": (0, 20, 30), "DA_Long_Screwdriver": (10, 240, 35), "DA_Officer_Note": (0, 10, 0)}
 
 
 def build_items():
@@ -1039,6 +1142,11 @@ def build_items():
     phone = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
                    close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
     item("DA_Phone", "Стар телефон", "Tool", 0, "", "SM_Phone", "Служебен телефон. Екранът е счупен и не светва. Копчетата се четат.", hold=phone)
+    # Загадка 9. Листът се държи с ръката на телефона за долния ръб: собствена ръка идва в етап Б.
+    sheet = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((33, 10, -13)), turn=unreal.Rotator(roll=5, pitch=4, yaw=-6), close_place=vec((30, 0, -9)), close_turn=unreal.Rotator(0, 0, 0),
+                   back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=60.0, twist_axis=vec((0.45, -0.601, -0.661)), note="Прозрачен лист с линии. Това е само половината от плана.")
+    item("DA_Plan_1", "План, лист 1", "Plan", 1, "", "SM_Plan_1", "Прозрачен лист. Беше на масата с картите на мостика.", hold=sheet)
+    item("DA_Plan_2", "План, лист 2", "Plan", 2, "", "SM_Plan_2", "Прозрачен лист. Беше на площадката в кулата.", hold=sheet)
     item("DA_Flashlight", "Фенер", "Flashlight", 0, "", "SM_small_plastic_torch", "")
     for name, title, about, mesh, _, _, _, document in DECOYS:
         item(name, title, "Document" if document else "Junk", 0, "", mesh, about, document, "MI_Burnt" if name == "DA_Fuse_Burnt" else None)
@@ -1125,7 +1233,7 @@ def anchored(x0, y0, x1, y1, left=0, top=0, right=0, bottom=0, align=(0.0, 0.0),
 
 
 def remove_old_ui():
-    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory", "WBP_Intro", "WBP_Menu", "WBP_SaveRow"):
+    for name in ("WBP_HUD", "WBP_ItemSlot", "WBP_Screen", "WBP_Watch", "WBP_Label", "WBP_Document", "WBP_Inventory", "WBP_Intro", "WBP_Menu", "WBP_SaveRow", "WBP_Ending"):
         if EAL.does_asset_exist(f"{ROOT}/UI/{name}"):
             EAL.delete_asset(f"{ROOT}/UI/{name}")
 
@@ -1369,6 +1477,7 @@ def build_ui():
     screen.finish()
 
     build_menu()
+    build_ending()
 
     intro = Widget("WBP_Intro", unreal.IntroWidget)
     back = intro.add("Back", unreal.Border, None, {"brush_color": color(0, 0, 0, 1), "horizontal_alignment": FILL, "vertical_alignment": VFILL, "padding": unreal.Margin(0, 0, 0, 0)})
@@ -1378,6 +1487,27 @@ def build_ui():
     intro.finish()
     unreal.get_default_object(intro.bp.generated_class()).set_editor_property("sound", asset("Audio/S_Intro"))
     save(intro.bp)
+
+
+def build_ending():
+    """Краят: думи върху последната картина, резултат, автори и лицензи."""
+    amber, pale, dim = (0.88, 0.58, 0.2), (0.93, 0.91, 0.85), (0.55, 0.54, 0.5)
+    end = Widget("WBP_Ending", unreal.EndingWidget)
+    shade = end.add("Shade", unreal.Border, None, {"brush_color": color(0, 0, 0, 0), "horizontal_alignment": FILL, "vertical_alignment": VFILL, "padding": unreal.Margin(0, 0, 0, 0)})
+    canvas = end.add("Canvas", unreal.CanvasPanel, shade)
+    shadow = {"shadow_offset": unreal.Vector2D(2, 2), "shadow_color_and_opacity": color(0, 0, 0, 0.85)}
+    end.text("LineText", canvas, "", 44, pale, bold=False, slot=anchored(0.5, 0.5, 0.5, 0.5, align=(0.5, 0.5), auto=True)).set_editor_properties(shadow)
+    box = end.add("ResultBox", unreal.VerticalBox, canvas, None, anchored(0.5, 0.45, 0.5, 0.45, align=(0.5, 0.5), auto=True))
+    end.text("ResultTitle", box, "", 64, amber, slot={"horizontal_alignment": CENTER})
+    end.text("ResultText", box, "", 28, pale, bold=False, slot={"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 24, 0, 0)})
+    roll = end.add("CreditsBox", unreal.VerticalBox, canvas, None, anchored(0.5, 0, 0.5, 0, align=(0.5, 0.0), auto=True))
+    for number, (title, text) in enumerate(CREDITS):
+        if title:
+            end.text(f"Credit{number}Title", roll, title, 24 if number else 60, amber, slot={"horizontal_alignment": CENTER})
+        line = end.text(f"Credit{number}Text", roll, text, 25, pale, bold=False, slot={"horizontal_alignment": CENTER, "padding": unreal.Margin(0, 6, 0, 54)})
+        line.set_editor_property("wrap_text_at", 1100.0)
+    end.text("SkipText", canvas, "Интервал: нататък", 17, dim, bold=False, slot=anchored(1, 1, 1, 1, -46, -40, 0, 0, (1.0, 1.0), True))
+    end.finish()
 
 
 # ---------------------------------------------------------------- Blueprints
@@ -1589,6 +1719,10 @@ def build_ballast_blueprints():
     for parts, mesh in (("lids", "Lid"), ("missiles", "Missile")):
         for part in cdo.get_editor_property(parts):
             part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
+    for part in cdo.get_editor_property("hull_lamps"):
+        part.set_material(0, asset("Materials/MI_HullLamp"))
+    for part, look in zip(cdo.get_editor_property("tower_hatch"), ("MI_Rubber", "MI_HullTile")):
+        part.set_material(0, asset(f"Materials/{look}"))
     for name, look in (("snow", "M_SeaSpeck"), ("bubbles", "M_SeaSpeck"), ("silt", "M_SeaParticle"), ("wake", "MI_WakeBubble")):
         cdo.get_editor_property(name).set_material(0, asset(f"Materials/{look}"))
     finish_blueprint(bp)
@@ -1639,6 +1773,63 @@ def build_bridge_blueprints():
     finish_blueprint(bp)
 
 
+def build_tower_blueprints():
+    """Загадка 9, етап А: простите форми от C++ с материалите на кораба, капсулата, таблото с плана и морето на зазоряване."""
+    def paint(parts, look):
+        for part in parts if hasattr(parts, "__iter__") else [parts]:
+            part.set_material(0, asset(f"Materials/{look}"))
+
+    bp, cdo = blueprint("BP_PlanTable", unreal.PlanTable)
+    cdo.set_editor_properties({"first_item": asset("Items/DA_Plan_1"), "second_item": asset("Items/DA_Plan_2"), "sheet_sound": asset("Audio/S_Knob"), "match_sound": asset("Audio/S_Terminal_Ok")})
+    paint(cdo.get_editor_property("board"), "MI_Bakelite")
+    paint(cdo.get_editor_property("light"), "MI_LightBoard")
+    for number, part in enumerate(cdo.get_editor_property("sheets"), 1):
+        part.set_static_mesh(asset(f"Models/SM_Plan_{number}"))
+        part.set_editor_property("override_materials", [])
+        part.set_material(0, asset(f"Materials/MI_Plan{number}_Board"))
+        part.set_editor_property("relative_scale3d", unreal.Vector(1, 1.9, 1.9))
+    for part in (cdo.get_editor_property("turn_button"), cdo.get_editor_property("flip_button")):
+        paint(part, "MI_Red")
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_TowerHatch", unreal.TowerHatch)
+    cdo.set_editor_properties({"blocked_sound": asset("Audio/S_Valve_Jam"), "open_sound": asset("Audio/S_Helm_Lock"), "valve_sound": asset("Audio/S_Valve_1"), "equal_sound": asset("Audio/S_Steam_Stop")})
+    # Само материали без износване: иначе простите форми ръждясват целите.
+    cdo.get_editor_property("ring").set_static_mesh(None)
+    paint(cdo.get_editor_property("lid"), "MI_Enamel")
+    paint(cdo.get_editor_property("inner_lid"), "MI_Enamel")
+    paint(cdo.get_editor_property("wheel_parts"), "MI_Red")
+    paint(cdo.get_editor_property("valve_parts"), "MI_Brass")
+    cdo.get_editor_property("status_plate").set_material(0, asset("Materials/M_Screen"))
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_EscapeCapsule", unreal.EscapeCapsule)
+    cdo.set_editor_properties({
+        "proof_items": [asset("Items/DA_Logbook"), asset("Items/DA_Telegram")], "button_sound": asset("Audio/S_Terminal_Key"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok"),
+        "belt_sound": asset("Audio/S_Launch_Strap"), "lever_sound": asset("Audio/S_Helm_Lock"), "clamp_sound": asset("Audio/S_Ballast_Release"), "boost_sound": asset("Audio/S_Ballast_Air"),
+        "shock_sound": asset("Audio/S_Helm_Hit"), "crack_sound": asset("Audio/S_Launch_Spring"), "splash_sound": asset("Audio/S_Steam_Burst"), "radio_sound": asset("Audio/S_Radio_Static"),
+        "tick_sound": asset("Audio/S_Knob"), "creak_sounds": sounds("S_Creak")})
+    cdo.get_editor_property("shell").set_static_mesh(asset("Models/SM_Capsule_Shell"))
+    paint(cdo.get_editor_property("window"), "M_Porthole")
+    paint(cdo.get_editor_property("cracks"), "MI_Crack")
+    paint(cdo.get_editor_property("terminal_body"), "MI_Rubber")
+    paint(cdo.get_editor_property("seats"), "MI_Rubber")
+    paint(cdo.get_editor_property("belts"), "M_Webbing")
+    paint(cdo.get_editor_property("lever_box"), "MI_Bakelite")
+    paint(cdo.get_editor_property("lever"), "MI_Red")
+    shape_up(cdo.get_editor_property("lamp"), "SM_Safe_Lamp")
+    paint(cdo.get_editor_property("buttons"), "MI_Bakelite")
+    cdo.get_editor_property("display").set_material(0, asset("Materials/M_Screen"))
+    for caption in cdo.get_editor_property("button_labels"):
+        caption.set_editor_properties({"text_color": color(0.75, 0.74, 0.68), "back_color": color(0.018, 0.018, 0.018)})
+    finish_blueprint(bp)
+
+    bp, cdo = blueprint("BP_SeaSurface", unreal.SeaSurface)
+    paint(cdo.get_editor_property("sky"), "M_DawnSky")
+    paint(cdo.get_editor_property("water"), "M_DawnSea")
+    finish_blueprint(bp)
+
+
 def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
@@ -1649,7 +1840,8 @@ def build_blueprints():
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
     cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
-                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI"), "menu_class": bp_class("WBP_Menu", "UI")})
+                               "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI"), "menu_class": bp_class("WBP_Menu", "UI"),
+                               "ending_class": bp_class("WBP_Ending", "UI"), "blast_sound": asset("Audio/S_Helm_Hit")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)
@@ -1697,6 +1889,7 @@ def build_blueprints():
     build_missile_blueprint()
     build_ballast_blueprints()
     build_bridge_blueprints()
+    build_tower_blueprints()
 
     bp, cdo = blueprint("BP_Lamp", unreal.NereyLamp)
     shape_up(cdo.get_editor_property("glass"), "SM_Ceiling_Lamp_Glass")
@@ -2032,7 +2225,7 @@ def build_bridge():
     """Загадка 8: мостикът с прости форми, пултът, екранът с камерите и люкът към капсулата. Връща лампите, които чакат тока."""
     x0, x1, half = bridge.ROOM
     low = bridge.LOW
-    for name in ("Bridge_Walls", "Bridge_Floor", "Bridge_Ceiling", "Capsule_Well"):
+    for name in ("Bridge_Walls", "Bridge_Floor", "Bridge_Ceiling"):
         model(f"SM_{name}", folder="Bridge")
     for name in ("Ladder", "Racks", "Screens", "Periscope", "Services"):
         model(f"SM_Bridge_{name}", folder="Bridge", solid=False)
@@ -2055,19 +2248,18 @@ def build_bridge():
     screen.set_editor_properties({"sea": sea, "show_speed": True})
     helm.set_editor_property("screen", screen)
 
-    # Люкът към капсулата се отключва след загадка 8. Самата капсула е загадка 9, затова зад него е краят на прототипа.
+    # Люкът към кулата се отключва след загадка 8. Опира до десния борд, за да остане пътят до люк 4 свободен.
     cx, cy = bridge.CAPSULE
     r = bridge.CAPSULE_RADIUS
-    lid = door("Capsule_Hatch", (cx, cy - r, bridge.CAPSULE_ROOM[4] + 3.2), "SM_Missile_Hatch", leaf=(r, 0, 0), locked=True, lid=True, opens_after_puzzle=8, open_angle=-85.0, open_duration=2.0,
+    lid = door("Capsule_Hatch", (cx, cy + r, tower.LOW + 3.2), "SM_Missile_Hatch", leaf=(r, 0, 0), locked=True, lid=True, opens_after_puzzle=8, open_angle=-85.0, open_duration=2.0,
                blocks_player=False, open_sound=asset("Audio/S_Door"), locked_text="Люкът към капсулата е заключен.")
-    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=90), False)
-    height, hole = bridge.CAPSULE_ROOM[4] - low, bridge.CAPSULE_HOLE
-    steps = ladder("Capsule_Ladder", (cx - hole, cy, low), (hole, 0, 0), (hole + 95, 0, height), (hole + 22, 0, 0), height, lid)
+    lid.set_actor_rotation(unreal.Rotator(roll=180, pitch=0, yaw=-90), False)
+    height, hole = tower.LOW - low, bridge.CAPSULE_HOLE
+    steps = ladder("Capsule_Ladder", (cx - hole, cy, low), (hole, 0, 0), (-42, -90, height), (hole + 22, 0, 0), height, lid)
     # Завърта се само мястото, което се хваща: стъпалата са напречно на корпуса.
     steps.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=90), False)
-    zone = place(unreal.EndZone, "End_Zone", (cx + 95, cy, low + height + 149))
-    # Високо е: играта свършва чак когато героят е минал през люка.
-    zone.set_actor_scale3d(unreal.Vector(1.2, 1.0, 0.3))
+    tower_lamp = build_tower(helm, sea)
+    lay("DA_Plan_1", (x0 + 40, -14, low + 85.8), (90, 12, 0))
     plate("bridge", (x0 + 0.1, 0, low + 170), 0, label="Plate_bridge_room")
     # Чашата е оставена набързо и се плъзга при завой.
     loose("Bridge_Mug", (hx - 47, hy - 116, low + 84.1), (0, 70, 0), reach=(9, 11), hold_angle=1.7)
@@ -2079,6 +2271,7 @@ def build_bridge():
              lamp("BP_CabinLamp", "Lamp_Bridge_Charts", (2146, 0, bridge.TOP - 0.5), intensity=1.3, color=color(1.0, 0.52, 0.26), glass_glow=2.0)]
     for one in lamps:
         one.get_editor_property("light").set_editor_property("attenuation_radius", 340)
+    lamps.append(tower_lamp)
     # Отблясъкът на светещите екрани по шкафовете.
     screens = {-1: ((0, (0.2, 1.0, 0.5)), (2, (1.0, 0.6, 0.2)), (3, (0.2, 1.0, 0.5))), 1: ((0, (0.2, 1.0, 0.5)), (1, (1.0, 0.6, 0.2)), (3, (0.2, 1.0, 0.5)), (4, (0.2, 1.0, 0.5)))}
     for side, places in screens.items():
@@ -2087,6 +2280,31 @@ def build_bridge():
             glow.point_light_component.set_editor_properties({"mobility": unreal.ComponentMobility.MOVABLE, "intensity_units": unreal.LightUnits.CANDELAS, "intensity": 0.3, "light_color": unreal.Color(r=int(tint[0] * 255), g=int(tint[1] * 255), b=int(tint[2] * 255), a=255),
                                                                "attenuation_radius": 210.0, "source_radius": 14.0, "cast_shadows": False, "specular_scale": 0.2, "volumetric_scattering_intensity": 0.4})
     return lamps
+
+
+def build_tower(helm, sea):
+    """Загадка 9: площадката в кулата с шестте люка и таблото, капсулата и повърхността на океана."""
+    low = tower.LOW
+    model("SM_Tower_Landing", folder="Tower")
+    hatches = {}
+    for number, (x, y, yaw) in tower.HATCHES.items():
+        hatches[number] = place(bp_class("BP_TowerHatch"), f"Tower_Hatch_{number}", (x, y, low + tower.HATCH_UP), (0, yaw, 0), "Tower")
+        hatches[number].set_editor_property("number", number)
+    tx, ty, up = tower.TABLE
+    place(bp_class("BP_PlanTable"), "Plan_Table", (tx, ty, low + up), (0, 0, 0), "Tower")
+    sx, sy, shelf = tower.SHELF
+    lay("DA_Plan_2", (sx + 14, sy, low + shelf), (90, 6, 0))
+    # Океанът е високо над нивото: вижда го само илюминаторът.
+    surface = place(bp_class("BP_SeaSurface"), "Sea_Surface", (0, 0, 60000), folder="Tower")
+    capsule = place(bp_class("BP_EscapeCapsule"), "Escape_Capsule", tower.CAPSULE, folder="Tower")
+    capsule.set_editor_properties({"helm": helm, "sea": sea, "surface": surface, "hatch": hatches[4]})
+    # Под наклонената стена няма под: героят да не стига до нея.
+    x, y, z = tower.CAPSULE
+    hx, hy = tower.HALF
+    blocker("Block_Capsule_Slope", (x + 6, y - hy, z), (x + hx, y + hy, z + tower.HIGH), "Tower")
+    light = lamp("BP_Lamp", "Lamp_Tower", (2300, -20, tower.TOP - 0.5), intensity=2.6, color=color(1.0, 0.72, 0.5), glass_glow=3.0)
+    light.get_editor_property("light").set_editor_property("attenuation_radius", 320)
+    return light
 
 
 def build_vestibule():
@@ -2518,7 +2736,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "bridge_blueprints": build_bridge_blueprints, "bridge_materials": build_bridge_materials, "access_materials": build_access_materials, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "bridge_blueprints": build_bridge_blueprints, "bridge_materials": build_bridge_materials, "access_materials": build_access_materials, "tower_materials": build_tower_materials, "tower_blueprints": build_tower_blueprints, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

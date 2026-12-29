@@ -5,7 +5,9 @@
 #include "Puzzles/BallastRule.h"
 #include "OuterSea.generated.h"
 
+class ASeaSurface;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 class USceneCaptureComponent2D;
 class USeaParticles;
 class USpotLightComponent;
@@ -36,6 +38,17 @@ public:
 	/** Екранът го вика на всеки кадър, докато играчът е до него. Спре ли, сцената заспива. */
 	void Watch();
 	bool IsAwake() const { return bAwake; }
+
+	/**
+	 * Гледа право от окото на героя през илюминатора на капсулата (загадка 9), на всеки кадър и с размера на екрана.
+	 * Eyes е в осите на сцената. Surface: вместо подводницата се вижда повърхността, а Eyes е спрямо водата.
+	 */
+	void WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& Size, ASeaSurface* Surface);
+	/** 0 до 1: колко силно прожекторите осветяват корпуса. Самите лампи остават светли. */
+	void DimHull(float Share);
+	/** Люкът на кулата е отворен: капсулата е излязла. */
+	void OpenTower();
+	UTextureRenderTarget2D* GetWindowPicture() const { return WindowPicture; }
 
 	void SetCamera(EOuterCamera Camera) { Shown = Camera; }
 	EOuterCamera GetCamera() const { return Shown; }
@@ -130,6 +143,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TArray<TObjectPtr<USpotLightComponent>> KeelLights;
 
+	/** Прожекторите по палубата и светещите им стъкла: виждат се само от капсулата. */
+	UPROPERTY(VisibleAnywhere, Category = "Escape")
+	TArray<TObjectPtr<UPointLightComponent>> HullLights;
+
+	UPROPERTY(VisibleAnywhere, Category = "Escape")
+	TArray<TObjectPtr<UStaticMeshComponent>> HullLamps;
+
+	/** Тъмният отвор на кулата и отвореният му капак. */
+	UPROPERTY(VisibleAnywhere, Category = "Escape")
+	TArray<TObjectPtr<UStaticMeshComponent>> TowerHatch;
+
 	/** Слаба лампа до самите шахти. */
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TArray<TObjectPtr<USpotLightComponent>> DeckLights;
@@ -158,6 +182,7 @@ private:
 	};
 
 	void SetAwake(bool bNewAwake);
+	void ArrangeHull(const FQuat& Tilt);
 	void Arrange();
 	/** Сменя парчетата дъно и скалите, когато подводницата се е преместила. */
 	void LoadAround();
@@ -168,6 +193,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> Picture;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UTextureRenderTarget2D> WindowPicture;
+
+	bool bFromCapsule = false;
 	FTransform Boat;
 	FRest Rests[FBallastRule::MissileCount];
 	int32 LastMissile = 0;

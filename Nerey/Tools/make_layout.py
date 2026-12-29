@@ -39,7 +39,8 @@ ROOMS = (
     ("8 Мостик", DONE, (2100, 2740), (-250, 250), (300, 520)),
     ("Торпеден", CLOSED, (2770, 3500), (-300, 300), (-300, 240)),
 )
-CAPSULE = ("9 Капсула", LATER, (2350, 2600), (-110, 110), (690, 910))
+LANDING = ("9 Люкове", NEW, (2210, 2480), (-110, 110), (532, 750))
+CAPSULE = ("9 Капсула", NEW, (2495, 2745), (-110, 110), (535, 750))
 TOWER = (2200, 2800, 1050)
 SHAFTS = [(x, y) for x in (-800, -1200) for y in (-170, 170)]
 SHAFT = 105
@@ -146,7 +147,7 @@ def side_view():
     d.raw(f'<path d="M {sx(TOWER[0]):.1f} {sz(640):.1f} L {sx(TOWER[0] + 40):.1f} {sz(TOWER[2]):.1f} L {sx(TOWER[1] - 60):.1f} {sz(TOWER[2]):.1f} L {sx(TOWER[1]):.1f} {sz(640):.1f} Z" fill="#f4f6f8" stroke="#222" stroke-width="3"/>')
     d.raw(hull_path(middle, SCALE))
     bulkheads(d, middle)
-    for name, state, x, y, z in (*ROOMS, CAPSULE):
+    for name, state, x, y, z in (*ROOMS, LANDING, CAPSULE):
         # Проходът минава пред жилищния отсек: само очертание.
         if name in ("Обходен проход", "Завой", "2 Столова"):
             continue
@@ -165,7 +166,7 @@ def side_view():
     d.line([(sx(410), sz(-300)), (sx(630), sz(0))], "#a33", 3)
     d.line([(sx(2690), sz(0)), (sx(2690), sz(300))], "#a33", 3)
     d.line([(sx(-1362), sz(0)), (sx(-1362), sz(-300))], "#a33", 3)
-    d.line([(sx(2475), sz(520)), (sx(2475), sz(690))], "#a33", 3)
+    d.line([(sx(2372), sz(300)), (sx(2372), sz(532))], "#a33", 3)
     for name, a, b in SECTIONS:
         d.text(sx((a + b) / 2), middle + RADIUS * SCALE + 18, name, 12, extra='font-weight="bold"')
     compass(d, 60)
@@ -230,7 +231,7 @@ def sections():
     d = Drawing(1424, 560)
     scale, y0 = 0.3, 340
     d.text(712, 24, "Напречни разрези (поглед към носа: ляв борд вляво, десен вдясно)", 17, extra='font-weight="bold"')
-    for i, (title, at, extra) in enumerate((("Жилищен: каюта и столова", 860, None), ("Командният отсек", 2400, CAPSULE), ("Ракетният отсек", -1000, None))):
+    for i, (title, at, extra) in enumerate((("Жилищен: каюта и столова", 860, None), ("Командният отсек", 2400, LANDING), ("Ракетният отсек", -1000, None))):
         cx = 240 + i * 470
         py = lambda z: y0 - (z - AXIS) * scale
         if extra:

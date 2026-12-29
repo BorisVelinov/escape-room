@@ -52,6 +52,10 @@ public:
 	UPROPERTY(config)
 	bool bCalm = false;
 
+	/** Изстрелването на капсулата вече е гледано докрай: следващия път може да се прескочи. */
+	UPROPERTY(config)
+	bool bEscapeSeen = false;
+
 private:
 	UPROPERTY(config)
 	int32 GraphicsLevel = 2;

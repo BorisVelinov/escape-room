@@ -36,15 +36,6 @@ void ANereyGameMode::BeginGame(TOptional<double> RemainingSeconds)
 	SetPhase(EGamePhase::Playing);
 }
 
-void ANereyGameMode::FinishPrototype()
-{
-	if (Phase == EGamePhase::Playing)
-	{
-		GetWorld()->GetSubsystem<UCountdownSubsystem>()->StopCountdown();
-		SetPhase(EGamePhase::Finished);
-	}
-}
-
 void ANereyGameMode::Escape(double DistanceKm)
 {
 	if (Phase == EGamePhase::Playing && GetWorld()->GetSubsystem<UStorySubsystem>()->GetProgress() >= FStoryRules::PuzzleCount)

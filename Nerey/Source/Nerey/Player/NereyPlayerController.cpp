@@ -1,11 +1,14 @@
 #include "Player/NereyPlayerController.h"
 
 #include "Camera/CameraActor.h"
+#include "Checks/TestJump.h"
 #include "Camera/CameraComponent.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/NereyGameMode.h"
 #include "Core/NereyUserSettings.h"
 #include "Core/SaveSubsystem.h"
+#include "Core/SoundFade.h"
+#include "Core/StorySubsystem.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -23,7 +26,9 @@
 #include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
 #include "TimerManager.h"
+#include "Puzzles/EscapeCapsule.h"
 #include "UI/DocumentWidget.h"
+#include "UI/EndingWidget.h"
 #include "UI/HUDWidget.h"
 #include "UI/IntroWidget.h"
 #include "UI/InventoryWidget.h"
@@ -65,6 +70,12 @@ void ANereyPlayerController::BeginPlay()
 			// Врати и предмети още не са започнали: връщат се на следващия кадър, докато екранът е черен.
 			GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &ANereyPlayerController::RestoreSave, Slot));
 		}
+#if !UE_BUILD_SHIPPING
+		else if (const FString Place = UGameplayStatics::ParseOption(GameMode->OptionsString, TestJump::Option); !Place.IsEmpty())
+		{
+			GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Place] { TestJump::Go(*this, Place); }));
+		}
+#endif
 		// След рестарт няма нито меню, нито интро.
 		else if (!UGameplayStatics::HasOption(GameMode->OptionsString, SkipIntroOption))
 		{
@@ -251,45 +262,75 @@ void ANereyPlayerController::SetupInputComponent()
 	PauseMapping->MapKey(PauseAction, EKeys::Escape);
 	InventoryAction = NewObject<UInputAction>(this, TEXT("Inventory"));
 	PauseMapping->MapKey(InventoryAction, EKeys::I);
+	SkipAction = NewObject<UInputAction>(this, TEXT("Skip"));
+	PauseMapping->MapKey(SkipAction, EKeys::SpaceBar);
+	PauseMapping->MapKey(SkipAction, EKeys::Enter);
 	if (auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
 		Subsystem->AddMappingContext(PauseMapping, 1);
 	}
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
+	Input->BindAction(SkipAction, ETriggerEvent::Started, this, &ANereyPlayerController::SkipScene);
 	Input->BindAction(PauseAction, ETriggerEvent::Started, this, &ANereyPlayerController::PauseGame);
 	Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &ANereyPlayerController::ToggleInventory);
 }
 
 void ANereyPlayerController::HandlePhaseChanged(EGamePhase Phase)
 {
-	if (Phase == EGamePhase::Finished)
+	// При бягството капсулата сама стига до края: първо се вижда как „Нерей“ се отдалечава.
+	if (Phase == EGamePhase::Lost)
 	{
-		ShowScreen(LOCTEXT("EndTitle", "Край на прототипа"),
-			FText::Format(LOCTEXT("EndBody", "Оставащо време: {0}"), GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingText()), false);
-	}
-	else if (Phase == EGamePhase::Lost || Phase == EGamePhase::Escaped)
-	{
-		ShowEnding(GetWorld()->GetAuthGameMode<ANereyGameMode>()->GetEnding(), GetWorld()->GetSubsystem<UStorySubsystem>()->IsLaunchStopped());
+		StartEnding(false);
 	}
 }
 
-void ANereyPlayerController::ShowEnding(EEnding Ending, bool bLaunchStopped)
+void ANereyPlayerController::StartEnding(bool bProof)
 {
-	switch (Ending)
+	if (Ending || !EndingClass)
 	{
-	case EEnding::Good:
-		ShowScreen(LOCTEXT("GoodTitle", "Спасен"),
-			LOCTEXT("GoodBody", "Ракетите лежат обезвредени на дъното.\n„Нерей“ се взриви далеч от тях и океанът е чист.\nБрой оцелели: 1."), false);
-		break;
-	case EEnding::Bitter:
-		ShowScreen(LOCTEXT("BitterTitle", "Спасен, но на каква цена"),
-			LOCTEXT("BitterBody", "Няма ядрен взрив. Но „Нерей“ беше твърде близо до ракетите и ги разруши.\nРадиоактивното замърсяване ще остане в океана.\nБрой оцелели: 1."), false);
-		break;
-	case EEnding::Bad:
-		ShowScreen(LOCTEXT("LostTitle", "Времето изтече"), bLaunchStopped
-			? LOCTEXT("LostLateBody", "Ракетите са спрени, но „Нерей“ се самоунищожи.\nБрой оцелели: 0.")
-			: LOCTEXT("LostBody", "ЦЕРБЕР изстреля ракетите. „Нерей“ се самоунищожи.\nБрой оцелели: 0."), false);
-		break;
+		return;
+	}
+	const ANereyGameMode* GameMode = GetWorld()->GetAuthGameMode<ANereyGameMode>();
+	FEndingInfo Info{ GameMode->GetEnding() };
+	Info.bLaunchStopped = GetWorld()->GetSubsystem<UStorySubsystem>()->IsLaunchStopped();
+	Info.bProof = bProof;
+	Info.RemainingSeconds = GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingSeconds();
+	Info.HintsUsed = GetWorld()->GetSubsystem<USaveSubsystem>()->GetHintsUsed();
+
+	CloseDocument();
+	CloseInventory();
+	if (HUDWidget)
+	{
+		HUDWidget->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	SetIgnoreMoveInput(true);
+	if (ANereyCharacter* Hero = GetPawn<ANereyCharacter>())
+	{
+		Hero->SetCinematic(true);
+		if (Info.Ending == EEnding::Bad)
+		{
+			// Стените треперят до самия проблясък, после не се чува нищо.
+			Hero->Shake(UEndingWidget::BlastDelay * 2.f);
+			UGameplayStatics::PlaySound2D(this, BlastSound, 1.f, 0.6f);
+			GetWorldTimerManager().SetTimer(EndingTimer, FTimerDelegate::CreateWeakLambda(this, [this] { FadeWorldSounds(GetWorld(), 1.5f); }), UEndingWidget::BlastDelay + 0.6f, false);
+		}
+	}
+	Ending = CreateWidget<UEndingWidget>(this, EndingClass);
+	Ending->OnFinished.BindUObject(this, &ANereyPlayerController::ReturnToMenu);
+	Ending->Setup(Info);
+	Ending->AddToViewport(20);
+}
+
+void ANereyPlayerController::SkipScene()
+{
+	if (Ending)
+	{
+		Ending->Advance();
+		return;
+	}
+	for (AEscapeCapsule* Capsule : TActorRange<AEscapeCapsule>(GetWorld()))
+	{
+		Capsule->SkipLaunch();
 	}
 }
 
@@ -324,7 +365,7 @@ void ANereyPlayerController::ReadSelected()
 void ANereyPlayerController::ToggleInventory()
 {
 	const ANereyCharacter* Hero = GetPawn<ANereyCharacter>();
-	if (InventoryPanel || Screen || !InventoryClass || !Hero || !Hero->IsAwake())
+	if (InventoryPanel || Screen || !InventoryClass || !Hero || !Hero->IsAwake() || Hero->IsCinematic())
 	{
 		CloseDocument();
 		CloseInventory();
@@ -382,6 +423,11 @@ void ANereyPlayerController::CloseDocument()
 
 void ANereyPlayerController::PauseGame()
 {
+	if (Ending)
+	{
+		SkipScene();
+		return;
+	}
 	if (Document)
 	{
 		CloseDocument();

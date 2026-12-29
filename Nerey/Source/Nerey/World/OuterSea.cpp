@@ -1,15 +1,19 @@
 #include "World/OuterSea.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/HullSubsystem.h"
 #include "Core/NereySave.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Puzzles/VoyageRule.h"
 #include "World/SeaParticles.h"
+#include "World/SeaSurface.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
 
@@ -75,6 +79,13 @@ namespace
 	constexpr double RudderAngle = 27.0;
 	/** Градуси за метър път. */
 	constexpr double PropellerTurn = 20.0;
+
+	/** Лампите по палубата, гледани от капсулата: X по корпуса. Всяка втора е на другия борд. */
+	constexpr double HullLampX[] = { 3250.0, 1700.0, 700.0, -350.0, -1650.0, -2750.0, -3700.0 };
+	constexpr double HullLampY = 250.0;
+	constexpr float HullLampCandelas = 900.f;
+	/** Горе на кулата, откъдето е излязла капсулата. */
+	const FVector TowerMouth(2620.0, 0.0, 1052.0);
 }
 
 AOuterSea::AOuterSea()
@@ -168,6 +179,42 @@ AOuterSea::AOuterSea()
 		DeckLights.Add(Light);
 	}
 
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Disc(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	for (int32 Index = 0; Index <= UE_ARRAY_COUNT(HullLampX); ++Index)
+	{
+		// Последната е на върха на кулата.
+		const bool bTower = Index == UE_ARRAY_COUNT(HullLampX);
+		const FVector Place = bTower ? FVector(2330.0, 0.0, 1110.0) : FVector(HullLampX[Index], Index % 2 ? HullLampY : -HullLampY, DeckZ + 95.0);
+		UStaticMeshComponent* Lamp = MakeShape(FString::Printf(TEXT("HullLamp%d"), Index), Hull, Place);
+		Lamp->SetStaticMesh(Ball.Object);
+		Lamp->SetRelativeScale3D(FVector(0.34));
+		Lamp->SetCastShadow(false);
+		Lamp->SetVisibility(false);
+		HullLamps.Add(Lamp);
+		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("HullLight%d"), Index));
+		Light->SetupAttachment(Hull);
+		Light->SetRelativeLocation(Place + FVector(0.0, 0.0, 130.0));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetIntensity(bTower ? HullLampCandelas * 0.4f : HullLampCandelas);
+		Light->SetAttenuationRadius(2200.f);
+		Light->SetSourceRadius(12.f);
+		Light->SetLightColor(FLinearColor(0.82f, 1.f, 0.86f));
+		Light->SetCastShadows(false);
+		Light->SetVolumetricScatteringIntensity(0.f);
+		Light->SetVisibility(false);
+		HullLights.Add(Light);
+	}
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		UStaticMeshComponent* Part = MakeShape(Index ? TEXT("TowerLid") : TEXT("TowerHole"), Hull, Index ? TowerMouth + FVector(-128.0, 0.0, 95.0) : TowerMouth);
+		Part->SetStaticMesh(Disc.Object);
+		Part->SetRelativeRotation(FRotator(Index ? 82.0 : 0.0, 0.0, 0.0));
+		Part->SetRelativeScale3D(FVector(1.9, 1.9, Index ? 0.14 : 0.02));
+		Part->SetVisibility(false);
+		TowerHatch.Add(Part);
+	}
+
 	Snow = CreateDefaultSubobject<USeaParticles>(TEXT("Snow"));
 	Snow->SetupAttachment(RootComponent);
 	Bubbles = CreateDefaultSubobject<USeaParticles>(TEXT("Bubbles"));
@@ -244,7 +291,7 @@ void AOuterSea::SetAwake(bool bNewAwake)
 	GetComponents(Lights);
 	for (USpotLightComponent* Light : Lights)
 	{
-		Light->SetVisibility(bAwake);
+		Light->SetVisibility(bAwake && !bFromCapsule);
 	}
 	if (bAwake)
 	{
@@ -447,11 +494,69 @@ void AOuterSea::UpdateIris()
 	KeelLights[Index]->SetIntensity(KeelLight[Index] * FMath::Lerp(Iris, 1.f, Index == 0 ? FMath::Clamp((Nearest - 800.0) / 60000.0, 0.0, 0.03) : 0.15f));
 }
 
-void AOuterSea::Arrange()
+void AOuterSea::DimHull(float Share)
 {
-	LoadAround();
-	const UHullSubsystem* Motion = GetWorld()->GetSubsystem<UHullSubsystem>();
-	const FQuat Tilt = Motion ? FHullTilt::ToQuat(Motion->GetTilt()) : FQuat::Identity;
+	for (UPointLightComponent* Light : HullLights)
+	{
+		Light->SetIntensity(HullLampCandelas * (Light == HullLights.Last() ? 0.4f : 1.f) * Share);
+	}
+}
+
+void AOuterSea::OpenTower()
+{
+	for (UStaticMeshComponent* Part : TowerHatch)
+	{
+		Part->SetVisibility(true);
+	}
+}
+
+void AOuterSea::WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& Size, ASeaSurface* Surface)
+{
+	Watch();
+	if (!bFromCapsule)
+	{
+		// От капсулата не свети нито един прожектор на камерите: само лампите на самия корпус.
+		bFromCapsule = true;
+		TArray<USpotLightComponent*> Spots;
+		GetComponents(Spots);
+		for (USpotLightComponent* Spot : Spots)
+		{
+			Spot->SetVisibility(false);
+		}
+		Wake->Clear();
+		Silt->Clear();
+		Bubbles->Clear();
+	}
+	if (!WindowPicture || WindowPicture->SizeX != Size.X || WindowPicture->SizeY != Size.Y)
+	{
+		WindowPicture = NewObject<UTextureRenderTarget2D>(this);
+		WindowPicture->RenderTargetFormat = RTF_RGBA16f;
+		WindowPicture->ClearColor = FLinearColor::Black;
+		WindowPicture->InitAutoFormat(Size.X, Size.Y);
+		WindowPicture->UpdateResourceImmediate(true);
+	}
+	for (int32 Index = 0; Index < HullLights.Num(); ++Index)
+	{
+		HullLights[Index]->SetVisibility(!Surface);
+		HullLamps[Index]->SetVisibility(!Surface);
+	}
+	const FTransform& Base = Surface ? Surface->GetActorTransform() : GetActorTransform();
+	const FTransform World = Eyes * Base;
+	Eye->ShowOnlyActors = { Surface ? static_cast<AActor*>(Surface) : this };
+	Eye->TextureTarget = WindowPicture;
+	Eye->FOVAngle = Angle;
+	Eye->SetWorldLocationAndRotation(World.GetLocation(), World.GetRotation());
+	if (!Surface)
+	{
+		LoadAround();
+		ArrangeHull(FQuat::Identity);
+		Snow->ShowSnow(World.GetLocation(), WaterTime);
+	}
+	Eye->CaptureScene();
+}
+
+void AOuterSea::ArrangeHull(const FQuat& Tilt)
+{
 	const FVector Axis(-300.0, 0.0, HullAxisZ);
 	Hull->SetRelativeTransform(FTransform(-Axis) * FTransform(Tilt, Axis) * Boat);
 	for (int32 Index = 0; Index < FBallastRule::MissileCount; ++Index)
@@ -467,6 +572,16 @@ void AOuterSea::Arrange()
 			Missiles[Index]->SetRelativeTransform(GetMissilePose(Index + 1, Time));
 		}
 	}
+	Propeller->SetRelativeRotation(FRotator(0.0, 0.0, PropellerAngle));
+	// При десен завой задният ръб на руля отива надясно.
+	Rudder->SetRelativeRotation(FRotator(0.0, -RudderAngle * RudderShare, 0.0));
+}
+
+void AOuterSea::Arrange()
+{
+	LoadAround();
+	const UHullSubsystem* Motion = GetWorld()->GetSubsystem<UHullSubsystem>();
+	ArrangeHull(Motion ? FHullTilt::ToQuat(Motion->GetTilt()) : FQuat::Identity);
 	for (int32 Index = 0; Index < Floodlights.Num(); ++Index)
 	{
 		Floodlights[Index]->SetVisibility(Index == GetMount());
@@ -479,10 +594,6 @@ void AOuterSea::Arrange()
 	{
 		KeelLights[Index]->SetVisibility(FirstBridgeMount + Index == GetMount());
 	}
-	Propeller->SetRelativeRotation(FRotator(0.0, 0.0, PropellerAngle));
-	// При десен завой задният ръб на руля отива надясно.
-	Rudder->SetRelativeRotation(FRotator(0.0, -RudderAngle * RudderShare, 0.0));
-
 	UpdateIris();
 	const USceneComponent* Mount = Mounts[GetMount()];
 	Eye->SetWorldLocationAndRotation(Mount->GetComponentLocation(), Mount->GetComponentQuat());
@@ -532,6 +643,11 @@ void AOuterSea::Tick(float DeltaTime)
 		return;
 	}
 	WaterTime += DeltaTime;
+	if (bFromCapsule)
+	{
+		// Картината я иска самата капсула, след като погледът на героя е на мястото си.
+		return;
+	}
 	PictureTime += DeltaTime;
 	if (PictureTime >= 1.f / PictureRate)
 	{

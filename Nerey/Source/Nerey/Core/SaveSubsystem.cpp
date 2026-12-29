@@ -236,6 +236,16 @@ double USaveSubsystem::GetSecondsSinceSave() const
 	return FPlatformTime::Seconds() - SaveClock;
 }
 
+int32 USaveSubsystem::GetHintsUsed() const
+{
+	int32 Count = GetWorld()->GetSubsystem<UHintSubsystem>()->GetUsedCount();
+	for (const int32 Hints : PuzzleHints)
+	{
+		Count += Hints;
+	}
+	return Count;
+}
+
 FString USaveSubsystem::GetTimesPath()
 {
 	return FPaths::ProjectSavedDir() / (GIsAutomationTesting ? TEXT("Test_PuzzleTimes.csv") : TEXT("PuzzleTimes.csv"));

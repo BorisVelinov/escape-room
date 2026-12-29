@@ -19,6 +19,8 @@ public:
 	/** Бутоните са цифрите от 0 до 9, а последният изтрива. */
 	static constexpr int32 ClearButton = 10;
 	static constexpr int32 ButtonCount = 11;
+	/** Само на клавиатура с MaxDigits: проверява въведеното число. */
+	static constexpr int32 EnterButton = 11;
 
 	ACodePad();
 
@@ -43,6 +45,8 @@ protected:
 		float DisplayFont;
 		FVector FirstButton;
 		FVector Lamp;
+		/** Повече от 0: число с до толкова цифри, което се потвърждава с „ОК“. 0: проверява се само след последната цифра. */
+		int32 MaxDigits = 0;
 	};
 
 	/** Само от конструктор. */
@@ -56,6 +60,9 @@ protected:
 
 	/** Кодът е проверен. По подразбиране верният решава загадката. */
 	virtual void HandleChecked(bool bRight) { ReportResult(bRight ? EPuzzleResult::Solved : EPuzzleResult::Wrong); }
+
+	/** Верен ли е въведеният код. */
+	virtual bool IsRight() const { return Entered == Code; }
 
 	/** false: клавиатурата в момента е изключена. */
 	virtual bool CanType() const { return true; }
@@ -113,6 +120,7 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LampMaterial;
 
 	FString Entered;
+	int32 MaxDigits = 0;
 	EPhase Phase = EPhase::Typing;
 	float PhaseTime = 0.f;
 };

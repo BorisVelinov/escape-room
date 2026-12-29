@@ -241,7 +241,7 @@ float UWristWatchComponent::GetRaise() const
 bool UWristWatchComponent::IsUrgent() const
 {
 	const UCountdownSubsystem* Countdown = GetWorld()->GetSubsystem<UCountdownSubsystem>();
-	return Countdown && Countdown->GetRemainingSeconds() <= FAlarmRule::LastSeconds;
+	return Countdown && OwnTime.Get(Countdown->GetRemainingSeconds()) <= FAlarmRule::LastSeconds;
 }
 
 UWatchWidget* UWristWatchComponent::GetScreenWidget() const
@@ -301,6 +301,11 @@ FText UWristWatchComponent::GetShownMessage() const
 	return Hints && Hints->HasNew() ? FText::Format(LOCTEXT("WatchHint", "{0}\nH: ПОДСКАЗКА"), Text) : Text;
 }
 
+FText UWristWatchComponent::GetShownTime() const
+{
+	return FText::FromString(FCountdown::Format(OwnTime.Get(GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingSeconds())));
+}
+
 void UWristWatchComponent::SetPartsVisible(bool bShow)
 {
 	SetVisibility(bShow, true);
@@ -345,8 +350,8 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	UWatchWidget* Widget = GetScreenWidget();
 	if ((RaiseAlpha > 0.f || GripAlpha > 0.f) && Countdown && Widget)
 	{
-		const bool bUrgent = Countdown->GetRemainingSeconds() <= FAlarmRule::LastSeconds;
-		Widget->SetContent(Countdown->GetRemainingText(), GetShownMessage(), bUrgent);
+		const bool bUrgent = IsUrgent();
+		Widget->SetContent(GetShownTime(), GetShownMessage(), bUrgent);
 		for (UPointLightComponent* Light : { Glow.Get(), CaseGlow.Get() })
 		{
 			Light->SetLightColor(bUrgent ? FLinearColor(1.f, 0.16f, 0.08f) : FLinearColor(1.f, 0.66f, 0.36f));
