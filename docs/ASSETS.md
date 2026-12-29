@@ -23,6 +23,7 @@
 | [cotton_jersey](https://polyhaven.com/a/cotton_jersey) | чаршаф, възглавница, кърпа, хартия |
 | [brown_leather](https://polyhaven.com/a/brown_leather) | пейки, подложка на бюрото, дневник, книги |
 | [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) | камъните на дъното пред външните камери |
+| [rock_face_03](https://polyhaven.com/a/rock_face_03) | скалите от двете страни на каналите (загадка 8) |
 
 ## Модели: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -110,6 +111,17 @@
 
 Останалото в `S_Ballast_*` е от записите по-горе (G27-02, G31-03, G45-15, G45-17, G45-30, METLMvmt, R16-30, WATRStm и 100 CC0 metal and wood SFX), преработено в `ballast()` в `make_sounds.py`.
 
+### Мостик
+| Запис | Лента | Звук в играта |
+|---|---|---|
+| G45-08 Sonar Blips | [GOLD TAPE 45](https://archive.org/details/GOLD_TAPE_45_Submarine_Effects) | импулсът на сонара |
+| G45-20 Submarine Motor Underwater, G45-24 Submarine Interior Engine Room | същата | двигателите |
+| G45-28 Submarine Annunciator | същата | звънецът на лоста за скорост |
+| G45-11 Submarine Depth Charge | същата | ударът в скала (само ниските честоти) |
+| G45-07 Close Sonar Blips | същата | свален, не се ползва |
+
+Останалото в `S_Helm_*` е от записите по-горе (G27-02, G45-31, METLMvmt, R29-03, WATRFlow и 100 CC0 metal and wood SFX), преработено в `helm()` в `make_sounds.py`.
+
 ## Глас на капитана: Piper
 | Ресурс | Къде се ползва | Лиценз |
 |---|---|---|
@@ -149,6 +161,8 @@
 | Табелите, номерата и надписите от загадка 6 | `Nerey/Tools/models/missile_signs.py` |
 | Баластната палуба: помпи, колектор, тръби, пулт; външният корпус, капаците, ракетите и дъното от загадка 7 | `Nerey/Tools/models/ballast.py` |
 | Табелите и скалите от загадка 7, плочките на външния корпус | `Nerey/Tools/models/ballast_signs.py` |
+| Мостикът: пулт, щурвал, шкафове, перископ, стол, чаша, шахтата към капсулата; отвън: парче дъно, скалите, стабилизаторите, рулът и винтът от загадка 8 | `Nerey/Tools/models/bridge.py` |
+| Табелите, скалите, измислената морска карта и светещите екрани от загадка 8 | `Nerey/Tools/models/bridge_signs.py` |
 | Табелите на отсеците, схемата и стрелките | `Nerey/Tools/models/passage_signs.py` |
 | Дихателният апарат, дрехите и фуражката на помощник-капитана, люковете | `Nerey/Tools/models/story.py` |
 | Звукът на интрото (от звуците в този списък) | `intro()` в `Nerey/Tools/make_sounds.py` |

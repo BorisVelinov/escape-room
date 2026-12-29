@@ -157,13 +157,13 @@ namespace
 
 	AHingedDoor* GetRadioDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2109.0, 20.0); });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2109.0, 20.0) && D.GetActorLocation().Z < 100.0; });
 	}
 
 	/** Вратата от радиорубката към тамбура и обходния проход. */
 	AHingedDoor* GetBypassDoor()
 	{
-		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2433.0, 20.0); });
+		return FindActor<AHingedDoor>([](AHingedDoor& D) { return FMath::IsNearlyEqual(D.GetActorLocation().X, 2433.0, 20.0) && D.GetActorLocation().Z < 100.0; });
 	}
 
 	AHingedDoor* GetMissileDoor()
