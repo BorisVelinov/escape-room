@@ -8,6 +8,7 @@
 #include "Core/HintSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Player/GripPose.h"
 #include "World/AlarmSpeaker.h"
 
 #define LOCTEXT_NAMESPACE "Nerey"
@@ -23,14 +24,6 @@ namespace
 	/** Ръката посяга за 0.4 секунди и се прибира за половин. */
 	constexpr float GrabSpeed = 2.5f;
 	constexpr float LetGoSpeed = 2.f;
-	/** Средата на дръжката в осите на ръката: make_arm.py --grip я пише като „GRIP handle center“. */
-	const FVector GripCenter(7.7, 11.42, 0.17);
-	/** Откъде идва ръката спрямо очите: лакътят е ниско и навън, за да не закрива ръкавът китката. */
-	const FVector ShoulderFromEyes(4.0, -44.0, -40.0);
-	/** Дланта може да е леко накриво на дръжката, останалото го поема китката. В градуси. */
-	constexpr double HandSkew = 9.0;
-	constexpr double WristSkew = 21.0;
-
 	/** Колко точки по височина остават за съобщението под времето. */
 	constexpr float MessageWidth = 576.f;
 	constexpr float MessageHeight = 150.f;
@@ -149,7 +142,7 @@ void UWristWatchComponent::Grab(USceneComponent* Handle, const FVector& Offset)
 FVector UWristWatchComponent::GetReachPoint(float Along) const
 {
 	const FTransform& Arm = GripSleevePart->GetComponentTransform();
-	return Along < GripCenter.Y ? GetComponentTransform().TransformPosition(GripCenter - FVector(3.0, Along, 0.0)) : Arm.TransformPosition(FVector(GripCenter.X - 3.5, GripCenter.Y - Along, 0.0));
+	return Along < FGripPose::GetCenter().Y ? GetComponentTransform().TransformPosition(FGripPose::GetCenter() - FVector(3.0, Along, 0.0)) : Arm.TransformPosition(FVector(FGripPose::GetCenter().X - 3.5, FGripPose::GetCenter().Y - Along, 0.0));
 }
 
 void UWristWatchComponent::UpdateGrip(float DeltaTime)
@@ -184,35 +177,13 @@ void UWristWatchComponent::UpdateGrip(float DeltaTime)
 	}
 
 	const USceneComponent* Eyes = GetAttachParent();
-	const FRotationMatrix Body(FRotator(0.0, Eyes ? Eyes->GetComponentRotation().Yaw : 0.0, 0.0));
-	const FVector Shoulder = (Eyes ? Eyes->GetComponentLocation() : GripPlace) + Body.TransformVector(ShoulderFromEyes);
-	// Дланта е напречно на дръжката, а пръстите сочат от рамото към нея.
-	const FVector Straight = GripPlace - Shoulder;
-	const FVector Across = FVector::VectorPlaneProject(Straight, GripAxis).GetSafeNormal();
-	const double Skew = FMath::RadiansToDegrees(FMath::Atan2(Straight | GripAxis, Straight | Across));
-	const double Hand = FMath::Clamp(Skew, -HandSkew, HandSkew);
-	const double Wrist = FMath::Clamp(Skew - Hand, -WristSkew, WristSkew);
-	const FVector Normal = Across ^ GripAxis;
-	const auto Turned = [&](double Degrees)
-	{
-		const double Angle = FMath::DegreesToRadians(Degrees);
-		return FRotationMatrix::MakeFromYX(Across * FMath::Cos(Angle) + GripAxis * FMath::Sin(Angle), Normal).ToQuat();
-	};
-	const FQuat Turn = Turned(Hand);
-
-	// Идва отдолу откъм рамото, малко над дръжката, после се спуска и пръстите се свиват.
-	const float Travel = FMath::SmoothStep(0.f, 0.72f, GripAlpha);
-	const float Close = FMath::SmoothStep(0.6f, 1.f, GripAlpha);
-	const FVector Away = (-Straight.GetSafeNormal() * 46.0 - FVector(0.0, 0.0, 16.0)) * (1.f - Travel) - Normal * 4.5 * (1.f - Close) * Travel;
-	SetWorldLocationAndRotation(GripPlace + Away - Turn.RotateVector(GripCenter), Turn);
+	const FGripPose Pose = FGripPose::Hold(Eyes ? Eyes->GetComponentLocation() : GripPlace, Eyes ? Eyes->GetComponentRotation().Yaw : 0.0, GripPlace, GripAxis, GripAlpha);
+	SetWorldLocationAndRotation(Pose.Location, Pose.Turn);
 	if (!GripHands.IsEmpty())
 	{
-		GripHandPart->SetStaticMesh(GripHands[FMath::Clamp(FMath::RoundToInt32(Close * (GripHands.Num() - 1)), 0, GripHands.Num() - 1)]);
+		GripHandPart->SetStaticMesh(GripHands[FMath::Clamp(FMath::RoundToInt32(Pose.Close * (GripHands.Num() - 1)), 0, GripHands.Num() - 1)]);
 	}
-	// Ръкавът се завърта около китката.
-	const FVector Pivot(3.8, -3.0, 0.0);
-	const FQuat Bend = Turn.Inverse() * Turned(Hand + Wrist);
-	GripSleevePart->SetRelativeLocationAndRotation(Pivot - Bend.RotateVector(Pivot), Bend);
+	GripSleevePart->SetRelativeLocationAndRotation(Pose.SleevePlace, Pose.SleeveTurn);
 }
 
 UPointLightComponent* UWristWatchComponent::MakeGlow(float Intensity)

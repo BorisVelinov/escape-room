@@ -138,7 +138,7 @@ def racks():
         cell = table.at(-49 + 49 * k, LOW + 60, 51)
         m.plate(rounded(45, 30, 2), 1.2, "PaintGrey", cell, bevel=0.4)
         m.box((0, 0, 2.4), (12, 1.4, 1.6), "Brass", cell, bevel=0.4)
-    m.picture(84, 56, bridge_layout.spot("chart"), "Bridge", Frame((ROOM[0] + 33, 6, LOW + 85.95), (0, 1, 0), (-1, 0, 0), (0, 0, 1)))
+    m.picture(84, 56, bridge_layout.spot("chart"), "Bridge", Frame((ROOM[0] + 33, 6, LOW + 85.95), (0, -1, 0), (-1, 0, 0), (0, 0, 1)))
     for y in (-46, 50):
         # Тежести по краищата на картата.
         m.lathe([(3.6, 0), (3.6, 2.2), (3.0, 2.8), (0, 2.9)], "Brass", FLOOR.at(ROOM[0] + 12, y * 0.8, LOW + 85.8), 24, 0.3)

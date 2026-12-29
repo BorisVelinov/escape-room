@@ -23,7 +23,7 @@ class NEREY_API AEscapeCapsule : public ACodePad
 	GENERATED_BODY()
 
 public:
-	enum class EStage : uint8 { Waiting, Sitting, Belting, Ready, Launched, Finished };
+	enum class EStage : uint8 { Waiting, Sitting, Belting, Ready, Pulling, Launched, Finished };
 
 	AEscapeCapsule();
 
@@ -50,7 +50,7 @@ public:
 
 	/** Направо на седалката, с приет отговор: от запис и за бързия достъп при тестове. */
 	void SeatNow(ANereyCharacter& Player);
-	/** Ръчката „ОТДЕЛЯНЕ“. Оттук 00:00 вече не е загуба. */
+	/** Ръката посяга към ръчката „ОТДЕЛЯНЕ“. Щом я дръпне докрай, капсулата се откача и 00:00 вече не е загуба. */
 	bool PullLever();
 
 	UPrimitiveComponent* GetSeatPart() const;
@@ -114,6 +114,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TArray<TObjectPtr<USoundBase>> CreakSounds;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> BubbleSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> SecondShockSound;
+
+	/** Щракването на катарамата. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> BuckleSound;
+
+	/** Дишането на героя, приглушената вода около капсулата, океанът и вятърът. */
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> BreathLoop;
+
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> WaterLoop;
+
+	UPROPERTY(VisibleAnywhere, Category = "Sound")
+	TObjectPtr<UAudioComponent> OceanLoop;
+
 	/** Стените, подът и таванът: модел от Tools/models/tower.py. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Shell;
@@ -121,6 +141,14 @@ protected:
 	/** Големият илюминатор. Картината в него е от AOuterSea. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Window;
+
+	/** Самото стъкло пред картината: по него са отблясъците от лампите вътре. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UStaticMeshComponent> Glass;
+
+	/** Бутилките, кабелите, лампичките. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<UStaticMeshComponent> Services;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Cracks;
@@ -134,8 +162,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Seats;
 
+	/** Разкопчаните колани на празните седалки. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TArray<TObjectPtr<UStaticMeshComponent>> LooseBelts;
+
+	/** Коланите на героя: ляв, десен. Нулата им е дръжката, която ръката стиска. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> Belts;
+
+	/** Дръжката на левия колан, обърната: лявата ръка я хваща с гърба към очите. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TObjectPtr<USceneComponent> LeftHold;
 
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> LeverBox;
@@ -174,6 +211,11 @@ private:
 	void UpdateWindow();
 	void UpdateLights(float DeltaTime);
 	void UpdateSilence(float DeltaTime);
+	/** Показалецът отива на натиснатото копче и чак тогава то щраква. */
+	void UpdateFinger(float DeltaTime);
+	/** Ръцете: коланите, ръчката, после пак коланите. */
+	void UpdateHands();
+	void UpdateLoops(float DeltaTime);
 	void Say(const FText& Text, float Seconds);
 	void Play(USoundBase* Sound, float Volume = 1.f, float Pitch = 1.f);
 	FVector GetSeatedPlace(const ANereyCharacter& Player) const;
@@ -193,6 +235,13 @@ private:
 	/** Мигането на лампите след удара. */
 	float FlickerTime = 0.f;
 	FVector SitFrom = FVector::ZeroVector;
+	/** Копчетата, към които пръстът още посяга. */
+	TArray<int32> PressQueue;
+	float PressTime = 0.f;
+	float BreathShown = 0.f;
+	float WaterShown = 0.f;
+	float OceanShown = 0.f;
+	bool bBuckled = false;
 	/** От запис: изстрелването тръгва, щом играта започне. */
 	bool bLaunchWhenPlaying = false;
 };

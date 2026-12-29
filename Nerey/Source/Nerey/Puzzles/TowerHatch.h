@@ -49,6 +49,8 @@ public:
 
 	/** Вентилът се върти само докато E е натиснат. Отделно от Tick, за да се тества. */
 	void HoldValve(float DeltaTime);
+	/** Колелото се завърта: блокираният само опира, верният се отваря. */
+	void TurnWheel();
 	/** Направо отворен, без звук: от запис и за бързия достъп при тестове. */
 	void PlaceOpen();
 	/** Капсулата затваря след играча. */
@@ -114,6 +116,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UStaticMeshComponent>> ValveParts;
 
+	/** Къде ръката хваща колелото и вентила. Въртят се заедно с нея, а не винаги с тях. */
+	UPROPERTY(VisibleAnywhere, Category = "Parts")
+	TArray<TObjectPtr<USceneComponent>> Holds;
+
 	/** Невидимите зони: колелото, вентилът, самият отвор. */
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TArray<TObjectPtr<UBoxComponent>> Grips;
@@ -130,6 +136,8 @@ protected:
 private:
 	void SetState(EState NewState);
 	void UpdateGrips();
+	void UpdateHand(float DeltaTime);
+	void PlaceHold(int32 Index, double Angle);
 	void UpdateStatus();
 	void UpdatePassage(float DeltaTime);
 	bool IsInside(const ANereyCharacter& Player) const;
@@ -145,5 +153,10 @@ private:
 	float LidShown = 0.f;
 	float InnerShown = 0.f;
 	float ValveSoundTime = 0.f;
+	/** Натиснатото колело чака ръката да го стисне. */
+	float ReachTime = -1.f;
+	/** Колко се е завъртял вентилът, на дръпвания: ръката го върти, връща се и пак. */
+	float ValveAngle = 0.f;
+	float StrokeTime = 0.f;
 	bool bShut = false;
 };

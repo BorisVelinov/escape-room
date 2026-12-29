@@ -1,7 +1,7 @@
 """Прави звуците на играта от CC0 записите, свалени с fetch_assets.py. Резултатът е в SourceAssets/Audio.
 
 Пускане: uv run --with soundfile --with numpy --with scipy python Tools/make_sounds.py
-Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile. Само баласта: ballast. Само мостика: helm.
+Само интрото, от вече готовите звуци: добави intro накрая. Само реактора: reactor. Само ракетния отсек: missile. Само баласта: ballast. Само мостика: helm. Само кулата, капсулата и края: escape.
 """
 import io
 import sys
@@ -359,7 +359,79 @@ def helm():
     save("S_Helm_Hit", fade(room(mix((0, crash), (0.02, 0.9 * boom), (0.2, 0.55 * scrape), (0.05, 0.7 * rumble)), 2.4, 0.4), 0.001, 1.4), 0.98)
 
 
+def escape():
+    """Загадка 9 и краят: люковете, коланите, взривните скоби, водата, дишането, ударната вълна, океанът и тихото пиано."""
+    shape = lambda x, times, values: x * np.interp(np.arange(len(x)) / RATE, times, values)
+    slam, click = pack("metal_slam_01"), level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)])
+    noise = np.random.default_rng(12)
+
+    # Блокираният люк: колелото опира, а тежкият капак само глухо отеква.
+    thud = level(band(pitch(slam, 0.42), 30, 700))
+    save("S_Tower_Blocked", fade(room(mix((0, 0.45 * level(band(pitch(tape("G27-02", 13.1, 13.6), 0.5), 200, 2600))), (0.12, thud), (0.5, 0.5 * level(band(pitch(slam, 0.5), 30, 900)))), 1.0, 0.35), 0.001, 0.4), 0.8)
+    turn = level(band(pitch(tape("G27-02", 9.35, 10.85), 0.5), 120, 3200))
+    grind = level(fade(band(tape("G31-03", 14.3, 16.4), 45, 3500), 0.2, 0.5))
+    save("S_Tower_Open", fade(room(mix((0, 0.4 * fade(turn, 0.05, 0.3)), (0.5, 0.8 * level(band(pitch(slam, 0.7), 40, 3500))), (0.8, 0.6 * grind), (2.3, 0.6 * thud)), 1.2, 0.35), 0.005, 0.5), 0.85)
+
+    # Коланът: плат през метал. Катарамата: къс пружинен език.
+    cloth = band(noise.standard_normal(int(0.7 * RATE)), 700, 5200) * np.interp(np.arange(int(0.7 * RATE)) / RATE, (0, 0.08, 0.3, 0.42, 0.7), (0, 0.6, 1, 0.5, 0))
+    save("S_Escape_Belt", fade(mix((0, 0.35 * level(cloth)), (0.05, 0.4 * level(band(pack("metal_hit_05"), 900, 7000)))), 0.002, 0.1), 0.45)
+    save("S_Escape_Buckle", fade(room(mix((0, 0.7 * click), (0.045, level(band(pitch(pack("metal_close_01"), 1.35), 250, 7000)))), 0.2, 0.15), 0.001, 0.04), 0.7)
+
+    # Взривната скоба: рязък пукот, тежка стомана и тътен през целия корпус.
+    snap = level(band(noise.standard_normal(int(0.09 * RATE)) * np.exp(-np.arange(int(0.09 * RATE)) / RATE * 55), 400, 9000))
+    punch = level(shape(band(pitch(tape("G45-35", 19.0, 22.0), 0.8), 22, 500), (0, 0.02, 1.0, 3.7), (0.3, 1, 0.5, 0)))
+    save("S_Escape_Clamp", fade(room(mix((0, 0.7 * snap), (0.004, level(band(pitch(slam, 0.5), 30, 4200))), (0, 0.9 * punch), (0.42, 0.35 * level(band(pitch(pack("metal_hit_05"), 0.6), 120, 5000)))), 1.4, 0.35), 0.0005, 0.6), 0.97)
+    fire = tape("G45-13", 0.4, 7.0)
+    rumble = band(tape("R29-03", 1, 8), 22, 260)
+    save("S_Escape_Boost", fade(mix((0, level(band(pitch(slam, 0.4), 24, 1800))), (0.02, 0.9 * level(shape(band(fire, 40, 5000), (0, 0.05, 2, 6.6), (0.2, 1, 0.7, 0)))), (0, 0.9 * level(shape(rumble, (0, 0.2, 3, 7), (0.3, 1, 0.6, 0))))), 0.001, 0.8), 0.97)
+    churn = level(shape(band(tape("G45-31", 6, 13.5), 80, 4200), (0, 0.3, 4, 7.5), (0.3, 1, 0.7, 0)))
+    save("S_Escape_Bubbles", fade(mix((0, churn), (0.1, 0.7 * level(shape(band(pitch(tape("G54-06", 5, 12.5), 0.75), 90, 3000), (0, 0.4, 5, 10), (0, 1, 0.6, 0))))), 0.05, 1.0), 0.85)
+
+    # Дишането на героя, отблизо и глухо, както го чува самият той. Реже се точно в тишината между два дъха.
+    save("S_Escape_Breath", loop(band(tape("AMBUndwtr_Aqualung", 17.25, 34.55), 110, 2100), 0.25), 0.7)
+    muffled, hold = band(tape("G54-32", 5, 30), 28, 420), band(tape("G54-30", 6, 60), 28, 380)
+    size = min(len(muffled), len(hold))
+    save("S_Escape_Water", loop(loudness(muffled[:size], -17) + 0.8 * loudness(hold[:size], -17), 3.0), 0.75)
+
+    # Ударната вълна: първо тишина в ушите, после целият корпус звънти.
+    blast = level(shape(band(pitch(tape("G45-35", 52.0, 56.5), 0.55), 18, 380), (0, 0.05, 2, 8), (0.4, 1, 0.6, 0)))
+    girder = level(shape(band(pitch(tape("METLMvmt", 13.2, 16.0), 0.6), 60, 2200), (0, 0.3, 2, 4.6), (0, 1, 0.5, 0)))
+    save("S_Escape_Shock", fade(room(mix((0, blast), (0.02, 0.8 * level(band(pitch(slam, 0.3), 20, 1400))), (0.25, 0.5 * girder), (0, 0.9 * level(shape(rumble, (0, 0.1, 3, 7), (0.5, 1, 0.5, 0))))), 1.8, 0.3), 0.001, 1.5), 0.98)
+    save("S_Escape_Shock_2", fade(mix((0, level(shape(band(pitch(tape("G45-35", 52.0, 56.5), 0.38), 16, 170), (0, 0.4, 3, 11), (0, 1, 0.7, 0)))), (0.2, 0.8 * level(shape(band(rumble, 20, 120), (0, 0.8, 4, 7), (0, 1, 0.6, 0))))), 0.05, 2.0), 0.9)
+    # Стъклото: поредица от сухи пукания, които се забавят.
+    ticks, at = [], 0.0
+    for k in range(26):
+        n = int(noise.uniform(0.004, 0.02) * RATE)
+        one = noise.standard_normal(n) * np.exp(-np.arange(n) / n * 5)
+        ticks.append((at, noise.uniform(0.25, 1.0) * level(band(np.pad(one, (0, 600)), 1800, 11000))))
+        at += noise.exponential(0.012 + 0.006 * k)
+    save("S_Escape_Crack", fade(room(mix(*ticks), 0.35, 0.25), 0.0005, 0.1), 0.75)
+
+    big, small = tape("G54-08", 0.9, 5.4), tape("G54-01", 0.0, 6.0)
+    save("S_Escape_Splash", fade(mix((0, level(band(big, 60, 9000))), (0.1, 0.8 * level(shape(small, (0, 0.1, 1.5, 6), (0.6, 1, 0.6, 0)))), (0.5, 0.5 * level(shape(band(tape("WATRFlow_Mountain", 2, 9), 300, 8000), (0, 0.3, 2, 7), (0, 1, 0.6, 0))))), 0.002, 1.2), 0.9)
+    # Спокойният океан: леки плясъци по капсулата, далечни вълни и вятър.
+    bow, surf, wind = tape("G54-29", 5, 45), tape("G53-01", 9, 50), band(tape("G53-07", 10, 52), 60, 900)
+    size = min(len(bow), len(surf), len(wind))
+    save("S_Escape_Ocean", loop(0.8 * loudness(band(bow[:size], 90, 6000), -21) + 0.8 * loudness(surf[:size], -22) + 0.8 * loudness(wind[:size], -22), 4.0), 0.6)
+
+    # Дозиметърът: едно сухо щракване. Радиото: щракване, шум и сигнал, под който се чете отговорът.
+    n = int(0.012 * RATE)
+    save("S_Escape_Tick", fade(band(np.pad(noise.standard_normal(n) * np.exp(-np.arange(n) / RATE * 900), (0, 1200)), 1300, 9000), 0.0002, 0.01), 0.8)
+    static = tape("COMStatic", 3, 9.2)
+    tones = np.concatenate([np.sin(2 * np.pi * f * np.arange(int(d * RATE)) / RATE) * np.hanning(int(d * RATE)) ** 0.2 for f, d in ((980, 0.12), (1240, 0.12), (980, 0.2))])
+    save("S_Escape_Radio", fade(mix((0, 0.5 * click), (0.03, 0.5 * level(shape(band(static, 350, 3800), (0, 0.1, 5.4, 6.2), (0, 1, 0.8, 0)))), (0.7, 0.22 * tones), (5.2, 0.4 * click)), 0.002, 0.2), 0.6)
+
+    # Тихото пиано на края: приглушено, с дълго начало, за да влезе изпод вълните.
+    data, rate = sf.read(TAPES / "emotional_piano_solo.ogg", always_2d=True)
+    music = np.stack([band(resample(data[:, c], int(len(data) * RATE / rate)), 40, 7500) for c in (0, 1)], 1)
+    music *= np.interp(np.arange(len(music)) / RATE, (0, 3, len(music) / RATE - 5, len(music) / RATE), (0, 1, 1, 0))[:, None]
+    sf.write(OUT / "S_End_Music.wav", music * 0.5 / np.abs(music).max(), RATE, subtype="PCM_16")
+    print(f"S_End_Music: {len(music) / RATE:.2f} s")
+
+
 def main():
+    if sys.argv[1:] == ["escape"]:
+        return escape()
     if sys.argv[1:] == ["intro"]:
         return intro()
     if sys.argv[1:] == ["reactor"]:
@@ -474,6 +546,7 @@ def main():
     missile()
     ballast()
     helm()
+    escape()
     save("S_Switch", fade(level(pack("lock_open_01")[int(0.035 * RATE):int(0.12 * RATE)]), 0.001, 0.03), 0.6)
     intro()
 

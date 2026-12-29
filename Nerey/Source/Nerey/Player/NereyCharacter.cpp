@@ -22,6 +22,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/HeldItemComponent.h"
 #include "Player/NereyPlayerController.h"
+#include "Player/OtherHandComponent.h"
 #include "Player/WristWatchComponent.h"
 #include "TimerManager.h"
 #include "World/AlarmSpeaker.h"
@@ -108,6 +109,9 @@ ANereyCharacter::ANereyCharacter()
 
 	HeldItem = CreateDefaultSubobject<UHeldItemComponent>(TEXT("HeldItem"));
 	HeldItem->SetupAttachment(Camera);
+
+	OtherHand = CreateDefaultSubobject<UOtherHandComponent>(TEXT("OtherHand"));
+	OtherHand->SetupAttachment(Camera);
 
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));

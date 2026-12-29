@@ -97,6 +97,11 @@ public:
 
 	UWatchWidget* GetScreenWidget() const;
 
+	/** Същите модели ползва и дясната ръка, обърнати огледално. */
+	const TArray<TObjectPtr<UStaticMesh>>& GetGripHands() const { return GripHands; }
+	UStaticMesh* GetGripSleeve() const { return GripSleeve; }
+	UStaticMesh* GetPointHand() const { return PointHand; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -142,6 +147,10 @@ protected:
 	/** Същият ръкав, но по-дълъг. */
 	UPROPERTY(EditDefaultsOnly, Category = "Grip")
 	TObjectPtr<UStaticMesh> GripSleeve;
+
+	/** Протегнат показалец за копчетата. */
+	UPROPERTY(EditDefaultsOnly, Category = "Grip")
+	TObjectPtr<UStaticMesh> PointHand;
 
 private:
 	/** Едно парче от ръката. bLit: огрява го екранът на часовника. */

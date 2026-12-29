@@ -821,6 +821,21 @@ def grip(hand, points, names, weights, chains, to_unreal, center):
         copy.name = copy.data.name = f"SM_Grip_{step}"
         export(copy)
         hands.append(copy)
+    # Протегнат показалец за копчетата, другите пръсти са свити. Върхът му се пише за WristWatchComponent.h (PressTip).
+    share = {"index": 0.13, "thumb": 0.75}
+    pose = curl(points, names, weights, chains, {name: [a * share.get(name, 1.0) for a in chain] for name, chain in angles.items()})
+    u = to_unreal(pose)
+    copy = hand.copy()
+    copy.data = mesh.copy()
+    bpy.context.collection.objects.link(copy)
+    copy.data.vertices.foreach_set("co", (np.stack([u[:, 0], -u[:, 1], u[:, 2]], 1) / 100).astype(np.float32).ravel())
+    copy.data.update()
+    copy.name = copy.data.name = "SM_Grip_Point"
+    export(copy)
+    hands.insert(0, copy)
+    index = [g for g, name in enumerate(names) if name.startswith("index")]
+    finger = u[weights[:, index].sum(1) > 0.6]
+    print("GRIP finger tip in the arm:", np.round(finger[np.argsort(finger[:, 1])[-12:]].mean(0), 2))
     bpy.data.objects.remove(hand)
     arm = long_sleeve(center).build()
     export(arm)

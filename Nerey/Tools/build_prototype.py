@@ -154,6 +154,8 @@ SURFACES = {
     "Copper": ("green_metal_rust", (0.62, 0.27, 0.13), 0.7, 1.0, 0.05, {"Tiling": 3.0}),
     "Brass": ("green_metal_rust", (0.55, 0.38, 0.13), 0.7, 1.0, 0.05, {"Tiling": 3.0}),
     "Chrome": ("green_metal_rust", (0.8, 0.8, 0.8), 0.25, 1.0, 0.0, {"Normal": 0.1}),
+    # Капсулата: бутилките и светещите лампички са в build_tower_materials.
+    "OxygenBlue": ("green_metal_rust", (0.03, 0.10, 0.22), 0.7, 0.0, 0.16, {}),
     "Rubber": ("scuffed_cement", (0.018, 0.018, 0.019), 0.85, 0.0, 0.0, {"Normal": 0.3, "Tiling": 3.0}),
     "RubberMat": ("scuffed_cement", (0.028, 0.04, 0.034), 0.9, 0.0, 0.0, {"Normal": 0.6, "Tiling": 2.0}),
     "CableGrey": ("scuffed_cement", (0.12, 0.12, 0.115), 0.8, 0.0, 0.0, {"Normal": 0.3, "Tiling": 3.0}),
@@ -714,78 +716,261 @@ def plan_material():
     return g.finish()
 
 
+DROPS = """
+// Капки, които висят и се стичат по стъклото. Връща изместване на гледката (xy) и блясък по ръба (z).
+float3 sum = 0;
+for (int layer = 0; layer < 3; ++layer)
+{
+    float2 grid = float2(9, 4.5) * (1 + layer * 0.9);
+    float2 p = uv * grid + layer * 7.31;
+    float column = floor(p.x);
+    float seed = frac(sin(column * 91.7 + layer * 17.3) * 43758.5);
+    p.y -= time * (0.10 + 0.35 * seed) * run * (1 + layer * 0.2) + seed * 11;
+    float2 cell = floor(p);
+    float2 f = frac(p) - 0.5;
+    float3 h = frac(sin(float3(dot(cell, float2(127.1, 311.7)), dot(cell, float2(269.5, 183.3)), dot(cell, float2(419.2, 371.9)))) * 43758.5);
+    // Капката спира и пак тръгва.
+    float slide = frac(time * (0.10 + 0.12 * h.z) + h.y);
+    slide = smoothstep(0, 0.8, slide) * (1 - smoothstep(0.8, 1, slide)) - 0.5;
+    float2 spot = float2((h.x - 0.5) * 0.6 + 0.06 * sin(p.y * 9 + h.z * 6), slide * 0.7 * run);
+    float2 d = (f - spot) * float2(1, grid.x / grid.y);
+    float size = lerp(0.07, 0.20, h.y * h.y) * step(1 - amount, h.z);
+    float drop = smoothstep(size, size * 0.25, length(d));
+    // Следата над капката.
+    float trail = smoothstep(size * 0.55, 0, abs(d.x)) * smoothstep(0, 0.15, -d.y) * smoothstep(0.6, 0.1, -d.y) * run * step(1 - amount, h.z);
+    sum.xy += d * (drop * 1.1 + trail * 0.3);
+    sum.z += drop * smoothstep(size * 0.9, size * 0.5, length(d - float2(-0.25, -0.35) * size)) * 0.5;
+}
+return sum;
+"""
+
+FOAM = """
+// Мехурчета от тласъка: слоеве от кръгове с различен размер, които профучават надолу покрай стъклото.
+float light = 0, cover = 0;
+for (int layer = 0; layer < 6; ++layer)
+{
+    float scale = 5 + layer * layer * 2.4;
+    float2 p = uv * scale + float2(layer * 3.7 + 0.35 * sin(time * 2.1 + layer + uv.y * 5), -time * (4.6 - layer * 0.45));
+    float2 cell = floor(p);
+    float best = 0;
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x)
+    {
+        float2 c = cell + float2(x, y);
+        float3 h = frac(sin(float3(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(113.5, 271.9)))) * 43758.5);
+        float radius = lerp(0.16, 0.62, h.z);
+        float d = length(p - c - h.xy) / radius;
+        // Ръбът на мехурчето свети, средата е прозрачна, горе има блик.
+        float rim = smoothstep(1, 0.86, d) * (0.25 + 0.75 * smoothstep(0.45, 0.97, d));
+        rim += smoothstep(0.3, 0, length((p - c - h.xy) / radius - float2(-0.35, -0.4))) * 0.7;
+        best = max(best, rim * step(0.25, h.x + amount));
+    }
+    light += best * (0.62 - layer * 0.06);
+    cover += best * 0.42;
+}
+return float2(saturate(light), saturate(cover + amount * 0.55));
+"""
+
+
+def custom(g, code, output, **inputs):
+    """Възел със собствен HLSL. Входовете са по име, в реда, в който са дадени."""
+    pins = []
+    for name in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    node = g.node("Custom", code=code, output_type=getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{output}"))
+    node[0].set_editor_property("inputs", pins)
+    for name, source in inputs.items():
+        if not MEL.connect_material_expressions(source[0], source[1], node[0], name):
+            raise RuntimeError(f"{g.material.get_name()}: cannot connect {name}")
+    return node
+
+
 def porthole_material():
     """Илюминаторът на капсулата. Камерата гледа точно от окото на героя (AOuterSea::WatchFrom), затова картината се взима по мястото на екрана.
-    Във вода (Air = 0) далечното потъва в мътилката, а на повърхността (Air = 1) се вижда направо. Отгоре са мехурчетата, взривът и стичащата се вода."""
+    Във вода (Air = 0) далечното потъва в мътилката, а на повърхността (Air = 1) се вижда направо. Отгоре са мехурчетата, взривът и капките по стъклото."""
     g = Graph("M_Porthole")
     g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     screen, time = g.node("ScreenPosition"), g.node("Time")
-    spot = (screen[0], "ViewportUV")
-    surface = g.node("TextureCoordinate")
-    # Водата по стъклото огъва гледката и се стича надолу.
-    run = g.scalar("Runoff", 0.0)
-    fall = g.add(g.mul(surface, 1.6), g.node("AppendVector", {"A": 0.0, "B": g.mul(time, -0.22)}))
-    drops = g.texture("Drops", "Textures/T_Drops_nor_dx", fall, SAMPLER.SAMPLERTYPE_NORMAL)
-    bend = g.mul(g.node("ComponentMask", {"": (drops[0], "RGB")}, r=True, g=True), g.add(g.mul(run, 0.10), 0.002))
-    tap = g.texture("Picture", "Textures/T_Puff_arm", g.add(spot, bend), SAMPLER.SAMPLERTYPE_MASKS)
+    # Мястото по самото стъкло: завърта се с капсулата, а не с погледа. От -1 до 1, надолу е плюс.
+    local = g.node("TransformPosition", {"": g.node("WorldPosition")}, transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD, transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    glass = g.node("AppendVector", {"A": g.mul(g.node("ComponentMask", {"": local}, r=False, g=True, b=False), 0.02), "B": g.mul(g.node("ComponentMask", {"": local}, r=False, g=False, b=True), -0.02)})
+    run, wet = g.scalar("Runoff", 0.0), g.scalar("Wet", 0.0)
+    drops = custom(g, DROPS, 3, uv=glass, time=time, run=run, amount=wet)
+    bend = g.node("ComponentMask", {"": drops}, r=True, g=True, b=False)
+    tap = g.texture("Picture", "Textures/T_Puff_arm", g.add((screen[0], "ViewportUV"), g.mul(bend, g.scalar("Bend", 0.22))), SAMPLER.SAMPLERTYPE_MASKS)
     raw = g.mul((tap[0], "RGB"), g.scalar("Scene", 0.0))
     # Числата са колко светлина остава след 10 метра. За тази сцена водата е по-бистра: корпусът се вижда до около 60 метра.
     meters = g.mul(g.node("Min", {"A": (tap[0], "A"), "B": 30000.0}), 0.001)
     red, green, blue = (g.node("Power", {"Base": g.scalar(f"{name}After10m", left), "Exp": meters}) for name, left in (("Red", 0.46), ("Green", 0.64), ("Blue", 0.62)))
     through = g.node("AppendVector", {"A": g.node("AppendVector", {"A": red, "B": green}), "B": blue})
-    # Нагоре водата е по-светла.
+    # Нагоре водата е по-светла, а под повърхността се люлеят снопове светлина.
     up = g.node("ComponentMask", {"": g.node("CameraVectorWS")}, r=False, g=False, b=True)
     height = g.clamp(g.add(g.mul(up, -0.75), 0.55))
     water = g.mul(g.vector("Water", 0.0006, 0.0022, 0.0026), g.add(g.mul(height, 1.5), 0.25))
+    shafts = custom(g, """
+float a = uv.x * 2.1 + uv.y * 0.55;
+float light = sin(a * 3.1 + time * 0.31) * 0.5 + sin(a * 7.3 - time * 0.47 + 1.7) * 0.3 + sin(a * 13.9 + time * 0.83) * 0.2;
+return 1 + day * day * saturate(0.9 - uv.y * 0.6) * light * 0.55;
+""", 1, uv=glass, time=time, day=g.scalar("Day", 0.0))
+    water = g.mul(water, shafts)
     deep = g.add(g.mul(g.mul(raw, g.scalar("Exposure", 6.0)), through), g.mul(water, g.invert(through)))
     deep = g.node("Divide", {"A": deep, "B": g.add(deep, 0.75)})
     seen = g.lerp(deep, g.mul(raw, g.scalar("AirExposure", 1.0)), g.scalar("Air", 0.0))
-    # Мехурчетата: два слоя облаци, които летят надолу покрай стъклото.
-    def cloud(scale, speed):
-        at = g.add(g.mul(surface, scale), g.node("AppendVector", {"A": g.mul(time, 0.07), "B": g.mul(time, speed)}))
-        return g.texture(f"Foam{int(scale * 10)}", "Textures/T_Puff_arm", at, SAMPLER.SAMPLERTYPE_MASKS)
-    cover = g.scalar("Foam", 0.0)
-    mass = g.mul(g.add((cloud(0.7, -0.9)[0], "R"), (cloud(1.9, -1.7)[0], "R")), 0.9)
-    foam = g.clamp(g.mul(cover, g.add(g.mul(mass, 1.4), g.mul(cover, 0.75))))
-    tint = g.lerp(g.node("Constant3Vector", constant=color(0.05, 0.10, 0.11)), g.node("Constant3Vector", constant=color(0.42, 0.56, 0.58)), g.clamp(g.mul(mass, 0.9)))
-    seen = g.lerp(seen, tint, foam)
-    # Взривът е дълбоко долу: светлината идва отдолу и се разлива.
+    seen = g.mul(seen, g.add(1.0, g.mul(g.node("ComponentMask", {"": drops}, r=False, g=False, b=True), 0.9)))
+    amount = g.scalar("Foam", 0.0)
+    foam = custom(g, FOAM, 2, uv=glass, time=time, amount=amount)
+    white = g.lerp(g.node("Constant3Vector", constant=color(0.035, 0.085, 0.095)), g.node("Constant3Vector", constant=color(0.62, 0.78, 0.80)), g.node("ComponentMask", {"": foam}, r=True, g=False))
+    seen = g.lerp(seen, white, g.clamp(g.mul(g.node("ComponentMask", {"": foam}, r=False, g=True), g.mul(amount, 1.5))))
+    # Взривът е дълбоко долу: светлината идва отдолу и се разлива в мътната вода.
     below = g.clamp(g.node("DotProduct", {"A": g.node("CameraVectorWS"), "B": g.node("Constant3Vector", constant=color(-0.56, 0.0, 0.83))}))
-    glow = g.mul(g.add(g.node("Power", {"Base": below, "Exp": 16.0}), g.mul(below, 0.04)), g.scalar("Blast", 0.0))
+    glow = g.mul(g.add(g.add(g.node("Power", {"Base": below, "Exp": 60.0}), g.mul(g.node("Power", {"Base": below, "Exp": 14.0}), 0.28)), g.mul(below, 0.012)), g.scalar("Blast", 0.0))
     seen = g.add(seen, g.mul(g.node("Constant3Vector", constant=color(1.9, 1.75, 1.25)), glow))
     g.output(g.mul(g.mul(seen, g.scalar("Glow", 1.4)), g.scalar("Live", 0.0)), "EMISSIVE_COLOR")
     return g.finish()
 
 
+DAWN = """
+// Океанът и небето на зазоряване. Лъчът тръгва от окото: ако срещне вълните, вижда вода, иначе небе.
+struct Sea
+{
+    float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float noise(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        float2 u = f * f * f * (f * (f * 6 - 15) + 10);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), u.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+    }
+    // Сбор от вълни с различна посока. Всяка изтегля следващите към гребена си, затова върховете са остри, а долините меки. В метри.
+    float height(float2 p, float t, int count)
+    {
+        float angle = 0.4, k = 0.42, size = 1, sum = 0, total = 0;
+        for (int n = 0; n < count; ++n)
+        {
+            float2 way = float2(cos(angle), sin(angle));
+            float phase = dot(way, p) * k + t * sqrt(9.8 * k) * 0.8 + n * 1.7;
+            float wave = exp(sin(phase) - 1);
+            p += way * (-wave * cos(phase)) * size * 0.32 / k;
+            sum += wave * size; total += size;
+            size *= 0.80; k *= 1.21; angle += 2.4;
+        }
+        return (sum / total - 0.38) * 0.85;
+    }
+    float cloud(float2 p, float t)
+    {
+        float sum = 0, size = 0.5;
+        p += t * 0.006;
+        for (int n = 0; n < 5; ++n) { sum += noise(p) * size; p = float2(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6); size *= 0.5; }
+        return sum;
+    }
+    float3 sky(float3 d, float3 sun, float grey, float t, bool full)
+    {
+        float up = max(d.y, 0);
+        float s = saturate(dot(d, sun));
+        float3 warm = lerp(float3(1.00, 0.46, 0.20), float3(0.20, 0.31, 0.50), 1 - exp(-up * 5.5));
+        warm = lerp(warm, float3(0.055, 0.115, 0.26), 1 - exp(-up * 1.7));
+        warm *= 0.62 + 0.55 * pow(s, 3);
+        warm += float3(1.0, 0.42, 0.13) * (pow(s, 24) * 0.55 + pow(s, 220) * 0.9);
+        float3 dull = lerp(float3(0.33, 0.35, 0.36), float3(0.15, 0.17, 0.19), saturate(up * 2.2));
+        float3 c = lerp(warm, dull, grey);
+        if (full)
+        {
+            float2 q = d.xz / (up + 0.09);
+            float body = cloud(q * float2(0.55, 1.5) + 3.1, t);
+            float cover = smoothstep(lerp(0.50, 0.30, grey), lerp(0.74, 0.62, grey), body) * smoothstep(0.0, 0.10, up);
+            float lit = saturate((cloud(q * float2(0.55, 1.5) + 3.1 + sun.xz * 0.22, t) - body) * -5 + 0.45);
+            float3 dark = lerp(float3(0.17, 0.14, 0.20), float3(0.14, 0.155, 0.17), grey);
+            float3 edge = lerp(float3(1.25, 0.56, 0.30) * (0.55 + pow(s, 4)), float3(0.40, 0.42, 0.43), grey);
+            c = lerp(c, lerp(dark, edge, lit), cover * 0.82);
+        }
+        c += (1 - grey) * float3(1.0, 0.72, 0.42) * smoothstep(0.99985, 0.99993, s) * 26;
+        return c;
+    }
+};
+Sea sea;
+float3 d = normalize(float3(way.x, way.z, way.y));
+float3 sun = normalize(float3(0.995, 0.040, 0.055));
+float eye = max(high, 0.12);
+float t = time;
+float3 result = sea.sky(d, sun, grey, t, true);
+if (d.y < 0.35)
+{
+    // Търси първата вълна по лъча между най-високия гребен и най-дълбоката падина.
+    float near = d.y < -0.0001 ? max(0, (eye - 0.62) / -d.y) : 0, far = d.y < -0.001 ? (eye + 0.4) / -d.y : 900;
+    // Лъч нагоре също може да срещне гребен, ако той е над окото.
+    if (d.y > 0) far = max(0.62 - eye, 0) / max(d.y, 0.0005);
+    far = min(far, 900);
+    float at = near, before = near, gap = 1;
+    bool hit = false;
+    for (int n = 0; n < 60; ++n)
+    {
+        float2 p = place + d.xz * at;
+        gap = eye + d.y * at - sea.height(p, t, 7);
+        if (gap < 0) { hit = true; break; }
+        before = at;
+        at += max(gap * 0.75, 0.02 + at * 0.012);
+        if (at > far) { at = far; hit = d.y < -0.0015; break; }
+    }
+    if (hit)
+    {
+        for (int n = 0; n < 6; ++n)
+        {
+            float middle = (before + at) * 0.5;
+            if (eye + d.y * middle - sea.height(place + d.xz * middle, t, 7) < 0) at = middle; else before = middle;
+        }
+        float2 p = place + d.xz * at;
+        // Далеч дребните вълни се сливат: иначе водата трепти.
+        float e = max(0.012, at * 0.0035);
+        int detail = at < 12 ? 20 : at < 60 ? 15 : 11;
+        float h = sea.height(p, t, detail);
+        float3 slope = normalize(float3(h - sea.height(p + float2(e, 0), t, detail), e, h - sea.height(p + float2(0, e), t, detail)));
+        slope = normalize(lerp(slope, float3(0, 1, 0), saturate(at / 420) * 0.86));
+        float facing = saturate(-dot(slope, d));
+        float fresnel = 0.02 + 0.98 * pow(1 - facing, 5);
+        float3 mirror = reflect(d, slope);
+        mirror.y = abs(mirror.y);
+        float3 above = sea.sky(normalize(mirror), sun, grey, t, false);
+        float3 body = lerp(float3(0.006, 0.030, 0.044), float3(0.018, 0.026, 0.030), grey);
+        // Светлината минава през тънките гребени.
+        float thin = saturate(h * 1.1 + 0.25);
+        body += lerp(float3(0.05, 0.13, 0.12), float3(0.02, 0.03, 0.03), grey) * thin * thin * (0.35 + 0.65 * pow(saturate(dot(d, sun)), 2));
+        float3 water = lerp(body, above, fresnel);
+        float gleam = pow(saturate(dot(normalize(mirror), sun)), lerp(420, 90, saturate(at / 150)));
+        water += (1 - grey) * float3(1.0, 0.55, 0.24) * gleam * lerp(7, 2.2, saturate(at / 150));
+        // Пяна само по най-високите гребени наблизо.
+        float foam = smoothstep(0.34, 0.50, h) * smoothstep(0.35, 0.75, sea.noise(p * 9) * 0.6 + sea.noise(p * 23) * 0.4);
+        water = lerp(water, lerp(float3(0.75, 0.62, 0.56), float3(0.42, 0.44, 0.45), grey), foam * 0.7 * exp(-at * 0.02));
+        // Утринната мараня по хоризонта.
+        float haze = 1 - exp(-pow(at / lerp(520, 260, grey), 1.4));
+        result = lerp(water, sea.sky(normalize(float3(d.x, 0.004, d.z)), sun, grey, t, false), haze);
+    }
+}
+return result;
+"""
+
+
 def sea_surface_materials():
-    """Небето и океанът на зазоряване, прости: етап Б ги сменя с истински. Grey = 1 е горчивият край."""
-    for name in ("M_DawnSky", "M_DawnSea"):
-        g = Graph(name)
-        g.material.set_editor_properties({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True})
-        grey = g.scalar("Grey", 0.0)
-        view = g.node("CameraVectorWS")
-        level = g.mul(g.node("ComponentMask", {"": view}, r=False, g=False, b=True), -1.0)
-        # Слънцето е точно пред илюминатора, на хоризонта.
-        sun = g.clamp(g.node("DotProduct", {"A": view, "B": g.node("Constant3Vector", constant=color(-0.9975, -0.05, -0.05))}))
-        horizon = g.lerp(g.node("Constant3Vector", constant=color(1.05, 0.50, 0.24)), g.node("Constant3Vector", constant=color(0.30, 0.33, 0.35)), grey)
-        top = g.lerp(g.node("Constant3Vector", constant=color(0.10, 0.20, 0.42)), g.node("Constant3Vector", constant=color(0.13, 0.15, 0.17)), grey)
-        halo = g.mul(g.node("Power", {"Base": sun, "Exp": 60.0}), g.invert(grey))
-        if name == "M_DawnSky":
-            sky = g.lerp(horizon, top, g.node("Power", {"Base": g.clamp(g.mul(level, 1.9)), "Exp": 0.55}))
-            disc = g.mul(g.node("Power", {"Base": sun, "Exp": 9000.0}), g.invert(grey))
-            sky = g.add(sky, g.mul(g.node("Constant3Vector", constant=color(1.0, 0.52, 0.2)), g.add(g.mul(halo, 0.8), g.mul(disc, 9.0))))
-            g.output(sky, "EMISSIVE_COLOR")
-        else:
-            at = g.mul(g.node("ComponentMask", {"": g.node("WorldPosition")}, r=True, g=True), 0.0011)
-            drift = g.mul(g.node("Time"), 0.016)
-            waves = [g.texture(f"Waves{k}", "Textures/T_Puff_arm", g.add(g.mul(at, size), g.node("AppendVector", {"A": g.mul(drift, a), "B": g.mul(drift, b)})), SAMPLER.SAMPLERTYPE_MASKS) for k, (size, a, b) in enumerate(((1.0, 1.0, 0.4), (3.1, -0.9, 1.3)))]
-            crest = g.clamp(g.mul(g.add((waves[0][0], "R"), (waves[1][0], "R")), 0.6))
-            far = g.node("Power", {"Base": g.clamp(g.add(g.mul(level, 1.6), 1.0)), "Exp": 5.0})
-            water = g.lerp(g.mul(top, 0.35), horizon, g.clamp(g.add(g.mul(far, 0.75), g.mul(g.add(crest, -0.45), 0.35))))
-            # Пътеката на слънцето по вълните.
-            path = g.mul(g.mul(g.node("Power", {"Base": sun, "Exp": 14.0}), g.node("Power", {"Base": crest, "Exp": 3.0})), g.invert(grey))
-            g.output(g.add(water, g.mul(g.node("Constant3Vector", constant=color(1.6, 0.85, 0.36)), path)), "EMISSIVE_COLOR")
-        g.finish()
+    """Океанът и небето: смятат се за всяка точка от купола по посоката на погледа. Grey = 1 е горчивият край."""
+    g = Graph("M_Dawn")
+    g.material.set_editor_properties({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True})
+    # CameraVectorWS сочи към окото. Водата е на височината на актьора: High идва от играта, в метри.
+    way = g.mul(g.node("CameraVectorWS"), -1.0)
+    light = custom(g, DAWN, 3, way=way, high=g.scalar("High", 0.8), place=g.node("AppendVector", {"A": g.scalar("East", 0.0), "B": 0.0}), time=g.node("Time"), grey=g.scalar("Grey", 0.0))
+    g.output(light, "EMISSIVE_COLOR")
+    g.finish()
+
+
+def porthole_glass_material():
+    """Дебелото стъкло: почти невидимо, но с отблясъци от лампите вътре и с дребни драскотини."""
+    g = Graph("M_PortholeGlass")
+    g.material.set_editor_properties({"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING})
+    scratch = g.texture("Scratch", "Textures/T_Scratch_arm", g.mul(g.node("TextureCoordinate"), 1.3), SAMPLER.SAMPLERTYPE_MASKS)
+    g.output(g.node("Constant3Vector", constant=color(0.02, 0.026, 0.026)), "BASE_COLOR")
+    g.output(g.clamp(g.add(0.07, g.mul((scratch[0], "R"), 0.14))), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.75), "SPECULAR")
+    rim = g.node("Fresnel", exponent=4.0, base_reflect_fraction=0.02)
+    g.output(g.clamp(g.add(0.035, g.mul(rim, 0.4))), "OPACITY")
+    return g.finish()
 
 
 def build_tower_materials():
@@ -799,7 +984,12 @@ def build_tower_materials():
     sea_surface_materials()
     instance("MI_LightBoard", asset("Materials/M_Glow"), None, {"Color": (0.86, 0.95, 1.0)}, {"Glow": 0.32})
     instance("MI_HullLamp", asset("Materials/M_Glow"), None, {"Color": (0.85, 1.0, 0.88)}, {"Glow": 60.0})
-    instance("MI_Crack", asset("Materials/M_Glow"), None, {"Color": (0.75, 0.85, 0.9)}, {"Glow": 0.35})
+    porthole_glass_material()
+    # Пукнатината хваща светлината вътре и пречупва тази отвън.
+    instance("MI_Crack", asset("Materials/M_Glass"), None, {"Color": (0.72, 0.82, 0.86)}, {"Opacity": 0.32})
+    surface_instance("OxygenBlue")
+    for name, rgb, glow in (("LampGreen", (0.12, 1.0, 0.3), 1.6), ("LampAmber", (1.0, 0.5, 0.1), 1.8), ("LampGlass", (1.0, 0.8, 0.58), 2.2)):
+        instance(f"MI_{name}", asset("Materials/M_Glow"), None, {"Color": rgb}, {"Glow": glow})
 
 
 def build_access_materials():
@@ -954,6 +1144,10 @@ def slot_material(slot):
         return asset("Materials/M_WatchGlass")
     if slot == "Screen_glass":
         return asset("Materials/MI_BridgeScreen")
+    if slot == "Porthole_glass":
+        return asset("Materials/M_PortholeGlass")
+    if slot == "Crack_glass":
+        return asset("Materials/MI_Crack")
     if slot in ("Plan1_glass", "Plan2_glass"):
         return asset(f"Materials/MI_{slot[:5]}")
     if slot == "Puddle_glass":
@@ -998,11 +1192,11 @@ def build_models():
 
 # ---------------------------------------------------------------- Звуци
 
-LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35, "S_Reactor_Hum": 0.9, "S_Reactor_Pumps": 0.7, "S_Missile_Hum": 1.0, "S_Launch_Alarm": 0.8, "S_Ballast_Pump": 0.8, "S_Ballast_Water": 0.8, "S_Helm_Engine": 0.85, "S_Helm_Flow": 0.7}
+LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Clock": 0.5, "S_Drip": 0.6, "S_Tape_Noise": 1.0, "S_Radio_Idle": 0.35, "S_Reactor_Hum": 0.9, "S_Reactor_Pumps": 0.7, "S_Missile_Hum": 1.0, "S_Launch_Alarm": 0.8, "S_Ballast_Pump": 0.8, "S_Ballast_Water": 0.8, "S_Helm_Engine": 0.85, "S_Helm_Flow": 0.7, "S_Escape_Breath": 0.8, "S_Escape_Water": 0.8, "S_Escape_Ocean": 0.8}
 # Чуват се през целия корпус: капаците, въздухът, ударът и скърцането на загадка 7.
 WHOLE_HULL = ("S_Ballast_Hatch", "S_Ballast_Air", "S_Ballast_Impact", "S_Ballast_Creak", "S_Ballast_Emergency", "S_Helm_Hit")
 NEAR = ("S_Clock", "S_Drip", "S_Radio_Idle")
-FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro")
+FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro", "S_End_Music", "S_Escape_Radio")
 
 
 def build_sounds():
@@ -1720,9 +1914,8 @@ def build_ballast_blueprints():
         for part in cdo.get_editor_property(parts):
             part.set_static_mesh(asset(f"Models/SM_Outer_{mesh}"))
     for part in cdo.get_editor_property("hull_lamps"):
-        part.set_material(0, asset("Materials/MI_HullLamp"))
-    for part, look in zip(cdo.get_editor_property("tower_hatch"), ("MI_Rubber", "MI_HullTile")):
-        part.set_material(0, asset(f"Materials/{look}"))
+        shape_up(part, "SM_Outer_Lamp")
+    cdo.get_editor_property("detail").set_static_mesh(asset("Models/SM_Outer_Detail"))
     for name, look in (("snow", "M_SeaSpeck"), ("bubbles", "M_SeaSpeck"), ("silt", "M_SeaParticle"), ("wake", "MI_WakeBubble")):
         cdo.get_editor_property(name).set_material(0, asset(f"Materials/{look}"))
     finish_blueprint(bp)
@@ -1774,59 +1967,93 @@ def build_bridge_blueprints():
 
 
 def build_tower_blueprints():
-    """Загадка 9, етап А: простите форми от C++ с материалите на кораба, капсулата, таблото с плана и морето на зазоряване."""
+    """Загадка 9: моделите от tower.py върху частите от C++, звуците, илюминаторът и океанът."""
     def paint(parts, look):
         for part in parts if hasattr(parts, "__iter__") else [parts]:
             part.set_material(0, asset(f"Materials/{look}"))
 
+    def put(component, mesh, location=None):
+        """Истинският модел е вече с правилната посока и размер."""
+        shape_up(component, mesh, location)
+        component.set_editor_property("relative_rotation", unreal.Rotator(0, 0, 0))
+
+    def hide(parts):
+        for part in parts:
+            part.set_static_mesh(None)
+            part.set_editor_property("override_materials", [])
+
+    captions = {"text_color": color(0.75, 0.74, 0.68), "back_color": color(0.018, 0.018, 0.018)}
     bp, cdo = blueprint("BP_PlanTable", unreal.PlanTable)
     cdo.set_editor_properties({"first_item": asset("Items/DA_Plan_1"), "second_item": asset("Items/DA_Plan_2"), "sheet_sound": asset("Audio/S_Knob"), "match_sound": asset("Audio/S_Terminal_Ok")})
-    paint(cdo.get_editor_property("board"), "MI_Bakelite")
+    put(cdo.get_editor_property("board"), "SM_Plan_Board", (0, 0, 0))
     paint(cdo.get_editor_property("light"), "MI_LightBoard")
     for number, part in enumerate(cdo.get_editor_property("sheets"), 1):
         part.set_static_mesh(asset(f"Models/SM_Plan_{number}"))
         part.set_editor_property("override_materials", [])
         part.set_material(0, asset(f"Materials/MI_Plan{number}_Board"))
         part.set_editor_property("relative_scale3d", unreal.Vector(1, 1.9, 1.9))
-    for part in (cdo.get_editor_property("turn_button"), cdo.get_editor_property("flip_button")):
-        paint(part, "MI_Red")
+    for part, y in ((cdo.get_editor_property("turn_button"), 13), (cdo.get_editor_property("flip_button"), -13)):
+        put(part, "SM_Plan_Button", (4.6, y, -34))
+    for k, caption in enumerate(cdo.get_editor_property("plates")):
+        spot = caption.get_editor_property("relative_location")
+        caption.set_editor_properties({**captions, "relative_location": unreal.Vector(3.6 if k else 1.2, spot.y, -41.4 if k else 34)})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_TowerHatch", unreal.TowerHatch)
-    cdo.set_editor_properties({"blocked_sound": asset("Audio/S_Valve_Jam"), "open_sound": asset("Audio/S_Helm_Lock"), "valve_sound": asset("Audio/S_Valve_1"), "equal_sound": asset("Audio/S_Steam_Stop")})
-    # Само материали без износване: иначе простите форми ръждясват целите.
-    cdo.get_editor_property("ring").set_static_mesh(None)
-    paint(cdo.get_editor_property("lid"), "MI_Enamel")
-    paint(cdo.get_editor_property("inner_lid"), "MI_Enamel")
-    paint(cdo.get_editor_property("wheel_parts"), "MI_Red")
-    paint(cdo.get_editor_property("valve_parts"), "MI_Brass")
+    cdo.set_editor_properties({"blocked_sound": asset("Audio/S_Tower_Blocked"), "open_sound": asset("Audio/S_Tower_Open"), "valve_sound": asset("Audio/S_Valve_1"), "equal_sound": asset("Audio/S_Steam_Stop")})
+    put(cdo.get_editor_property("ring"), "SM_Tower_Hatch_Frame", (0, 0, 0))
+    put(cdo.get_editor_property("lid"), "SM_Tower_Hatch_Lid", (0, -32, 0))
+    put(cdo.get_editor_property("inner_lid"), "SM_Tower_Hatch_Inner", (-4, 29, 0))
+    for parts, mesh in (("wheel_parts", "SM_Tower_Hatch_Wheel"), ("valve_parts", "SM_Tower_Valve")):
+        wheel = list(cdo.get_editor_property(parts))
+        put(wheel[0], mesh, (0, 0, 0))
+        hide(wheel[1:])
+    cdo.get_editor_property("number_plate").set_editor_properties(captions)
     cdo.get_editor_property("status_plate").set_material(0, asset("Materials/M_Screen"))
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_EscapeCapsule", unreal.EscapeCapsule)
     cdo.set_editor_properties({
         "proof_items": [asset("Items/DA_Logbook"), asset("Items/DA_Telegram")], "button_sound": asset("Audio/S_Terminal_Key"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok"),
-        "belt_sound": asset("Audio/S_Launch_Strap"), "lever_sound": asset("Audio/S_Helm_Lock"), "clamp_sound": asset("Audio/S_Ballast_Release"), "boost_sound": asset("Audio/S_Ballast_Air"),
-        "shock_sound": asset("Audio/S_Helm_Hit"), "crack_sound": asset("Audio/S_Launch_Spring"), "splash_sound": asset("Audio/S_Steam_Burst"), "radio_sound": asset("Audio/S_Radio_Static"),
-        "tick_sound": asset("Audio/S_Knob"), "creak_sounds": sounds("S_Creak")})
+        "belt_sound": asset("Audio/S_Escape_Belt"), "buckle_sound": asset("Audio/S_Escape_Buckle"), "lever_sound": asset("Audio/S_Helm_Lock"), "clamp_sound": asset("Audio/S_Escape_Clamp"), "boost_sound": asset("Audio/S_Escape_Boost"),
+        "bubble_sound": asset("Audio/S_Escape_Bubbles"), "shock_sound": asset("Audio/S_Escape_Shock"), "second_shock_sound": asset("Audio/S_Escape_Shock_2"), "crack_sound": asset("Audio/S_Escape_Crack"),
+        "splash_sound": asset("Audio/S_Escape_Splash"), "radio_sound": asset("Audio/S_Escape_Radio"), "tick_sound": asset("Audio/S_Escape_Tick"), "creak_sounds": sounds("S_Creak")})
+    for loop, name in (("breath_loop", "Breath"), ("water_loop", "Water"), ("ocean_loop", "Ocean")):
+        cdo.get_editor_property(loop).set_editor_property("sound", asset(f"Audio/S_Escape_{name}"))
     cdo.get_editor_property("shell").set_static_mesh(asset("Models/SM_Capsule_Shell"))
+    cdo.get_editor_property("services").set_static_mesh(asset("Models/SM_Capsule_Services"))
     paint(cdo.get_editor_property("window"), "M_Porthole")
-    paint(cdo.get_editor_property("cracks"), "MI_Crack")
-    paint(cdo.get_editor_property("terminal_body"), "MI_Rubber")
-    paint(cdo.get_editor_property("seats"), "MI_Rubber")
-    paint(cdo.get_editor_property("belts"), "M_Webbing")
-    paint(cdo.get_editor_property("lever_box"), "MI_Bakelite")
-    paint(cdo.get_editor_property("lever"), "MI_Red")
-    shape_up(cdo.get_editor_property("lamp"), "SM_Safe_Lamp")
-    paint(cdo.get_editor_property("buttons"), "MI_Bakelite")
+    glass = cdo.get_editor_property("glass")
+    shape_up(glass, "SM_Capsule_Glass")
+    cracked = list(cdo.get_editor_property("cracks"))
+    shape_up(cracked[0], "SM_Capsule_Cracks")
+    # Нулата на пукнатината е в средата на стъклото, малко зад лицето му.
+    spot = glass.get_editor_property("relative_location")
+    cracked[0].set_editor_properties({"relative_location": unreal.Vector(spot.x + 2.4, spot.y, spot.z - 2.4), "relative_rotation": glass.get_editor_property("relative_rotation")})
+    hide(cracked[1:])
+    put(cdo.get_editor_property("terminal_body"), "SM_Capsule_Terminal", (0, 0, 0))
+    chairs = list(cdo.get_editor_property("seats"))
+    for k in range(0, len(chairs), 2):
+        place = chairs[k].get_editor_property("relative_location")
+        shape_up(chairs[k], "SM_Capsule_Seat", (place.x, place.y, 0))
+    hide(chairs[1::2])
+    for part in cdo.get_editor_property("loose_belts"):
+        shape_up(part, "SM_Capsule_Belts_Loose")
+    for part, side in zip(cdo.get_editor_property("belts"), ("Left", "Right")):
+        shape_up(part, f"SM_Capsule_Belt_{side}")
+    lever = cdo.get_editor_property("lever_pivot").get_editor_property("relative_location")
+    put(cdo.get_editor_property("lever_box"), "SM_Capsule_Release", (lever.x, lever.y, lever.z))
+    put(cdo.get_editor_property("lever"), "SM_Capsule_Release_Lever", (0, 0, 0))
+    shape_up(cdo.get_editor_property("lamp"), "SM_Safe_Lamp", (5.8, -18.5, 0))
+    for button in cdo.get_editor_property("buttons"):
+        shape_up(button, "SM_Safe_Button")
     cdo.get_editor_property("display").set_material(0, asset("Materials/M_Screen"))
     for caption in cdo.get_editor_property("button_labels"):
-        caption.set_editor_properties({"text_color": color(0.75, 0.74, 0.68), "back_color": color(0.018, 0.018, 0.018)})
+        caption.set_editor_properties(captions)
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_SeaSurface", unreal.SeaSurface)
-    paint(cdo.get_editor_property("sky"), "M_DawnSky")
-    paint(cdo.get_editor_property("water"), "M_DawnSea")
+    paint(cdo.get_editor_property("sky"), "M_Dawn")
     finish_blueprint(bp)
 
 
@@ -1835,13 +2062,13 @@ def build_blueprints():
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
     cdo.get_editor_property("watch").set_editor_properties({
         "screen_class": bp_class("WBP_Watch", "UI"), "parts": [asset("Models/SM_Arm"), asset("Models/SM_Watch")],
-        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve")})
+        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve"), "point_hand": asset("Models/SM_Grip_Point")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
     cdo.set_editor_properties({"hud_class": bp_class("WBP_HUD", "UI"), "screen_class": bp_class("WBP_Screen", "UI"),
                                "document_class": bp_class("WBP_Document", "UI"), "inventory_class": bp_class("WBP_Inventory", "UI"), "intro_class": bp_class("WBP_Intro", "UI"), "menu_class": bp_class("WBP_Menu", "UI"),
-                               "ending_class": bp_class("WBP_Ending", "UI"), "blast_sound": asset("Audio/S_Helm_Hit")})
+                               "ending_class": bp_class("WBP_Ending", "UI"), "blast_sound": asset("Audio/S_Escape_Shock"), "ending_music": asset("Audio/S_End_Music")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyGameMode", unreal.NereyGameMode)
@@ -2287,6 +2514,13 @@ def build_tower(helm, sea):
     """Загадка 9: площадката в кулата с шестте люка и таблото, капсулата и повърхността на океана."""
     low = tower.LOW
     model("SM_Tower_Landing", folder="Tower")
+    model("SM_Tower_Services", folder="Tower", solid=False)
+    x0, x1, half = tower.LANDING
+    drips = place(bp_class("BP_DripArea"), "Tower_Drips", ((x0 + x1) / 2, 0, low), folder="Tower")
+    drips.get_editor_property("drips").set_editor_properties({"count": 18, "area": unreal.Vector2D(128, 98), "height": unreal.Vector2D(208, 196), "end_height": 1.0, "pause": unreal.Vector2D(0.8, 5.0)})
+    # Играчът ходи между невидими стени: не се закача в тръбите, колелата и ръкохватките.
+    for label, a, b in (("Port", (x0, -half, low), (x1, -half + 12, low + 210)), ("Starboard", (x0, half - 12, low), (x0 + 138, half, low + 210)), ("Aft", (x0, -half, low), (x0 + 9, 34, low + 210))):
+        blocker(f"Block_Tower_{label}", a, b, "Tower")
     hatches = {}
     for number, (x, y, yaw) in tower.HATCHES.items():
         hatches[number] = place(bp_class("BP_TowerHatch"), f"Tower_Hatch_{number}", (x, y, low + tower.HATCH_UP), (0, yaw, 0), "Tower")
@@ -2303,7 +2537,7 @@ def build_tower(helm, sea):
     x, y, z = tower.CAPSULE
     hx, hy = tower.HALF
     blocker("Block_Capsule_Slope", (x + 6, y - hy, z), (x + hx, y + hy, z + tower.HIGH), "Tower")
-    light = lamp("BP_Lamp", "Lamp_Tower", (2300, -20, tower.TOP - 0.5), intensity=2.6, color=color(1.0, 0.72, 0.5), glass_glow=3.0)
+    light = lamp("BP_Lamp", "Lamp_Tower", (2300, -20, tower.TOP - 0.5), intensity=4.6, color=color(1.0, 0.72, 0.5), glass_glow=3.0)
     light.get_editor_property("light").set_editor_property("attenuation_radius", 320)
     return light
 

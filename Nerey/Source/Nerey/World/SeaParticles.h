@@ -20,6 +20,8 @@ public:
 	void ShowSilt(const FVector& Eyes, const FVector& Source, float Time);
 	/** Следата от мехурчета зад винта. Forward: накъде върви подводницата, Speed в метри в секунда. */
 	void ShowWake(const FVector& Eyes, const FVector& Source, const FVector& Forward, double Speed, float Time);
+	/** Ореолите на лампите в мътната вода. Колкото по-далеч е лампата, толкова по-широк изглежда. */
+	void ShowHalos(const FVector& Eyes, const TArray<FVector>& Lamps);
 	void Clear();
 
 private:

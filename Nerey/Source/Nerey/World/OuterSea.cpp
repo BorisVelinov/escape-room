@@ -83,7 +83,7 @@ namespace
 	/** Лампите по палубата, гледани от капсулата: X по корпуса. Всяка втора е на другия борд. */
 	constexpr double HullLampX[] = { 3250.0, 1700.0, 700.0, -350.0, -1650.0, -2750.0, -3700.0 };
 	constexpr double HullLampY = 250.0;
-	constexpr float HullLampCandelas = 900.f;
+	constexpr float HullLampCandelas = 700.f;
 	/** Горе на кулата, откъдето е излязла капсулата. */
 	const FVector TowerMouth(2620.0, 0.0, 1052.0);
 }
@@ -180,7 +180,6 @@ AOuterSea::AOuterSea()
 	}
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Disc(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	for (int32 Index = 0; Index <= UE_ARRAY_COUNT(HullLampX); ++Index)
 	{
 		// Последната е на върха на кулата.
@@ -205,15 +204,18 @@ AOuterSea::AOuterSea()
 		Light->SetVisibility(false);
 		HullLights.Add(Light);
 	}
-	for (int32 Index = 0; Index < 2; ++Index)
-	{
-		UStaticMeshComponent* Part = MakeShape(Index ? TEXT("TowerLid") : TEXT("TowerHole"), Hull, Index ? TowerMouth + FVector(-128.0, 0.0, 95.0) : TowerMouth);
-		Part->SetStaticMesh(Disc.Object);
-		Part->SetRelativeRotation(FRotator(Index ? 82.0 : 0.0, 0.0, 0.0));
-		Part->SetRelativeScale3D(FVector(1.9, 1.9, Index ? 0.14 : 0.02));
-		Part->SetVisibility(false);
-		TowerHatch.Add(Part);
-	}
+	Detail = MakeShape(TEXT("Detail"), Hull, FVector::ZeroVector);
+	Detail->SetVisibility(false);
+	MouthLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MouthLight"));
+	MouthLight->SetupAttachment(Hull);
+	MouthLight->SetRelativeLocation(TowerMouth + FVector(0.0, 0.0, 16.0));
+	MouthLight->SetIntensityUnits(ELightUnits::Candelas);
+	MouthLight->SetIntensity(60.f);
+	MouthLight->SetLightColor(FLinearColor(1.f, 0.07f, 0.03f));
+	MouthLight->SetAttenuationRadius(420.f);
+	MouthLight->SetSourceRadius(20.f);
+	MouthLight->SetCastShadows(false);
+	MouthLight->SetVisibility(false);
 
 	Snow = CreateDefaultSubobject<USeaParticles>(TEXT("Snow"));
 	Snow->SetupAttachment(RootComponent);
@@ -502,14 +504,6 @@ void AOuterSea::DimHull(float Share)
 	}
 }
 
-void AOuterSea::OpenTower()
-{
-	for (UStaticMeshComponent* Part : TowerHatch)
-	{
-		Part->SetVisibility(true);
-	}
-}
-
 void AOuterSea::WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& Size, ASeaSurface* Surface)
 {
 	Watch();
@@ -540,6 +534,8 @@ void AOuterSea::WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& 
 		HullLights[Index]->SetVisibility(!Surface);
 		HullLamps[Index]->SetVisibility(!Surface);
 	}
+	Detail->SetVisibility(!Surface);
+	MouthLight->SetVisibility(!Surface);
 	const FTransform& Base = Surface ? Surface->GetActorTransform() : GetActorTransform();
 	const FTransform World = Eyes * Base;
 	Eye->ShowOnlyActors = { Surface ? static_cast<AActor*>(Surface) : this };
@@ -551,6 +547,12 @@ void AOuterSea::WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& 
 		LoadAround();
 		ArrangeHull(FQuat::Identity);
 		Snow->ShowSnow(World.GetLocation(), WaterTime);
+		TArray<FVector> Glows;
+		for (const UStaticMeshComponent* Lamp : HullLamps)
+		{
+			Glows.Add(Lamp->GetComponentLocation());
+		}
+		Silt->ShowHalos(World.GetLocation(), Glows);
 	}
 	Eye->CaptureScene();
 }

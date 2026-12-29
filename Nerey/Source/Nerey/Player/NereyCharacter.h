@@ -9,6 +9,7 @@ class UInputAction;
 class UInputMappingContext;
 class UInteractionComponent;
 class UInventoryComponent;
+class UOtherHandComponent;
 class UItemDefinition;
 class UNereySave;
 class USoundBase;
@@ -52,6 +53,7 @@ public:
 	UInteractionComponent* GetInteraction() const { return Interaction; }
 	UWristWatchComponent* GetWatch() const { return Watch; }
 	UHeldItemComponent* GetHeldItem() const { return HeldItem; }
+	UOtherHandComponent* GetOtherHand() const { return OtherHand; }
 
 	bool HasFlashlight() const { return bHasFlashlight; }
 	bool IsFlashlightOn() const;
@@ -145,6 +147,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
 	TObjectPtr<UHeldItemComponent> HeldItem;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
+	TObjectPtr<UOtherHandComponent> OtherHand;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parts")
 	TObjectPtr<UInteractionComponent> Interaction;

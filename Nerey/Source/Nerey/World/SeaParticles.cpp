@@ -140,6 +140,20 @@ void USeaParticles::ShowWake(const FVector& Eyes, const FVector& Source, const F
 	Finish();
 }
 
+void USeaParticles::ShowHalos(const FVector& Eyes, const TArray<FVector>& Lamps)
+{
+	for (int32 Index = 0; Index < Lamps.Num(); ++Index)
+	{
+		const double Distance = FVector::Dist(Eyes, Lamps[Index]);
+		const FVector Place = Lamps[Index] + (Eyes - Lamps[Index]).GetSafeNormal() * 45.0;
+		for (int32 Ring = 0; Ring < 2; ++Ring)
+		{
+			Put(Eyes, Place, (Ring ? 420.0 : 150.0) + Distance * (Ring ? 0.035 : 0.012), Ring ? 0.012f : 0.035f, Chance(Index, Ring));
+		}
+	}
+	Finish();
+}
+
 void USeaParticles::ShowSilt(const FVector& Eyes, const FVector& Source, float Time)
 {
 	for (int32 Index = 0; Index < SiltCount && Time >= 0.f && Time < SiltLife; ++Index)

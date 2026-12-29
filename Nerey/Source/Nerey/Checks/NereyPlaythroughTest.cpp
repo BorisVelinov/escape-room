@@ -1975,7 +1975,10 @@ private:
 		Wait(0.4);
 		TakeShot(TEXT("f4_port_hatches"));
 		Use(TEXT("люк 2"), [] { return GetTowerHatch(2)->GetWheelPart()->Bounds.Origin; }, [](UPrimitiveComponent* Part) { return Part == GetTowerHatch(2)->GetWheelPart(); });
-		Wait(0.4);
+		Wait(0.15);
+		TakeShot(TEXT("f5a_hand_on_wheel"));
+		Add(TEXT("колелото опира"), [](double) { return GetTowerHatch(2)->IsShowingBlocked(); }, 2.0);
+		Wait(0.2);
 		TakeShot(TEXT("f5_blocked"));
 		Check(TEXT("Люк 2 е блокиран, без наказание"), [] { return GetTowerHatch(2)->IsShowingBlocked() && GetPhase() == EGamePhase::Playing; });
 		WalkTo(TEXT("рафта"), [] { return FVector(2290.0, 40.0, 0.0); }, 10.f);
@@ -2005,6 +2008,8 @@ private:
 		Wait(0.4);
 		TakeShot(TEXT("f9_valve"));
 		Do(TEXT("държи E"), [this] { SendKey(EKeys::E, IE_Pressed); SavedTime = GetCountdown()->GetRemainingSeconds(); });
+		Wait(1.7);
+		TakeShot(TEXT("f9a_hand_on_valve"));
 		Add(TEXT("налягането се изравнява"), [](double) { return GetTowerHatch(4)->GetState() == ATowerHatch::EState::Inner; }, 8.0);
 		Do(TEXT("пуска E"), [] { SendKey(EKeys::E, IE_Released); });
 		Check(TEXT("Държи се 5 секунди"), [this] { const double Spent = SavedTime - GetCountdown()->GetRemainingSeconds(); return Spent > 4.7 && Spent < 5.8; });
@@ -2022,18 +2027,27 @@ private:
 			Use(TEXT("копчето ОК"), [] { return GetCapsule()->GetButtonPart(ACodePad::EnterButton)->GetComponentLocation(); }, [](UPrimitiveComponent* Part) { return Part == GetCapsule()->GetButtonPart(ACodePad::EnterButton); });
 		};
 		EnterCode(TEXT("84"), [] { return GetCapsule(); });
+		TakeShot(TEXT("f12a_finger"));
 		PressEnter();
-		Wait(0.6);
+		Add(TEXT("отговорът"), [](double) { return GetCapsule()->IsShowingError(); }, 4.0);
+		Wait(0.2);
 		TakeShot(TEXT("f12_wrong_number"));
 		Check(TEXT("84: теглото не съвпада"), [] { return GetCapsule()->IsShowingError() && GetCapsule()->GetShownText().ToString().Contains(TEXT("НЕ СЪВПАДА")); });
 		Wait(2.8);
 		EnterCode(TEXT("1"), [] { return GetCapsule(); });
 		PressEnter();
-		Wait(0.7);
+		Add(TEXT("отговорът"), [](double) { return GetCapsule()->IsAnswered(); }, 4.0);
+		Wait(0.2);
 		TakeShot(TEXT("f13_accepted"));
 		Check(TEXT("1: прието"), [] { return GetCapsule()->IsAnswered() && GetCapsule()->GetShownText().ToString() == TEXT("ПРИЕТО. 1"); });
 		Wait(2.0);
 		Use(TEXT("седалката"), [] { return GetCapsule()->GetSeatPart()->Bounds.Origin + FVector(0.0, 0.0, 20.0); }, [](UPrimitiveComponent* Part) { return Part == GetCapsule()->GetSeatPart(); });
+		Do(TEXT("поглед към коланите"), [] { GetPlayer()->SetControlRotation(FRotator(-48.0, 0.0, 0.0)); });
+		Add(TEXT("ръцете хващат коланите"), [](double) { return GetCapsule()->GetStage() == AEscapeCapsule::EStage::Belting; }, 6.0);
+		Wait(0.55);
+		TakeShot(TEXT("f13a_belts_free"));
+		Wait(1.75);
+		TakeShot(TEXT("f13b_belts_closed"));
 		Add(TEXT("сяда и коланите се закопчават"), [](double) { return GetCapsule()->GetStage() == AEscapeCapsule::EStage::Ready; }, 6.0);
 		Check(TEXT("До ръчката времето още тече"), [] { return GetCountdown()->IsRunning() && GetPhase() == EGamePhase::Playing; });
 	}
@@ -2044,6 +2058,9 @@ private:
 		Wait(0.4);
 		TakeShot(TEXT("f14_lever"));
 		Use(TEXT("ръчката"), [] { return GetCapsule()->GetLeverPart()->Bounds.Origin; }, [](UPrimitiveComponent* Part) { return Part == GetCapsule()->GetLeverPart(); });
+		Wait(0.3);
+		TakeShot(TEXT("f15_hand_on_lever"));
+		Add(TEXT("ръчката е дръпната"), [](double) { return GetCapsule()->IsLaunched(); }, 4.0);
 		Check(TEXT("Таймерът е спрял и бягството е записано"), [] { return !GetCountdown()->IsRunning() && GetPhase() == EGamePhase::Escaped && GetSaves()->GetLastSlot().EndsWith(TEXT("_9")); });
 		Do(TEXT("поглед през илюминатора"), [] { AimAt(GetCapsule()->GetWindow()->GetComponentLocation() + FVector(0.0, 0.0, 10.0)); });
 	}
@@ -2059,7 +2076,10 @@ private:
 	void WatchLaunch()
 	{
 		using T = FEscapeTimeline;
-		ShootLaunch(3.f, TEXT("g01_clamps"));
+		Do(TEXT("поглед към ръцете"), [this] { SavedLook = GetPlayer()->GetControlRotation(); GetPlayer()->SetControlRotation(FRotator(-44.0, 0.0, 0.0)); });
+		ShootLaunch(2.7f, TEXT("g00_hands"));
+		Do(TEXT("поглед през илюминатора"), [this] { GetPlayer()->SetControlRotation(SavedLook); });
+		ShootLaunch(4.f, TEXT("g01_clamps"));
 		ShootLaunch(T::Boost + 1.5f, TEXT("g02_bubbles"));
 		ShootLaunch(T::Clear + 0.8f, TEXT("g03_tower"));
 		ShootLaunch(T::Clear + 6.f, TEXT("g04_hull"));
@@ -2144,7 +2164,7 @@ private:
 		PullRelease();
 		Wait(1.0);
 		Tap(EKeys::SpaceBar);
-		Check(TEXT("Първия път не се прескача"), [] { return GetCapsule()->GetTime() < 5.f; });
+		Check(TEXT("Първия път не се прескача"), [] { return GetCapsule()->GetTime() < 6.f; });
 		WatchLaunch();
 		CheckEnding(TEXT("добър"), { TEXT("Войната не започна"), TEXT("Доказателствата са у теб") }, TEXT("h1_good"));
 		StopRecording(TEXT("Escape"));
@@ -2155,10 +2175,15 @@ private:
 	void BuildCapsuleViewSteps()
 	{
 		RememberSeen(true);
+		// С -NereyCalm: същите снимки с „Намалено мигане и тресене“.
+		const bool bCalmViews = FParse::Param(FCommandLine::Get(), TEXT("NereyCalm"));
+		Do(TEXT("намалено мигане"), [this, bCalmViews] { bOldCalm = UNereyUserSettings::Get().bCalm; UNereyUserSettings::Get().bCalm = bCalmViews; });
 		for (const bool bBitter : { false, true })
 		{
 			Jump(bBitter ? TEXT("Bitter") : TEXT("Good"));
-			Do(TEXT("ръчката"), [] { GetCapsule()->PullLever(); AimAt(GetCapsule()->GetWindow()->GetComponentLocation() + FVector(0.0, 0.0, 10.0)); });
+			Do(TEXT("ръчката"), [] { GetCapsule()->PullLever(); });
+			Add(TEXT("откачена е"), [](double) { return GetCapsule()->IsLaunched(); }, 4.0);
+			Do(TEXT("поглед"), [] { AimAt(GetCapsule()->GetWindow()->GetComponentLocation() + FVector(0.0, 0.0, 10.0)); });
 			using T = FEscapeTimeline;
 			const TArray<float> Moments = bBitter ? TArray<float>{ T::SecondFlash + 0.5f, T::Voice + 2.f } : TArray<float>{ 3.f, T::Boost + 1.5f, T::Clear + 1.f, T::Clear + 5.f, T::Clear + 9.f, T::Clear + 14.f, T::Dark - 3.f, T::Flash + 0.2f, T::Shock + 0.5f, T::Breach - 3.f, T::Breach + 1.2f, T::Voice + 1.f };
 			for (const float Moment : Moments)
@@ -2171,6 +2196,7 @@ private:
 			Do(TEXT("към менюто"), [] { GetPlayer()->ReturnToMenu(); });
 			Wait(1.5);
 		}
+		Do(TEXT("връща мигането"), [this] { UNereyUserSettings::Get().bCalm = bOldCalm; });
 		ForgetSeen();
 	}
 

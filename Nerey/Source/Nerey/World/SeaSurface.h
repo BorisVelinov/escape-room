@@ -6,7 +6,7 @@
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
-/** Океанът и небето на зазоряване за края на играта. Вижда ги само илюминаторът на капсулата. Нулата е на водата. */
+/** Океанът и небето на зазоряване за края на играта. И двете са в материала M_Dawn върху един купол. Вижда ги само илюминаторът на капсулата. Нулата е на водата. */
 UCLASS()
 class NEREY_API ASeaSurface : public AActor
 {
@@ -17,6 +17,8 @@ public:
 
 	/** bGrey: горчивият край, без слънце. */
 	void Show(bool bShown, bool bGrey);
+	/** Височината на окото над водата, в метри: вълните се смятат спрямо нея. */
+	void SetEyes(double Meters);
 
 protected:
 	virtual void BeginPlay() override;
@@ -24,10 +26,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Parts")
 	TObjectPtr<UStaticMeshComponent> Sky;
 
-	UPROPERTY(VisibleAnywhere, Category = "Parts")
-	TObjectPtr<UStaticMeshComponent> Water;
-
 private:
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> Looks;
+	TObjectPtr<UMaterialInstanceDynamic> Look;
 };

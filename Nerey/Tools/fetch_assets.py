@@ -52,7 +52,11 @@ ARCHIVE = {
     "SSE_Library_METAL": ["MOVEMENT/METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC"],
     "Red_Library_Metal": ["R16-30-Large Metal Squeak", "R16-31-Metal Clank and Ring"],
     "Red_Library_Footsteps_2": ["R10-56-Footsteps on Metal Staircase", "R10-43-Footsteps on Hard Hollow Floor"],
-    "GOLD_TAPE_53_54_Water": ["G53-16-Water Drip"],
+    "GOLD_TAPE_53_54_Water": ["G53-16-Water Drip",
+        # Загадка 9: мехурчетата, водата по капсулата, изскачането и тихият океан
+        "G53-01-Quiet Surf", "G53-07-Surf with Wind", "G54-01-Water Splash and Splosh", "G54-06-Bubbles and Splashes", "G54-08-Reverberant Splash", "G54-29-Light Splashing on Bow", "G54-30-Waves Heard from Ship's Hold", "G54-32-Muffled Waves"],
+    # Загадка 9: дишането на героя и металът на капсулата под вода
+    "SSE_Library_AMBIENCE": ["UNDERWATER/AMBUndwtr_Aqualung underwater_CS_USC", "UNDERWATER/AMBUndwtr_Underwater metal clanking_CS_USC"],
     # Загадка 3: пара, скърцащ вентил, тътен
     "SSE_Library_WATER": ["STEAM/WATRStm_Steam or air hissing_CS_USC", "STEAM/WATRStm_Large burst of steam_CS_USC",
                           "FLOW/WATRFlow_Mountain stream gurgling and splashing_CS_USC", "FLOW/WATRFlow_large water flowing movement_CS_USC"],
@@ -63,6 +67,8 @@ ARCHIVE = {
     "SSE_Library_CLOCKS": ["TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC"],
 }
 OTHER = {"sounds/100-CC0-wood-metal-SFX.zip": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+         # Загадка 9: тихото пиано на края, Centurion_of_war, CC0 (https://opengameart.org/content/emotional-piano-0)
+         "sounds/emotional_piano_solo.ogg": "https://opengameart.org/sites/default/files/emotional_piano_solo_0.ogg",
          # Ръкописен шрифт с кирилица, SIL Open Font License
          "fonts/BadScript-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/badscript/BadScript-Regular.ttf",
          # Гласът на капитана: Piper, български глас dimitar, обучен със записи CC0

@@ -98,6 +98,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> BlastSound;
 
+	/** Тихата музика: само на края. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> EndingMusic;
+
 	/** Откъде се вижда корабът зад главното меню. */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	FVector MenuViewPlace = FVector(-395.0, -95.0, -165.0);

@@ -157,10 +157,12 @@ bool FTowerHatchTest::RunTest(const FString&)
 		TestEqual(FString::Printf(TEXT("Надписът на люк %d"), Number), Hatch->GetInteractionPrompt(*Hero, Hatch->GetWheelPart()).ToString(), FString::Printf(TEXT("Отвори люк %d"), Number));
 		const double Before = Countdown->GetRemainingSeconds();
 		Hatch->Interact(*Hero, Hatch->GetWheelPart());
+		TestFalse(TEXT("Първо ръката хваща колелото"), Hatch->IsShowingBlocked());
+		PassTime(Wrapper, 1.f);
 		if (Number != 4)
 		{
 			TestTrue(TEXT("Грешен люк: блокиран"), Hatch->IsShowingBlocked() && Hatch->GetState() == ATowerHatch::EState::Closed && Hatch->GetInteractionPrompt(*Hero, Hatch->GetWheelPart()).ToString() == TEXT("БЛОКИРАН"));
-			TestTrue(TEXT("Без наказание"), Before - Countdown->GetRemainingSeconds() < 0.5);
+			TestTrue(TEXT("Без наказание"), Before - Countdown->GetRemainingSeconds() < 2.5);
 			PassTime(Wrapper, ATowerHatch::BlockedTime + 0.2f);
 			TestTrue(TEXT("После пак може да се пробва"), !Hatch->IsShowingBlocked() && Hatch->GetState() == ATowerHatch::EState::Closed);
 			Hatch->HoldValve(10.f);
@@ -168,7 +170,7 @@ bool FTowerHatchTest::RunTest(const FString&)
 			continue;
 		}
 		TestFalse(TEXT("Люк 4 не е блокиран"), Hatch->IsShowingBlocked());
-		PassTime(Wrapper, 1.8f);
+		PassTime(Wrapper, 2.8f);
 		TestTrue(TEXT("Зад него е вентилът"), Hatch->GetState() == ATowerHatch::EState::Valve);
 		Hatch->HoldValve(3.f);
 		TestTrue(TEXT("3 секунди не стигат"), Hatch->GetState() == ATowerHatch::EState::Valve && FMath::IsNearlyEqual(Hatch->GetPressureShare(), 0.6f, 0.01f));
@@ -224,9 +226,11 @@ bool FCapsuleTest::RunTest(const FString&)
 	PassTime(Wrapper, 1.6f);
 	TestTrue(TEXT("Коланите се закопчават"), Capsule->GetStage() == AEscapeCapsule::EStage::Belting);
 	TestTrue(TEXT("Времето още тече"), Countdown->IsRunning());
-	PassTime(Wrapper, 2.2f);
+	PassTime(Wrapper, 3.8f);
 	TestTrue(TEXT("Седи и ръчката е тук"), Capsule->GetStage() == AEscapeCapsule::EStage::Ready && FVector::Dist2D(Hero->GetActorLocation(), Capsule->GetSeatedEyes()) < 2.0);
 	Capsule->Interact(*Hero, Capsule->GetLeverPart());
+	TestTrue(TEXT("Ръчката тръгва, след като ръката я стисне"), Countdown->IsRunning() && Capsule->GetStage() == AEscapeCapsule::EStage::Pulling);
+	PassTime(Wrapper, 1.8f);
 	const double Left = Countdown->GetRemainingSeconds();
 	TestTrue(TEXT("Ръчката спира таймера"), !Countdown->IsRunning() && Capsule->IsLaunched() && !Capsule->IsBitter());
 	TestTrue(TEXT("Загадка 9 е решена"), Capsule->IsSolved() && World->GetSubsystem<UStorySubsystem>()->GetProgress() == 9);
@@ -277,6 +281,7 @@ bool FCapsuleLossTest::RunTest(const FString&)
 		World->GetSubsystem<UCountdownSubsystem>()->AdvanceBy(61.0);
 		TestTrue(TEXT("Загуба"), GameMode->GetPhase() == EGamePhase::Lost && GameMode->GetEnding() == EEnding::Bad);
 		TestFalse(TEXT("Ръчката вече не помага"), Capsule->PullLever());
+		PassTime(Wrapper, 2.f);
 		TestTrue(TEXT("Краят остава лош"), GameMode->GetPhase() == EGamePhase::Lost && !Capsule->IsLaunched());
 		Wrapper.ForwardErrorMessages(this);
 	}

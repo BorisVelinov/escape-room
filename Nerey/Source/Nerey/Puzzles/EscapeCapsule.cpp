@@ -21,6 +21,7 @@
 #include "Nerey.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
+#include "Player/OtherHandComponent.h"
 #include "Player/WristWatchComponent.h"
 #include "Puzzles/HelmConsole.h"
 #include "Puzzles/ShapeParts.h"
@@ -46,8 +47,19 @@ namespace
 	const FVector TerminalPlace(20.0, 108.0, 140.0);
 	const FVector LeverPlace(8.0, 58.0, 88.0);
 
-	constexpr float SitTime = 1.3f;
-	constexpr float BeltTime = 1.8f;
+	constexpr float SitTime = 1.5f;
+	/** Ръцете хващат двата колана, събират ги отпред, катарамата щраква. */
+	constexpr float BeltTime = 3.4f;
+	constexpr float BeltReach = 0.6f;
+	constexpr float BeltClick = 2.1f;
+	/** Къде са дръжките на коланите: закопчани и свободни, за десния. Левият е огледален. */
+	const FVector BeltWorn(27.0, 9.5, 84.0);
+	const FVector BeltFree(4.0, 25.0, 88.0);
+	/** Ако ръката не може да стигне, копчето и ръчката пак тръгват. */
+	constexpr float CapsuleHandWait = 0.9f;
+	constexpr float FingerRest = 0.9f;
+	/** Дръжката на ръчката спрямо оста ѝ (Tools/models/tower.py). */
+	const FVector LeverGripPoint(0.0, 0.0, 23.0);
 	/** „ПРИЕТО. 1“ и кратка тишина, после звукът се връща. */
 	constexpr float AnswerDelay = 0.5f;
 	constexpr float AnswerSilence = 2.f;
@@ -61,6 +73,9 @@ namespace
 
 	const FLinearColor DeepWater(0.0006f, 0.0022f, 0.0026f);
 	const FLinearColor BlueWater(0.035f, 0.22f, 0.36f);
+
+	/** Лицето на копчето пред средата му. */
+	constexpr double ButtonFace = 1.2;
 
 	bool Crossed(float From, float To, float Moment) { return From < Moment && To >= Moment; }
 }
@@ -89,6 +104,13 @@ AEscapeCapsule::AEscapeCapsule()
 	const FRotator Facing = WindowNormal.Rotation();
 	Window = MakePart(TEXT("Window"), RootComponent, WindowPlace - WindowNormal * 5.0, FVector(0.4, WindowSize, WindowSize), Facing);
 	Window->SetCastShadow(false);
+	Glass = MakePart(TEXT("Glass"), RootComponent, WindowPlace + WindowNormal * 2.0, FVector(0.2, WindowSize, WindowSize), Facing);
+	Glass->SetCastShadow(false);
+	Glass->SetStaticMesh(nullptr);
+	Services = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Services"));
+	Services->SetupAttachment(RootComponent);
+	Services->SetMobility(EComponentMobility::Movable);
+	Services->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	const struct { double Across, Up, Length, Turn; } Lines[] = { { 14.0, 10.0, 34.0, 25.0 }, { 3.0, -9.0, 27.0, 70.0 }, { 27.0, 1.0, 22.0, 118.0 }, { 20.0, 27.0, 24.0, -30.0 }, { -8.0, 12.0, 19.0, 160.0 } };
 	for (const auto& Line : Lines)
 	{
@@ -109,13 +131,19 @@ AEscapeCapsule::AEscapeCapsule()
 	LampLight->SetIntensity(0.07f);
 
 	// Четири седалки. Първата е на героя, другите остават празни.
-	const struct { FVector Place; double Yaw; } Chairs[] = { { SeatPlace, 0.0 }, { FVector(-88.0, 74.0, 0.0), -35.0 }, { FVector(-26.0, -86.0, 0.0), 90.0 }, { FVector(-92.0, -92.0, 0.0), 45.0 } };
+	const struct { FVector Place; double Yaw; } Chairs[] = { { SeatPlace, 0.0 }, { FVector(-72.0, 66.0, 0.0), -28.0 }, { FVector(-8.0, -76.0, 0.0), 62.0 }, { FVector(-94.0, -86.0, 0.0), 45.0 } };
 	for (const auto& Chair : Chairs)
 	{
 		const FQuat Turn = FRotator(0.0, Chair.Yaw, 0.0).Quaternion();
 		const int32 Number = Seats.Num() / 2;
 		Seats.Add(MakePart(*FString::Printf(TEXT("Seat%d"), Number), RootComponent, Chair.Place + FVector(0.0, 0.0, 22.0), FVector(42.0, 42.0, 44.0), Turn.Rotator()));
 		Seats.Add(MakePart(*FString::Printf(TEXT("SeatBack%d"), Number), RootComponent, Chair.Place + Turn.RotateVector(FVector(-24.0, 0.0, 84.0)), FVector(8.0, 42.0, 82.0), Turn.Rotator()));
+		if (Number > 0)
+		{
+			UStaticMeshComponent* Loose = MakePart(*FString::Printf(TEXT("LooseBelt%d"), Number), RootComponent, Chair.Place, FVector::OneVector, Turn.Rotator());
+			Loose->SetStaticMesh(nullptr);
+			LooseBelts.Add(Loose);
+		}
 	}
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -123,6 +151,9 @@ AEscapeCapsule::AEscapeCapsule()
 		Belt->SetVisibility(false);
 		Belts.Add(Belt);
 	}
+
+	LeftHold = CreateDefaultSubobject<USceneComponent>(TEXT("LeftHold"));
+	LeftHold->SetupAttachment(RootComponent);
 
 	LeverBox = ShapeParts::Make(*this, TEXT("LeverBox"), RootComponent, LeverPlace - FVector(0.0, 0.0, LeverPlace.Z / 2.0), FVector(20.0, 26.0, LeverPlace.Z));
 	LeverPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeverPivot"));
@@ -136,6 +167,18 @@ AEscapeCapsule::AEscapeCapsule()
 	LeverPlate->Text = LOCTEXT("PlateRelease", "ОТДЕЛЯНЕ");
 	LeverPlate->BackColor = FLinearColor(0.55f, 0.03f, 0.02f);
 	LeverPlate->TextColor = FLinearColor(0.9f, 0.88f, 0.8f);
+
+	const auto MakeLoop = [this](const FName Name)
+	{
+		UAudioComponent* Loop = CreateDefaultSubobject<UAudioComponent>(Name);
+		Loop->SetupAttachment(RootComponent);
+		Loop->bAllowSpatialization = false;
+		Loop->bAutoActivate = false;
+		return Loop;
+	};
+	BreathLoop = MakeLoop(TEXT("BreathLoop"));
+	WaterLoop = MakeLoop(TEXT("WaterLoop"));
+	OceanLoop = MakeLoop(TEXT("OceanLoop"));
 
 	const auto MakeGrip = [this](const FName Name, const FVector& Place, const FVector& Extent)
 	{
@@ -162,7 +205,8 @@ AEscapeCapsule::AEscapeCapsule()
 		Light->SetVisibility(true);
 		Light->SetVolumetricScatteringIntensity(0.2f);
 	}
-	RoomLight->SetSourceRadius(10.f);
+	RoomLight->SetSourceRadius(3.f);
+	RoomLight->SetSpecularScale(0.3f);
 	RedLight->SetIntensity(0.f);
 	WindowLight->SetSpecularScale(0.2f);
 }
@@ -280,7 +324,15 @@ void AEscapeCapsule::Interact(ANereyCharacter& Player, UPrimitiveComponent* Part
 		PullLever();
 		return;
 	}
-	Super::Interact(Player, Part);
+	if (const int32 Button = Buttons.IndexOfByKey(Part); Button != INDEX_NONE && CanType() && !IsAccepted() && !IsShowingError())
+	{
+		if (PressQueue.IsEmpty())
+		{
+			PressTime = 0.f;
+			Player.GetOtherHand()->Press(Buttons[Button], ButtonFace);
+		}
+		PressQueue.Add(Button);
+	}
 }
 
 void AEscapeCapsule::SetStage(EStage NewStage)
@@ -291,7 +343,7 @@ void AEscapeCapsule::SetStage(EStage NewStage)
 	Grips[1]->SetCollisionEnabled(Stage == EStage::Ready ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 	for (UStaticMeshComponent* Belt : Belts)
 	{
-		Belt->SetVisibility(Stage >= EStage::Belting);
+		Belt->SetVisibility(Stage >= EStage::Sitting);
 	}
 	// Ръчката излиза чак когато коланите са закопчани.
 	Lever->SetVisibility(Stage >= EStage::Ready);
@@ -346,19 +398,125 @@ void AEscapeCapsule::UpdateSeat(float DeltaTime)
 	}
 	else if (Stage == EStage::Belting && StageTime >= BeltTime)
 	{
-		Play(BeltSound, 0.8f, 0.85f);
 		SetStage(EStage::Ready);
 	}
-	// Коланите идват от раменете и се кръстосват отпред.
-	const float Share = Stage == EStage::Belting ? FMath::SmoothStep(0.f, 1.f, StageTime / (BeltTime * 0.7f)) : 1.f;
+	// Коланите идват от раменете: първо ръцете ги хващат, после ги събират отпред.
+	const float Share = Stage == EStage::Belting ? FMath::SmoothStep(BeltReach, BeltClick, StageTime) : Stage < EStage::Belting ? 0.f : 1.f;
 	for (int32 Side = 0; Side < Belts.Num(); ++Side)
 	{
-		const double Way = Side ? 1.0 : -1.0;
-		const FVector Worn = SeatPlace + FVector(17.0, Way * 7.0, SeatedEyes - 47.0), Free = SeatPlace + FVector(-14.0, Way * 24.0, SeatedEyes - 40.0);
-		Belts[Side]->SetRelativeLocationAndRotation(FMath::Lerp(Free, Worn, Share), FRotator(-12.0 * Share, 0.0, Way * 14.0 * Share));
+		const FVector Mirror(1.0, Side ? 1.0 : -1.0, 1.0);
+		// Дъга напред, за да не минат през гърдите.
+		const FVector Place = FMath::Lerp(BeltFree, BeltWorn, Share) + FVector(7.0, 0.0, 0.0) * FMath::Sin(Share * UE_PI);
+		Belts[Side]->SetRelativeLocationAndRotation(SeatPlace + Place * Mirror, FRotator(0.0, (Side ? 1.0 : -1.0) * -34.0 * (1.f - Share), 0.0));
 	}
-	LeverShown = FMath::FInterpConstantTo(LeverShown, IsLaunched() ? 1.f : 0.f, DeltaTime, 3.5f);
-	LeverPivot->SetRelativeRotation(FRotator(55.0 * LeverShown, 0.0, 0.0));
+	LeftHold->SetRelativeLocationAndRotation(Belts[0]->GetRelativeLocation(), Belts[0]->GetRelativeRotation() + FRotator(0.0, 180.0, 0.0));
+	if (Stage == EStage::Belting && !bBuckled && StageTime >= BeltClick)
+	{
+		bBuckled = true;
+		Play(BuckleSound);
+	}
+	if (Stage == EStage::Pulling)
+	{
+		const UOtherHandComponent* Hand = Hero ? Hero->GetOtherHand() : nullptr;
+		if ((Hand && Hand->IsHolding(LeverPivot)) || StageTime >= CapsuleHandWait || LeverShown > 0.f)
+		{
+			if (LeverShown <= 0.f)
+			{
+				Play(LeverSound);
+			}
+			LeverShown = FMath::FInterpConstantTo(LeverShown, 1.f, DeltaTime, 2.4f);
+			if (LeverShown >= 1.f && GetWorld()->GetSubsystem<UCountdownSubsystem>()->GetRemainingSeconds() > 0.0)
+			{
+				// Първо записът и времената, после таймерът спира.
+				ReportResult(EPuzzleResult::Solved);
+				Launch();
+			}
+		}
+	}
+	UpdateHands();
+	LeverPivot->SetRelativeRotation(FRotator(55.0 * FMath::SmoothStep(0.f, 1.f, LeverShown), 0.0, 0.0));
+}
+
+void AEscapeCapsule::UpdateHands()
+{
+	ANereyCharacter* Hero = GetHero();
+	if (!Hero || Stage < EStage::Belting)
+	{
+		return;
+	}
+	UWristWatchComponent* Left = Hero->GetWatch();
+	UOtherHandComponent* Right = Hero->GetOtherHand();
+	// Стискат коланите при откачането, при ударната вълна и при изскачането.
+	const bool bTight = IsLaunched() && ((Time > 0.4f && Time < FT::Clear + 5.f) || (Time > FT::Flash + 0.5f && Time < FT::Shock + 6.f) || (Time > FT::Breach - 5.f && Time < FT::Calm));
+	const bool bBelting = Stage == EStage::Belting && StageTime < BeltClick + 0.9f;
+	if (Stage == EStage::Pulling)
+	{
+		Right->Grab(LeverPivot, LeverGripPoint);
+	}
+	else if (bTight || bBelting)
+	{
+		Right->Grab(Belts[1], FVector::ZeroVector);
+	}
+	else
+	{
+		Right->Release();
+	}
+	if ((bTight || bBelting) && !Left->IsRaised())
+	{
+		Left->Grab(LeftHold, FVector::ZeroVector);
+	}
+	else if (Left->IsReaching())
+	{
+		Left->Release();
+	}
+}
+
+void AEscapeCapsule::UpdateFinger(float DeltaTime)
+{
+	ANereyCharacter* Hero = User.Get();
+	if (!Hero || Stage != EStage::Waiting)
+	{
+		return;
+	}
+	PressTime += DeltaTime;
+	UOtherHandComponent* Finger = Hero->GetOtherHand();
+	if (PressQueue.IsEmpty())
+	{
+		if (PressTime > FingerRest && Finger->IsBusy())
+		{
+			Finger->Release();
+		}
+		return;
+	}
+	if (Finger->IsPressing(Buttons[PressQueue[0]]) || PressTime >= CapsuleHandWait)
+	{
+		PressButton(PressQueue[0]);
+		PressQueue.RemoveAt(0);
+		PressTime = 0.f;
+		if (!PressQueue.IsEmpty())
+		{
+			Finger->Press(Buttons[PressQueue[0]], ButtonFace);
+		}
+	}
+}
+
+void AEscapeCapsule::UpdateLoops(float DeltaTime)
+{
+	const auto Move = [DeltaTime](UAudioComponent& Loop, float& Shown, float Wanted, float Speed)
+	{
+		Shown = FMath::FInterpConstantTo(Shown, Wanted, DeltaTime, Speed);
+		if (Loop.GetSound() && (Shown > 0.f) != Loop.IsPlaying())
+		{
+			Shown > 0.f ? Loop.Play() : Loop.Stop();
+		}
+		Loop.SetVolumeMultiplier(FMath::Max(Shown, 0.001f));
+	};
+	const bool bOut = IsLaunched();
+	const bool bEnding = Stage == EStage::Finished;
+	// Дишането се чува най-ясно в тишината, а след изскачането утихва.
+	Move(*BreathLoop, BreathShown, !bOut || Time > FT::Calm ? 0.f : Time > FT::Dark - 4.f && Time < FT::Flash ? 0.85f : Time > FT::Clear ? 0.45f : 0.2f, 0.35f);
+	Move(*WaterLoop, WaterShown, !bOut || Time < FT::Boost || Time >= FT::Breach ? 0.f : Time < FT::Clear + 3.f ? 1.f : Time < FT::Rise ? 0.28f : 0.7f, Time >= FT::Breach ? 2.f : 0.5f);
+	Move(*OceanLoop, OceanShown, bOut && Time >= FT::Breach + 0.3f ? (bEnding ? 0.6f : 0.9f) : 0.f, 0.7f);
 }
 
 bool AEscapeCapsule::PullLever()
@@ -368,10 +526,7 @@ bool AEscapeCapsule::PullLever()
 	{
 		return false;
 	}
-	Play(LeverSound);
-	// Първо записът и времената, после таймерът спира.
-	ReportResult(EPuzzleResult::Solved);
-	Launch();
+	SetStage(EStage::Pulling);
 	return true;
 }
 
@@ -387,10 +542,6 @@ void AEscapeCapsule::Launch()
 	SilenceSubmarine();
 	// Зелената лампа на терминала пречи на тъмното.
 	LampLight->SetVisibility(false);
-	if (Sea)
-	{
-		Sea->OpenTower();
-	}
 	if (ANereyCharacter* Hero = GetHero())
 	{
 		Hero->SetCinematic(true);
@@ -460,14 +611,15 @@ void AEscapeCapsule::UpdateEvents(float From, float To)
 	{
 		if (Crossed(From, To, FT::FirstClamp + FT::ClampStep * Clamp))
 		{
-			Play(ClampSound, 1.f, 0.72f - 0.04f * Clamp);
+			Play(ClampSound, 1.f, 1.f - 0.05f * Clamp);
 			Shake(0.9f);
 			Say(FText::Format(LOCTEXT("SayClamp", "[Скоба {0} се откача]"), Clamp + 1), 0.9f);
 		}
 	}
 	if (Crossed(From, To, FT::Boost))
 	{
-		Play(BoostSound, 1.f, 0.8f);
+		Play(BoostSound);
+		Play(BubbleSound);
 		Shake(5.f);
 		Say(LOCTEXT("SayBoost", "[Тласък. Капсулата излита от кулата]"), 3.f);
 	}
@@ -491,8 +643,8 @@ void AEscapeCapsule::UpdateEvents(float From, float To)
 	}
 	if (Crossed(From, To, FT::Shock))
 	{
-		Play(ShockSound, 1.f, 0.7f);
-		Play(CrackSound, 0.8f, 1.6f);
+		Play(ShockSound);
+		Play(CrackSound, 0.9f);
 		Shake(6.f);
 		FlickerTime = 3.5f;
 		for (UStaticMeshComponent* Crack : Cracks)
@@ -503,14 +655,14 @@ void AEscapeCapsule::UpdateEvents(float From, float To)
 	}
 	if (IsBitter() && Crossed(From, To, FT::SecondShock))
 	{
-		Play(ShockSound, 1.f, 0.42f);
+		Play(SecondShockSound);
 		Shake(5.f);
 		FlickerTime = 2.f;
 		Say(LOCTEXT("SaySecond", "[Втори, по-глух тътен. Ракетите]"), 4.f);
 	}
 	if (Crossed(From, To, FT::Breach))
 	{
-		Play(SplashSound, 1.f, 0.9f);
+		Play(SplashSound);
 		Shake(2.5f);
 		Say(LOCTEXT("SayBreach", "[Капсулата изскача на повърхността]"), 3.f);
 		if (UNereyUserSettings& Settings = UNereyUserSettings::Get(); !Settings.bEscapeSeen)
@@ -530,7 +682,7 @@ void AEscapeCapsule::UpdateEvents(float From, float To)
 		}
 		else
 		{
-			Play(RadioSound, 0.7f);
+			Play(RadioSound);
 			Say(LOCTEXT("SayRadio", "Радио: „СИГНАЛЪТ Е ПРИЕТ. ПОМОЩТА ИДВА“"), 5.5f);
 		}
 	}
@@ -579,7 +731,7 @@ void AEscapeCapsule::UpdateLaunch(float DeltaTime)
 		{
 			// Щракванията са неравномерни, както при истински прибор.
 			TickTime = -FMath::Loge(FMath::FRandRange(0.05f, 1.f)) / FT::GetTickRate(Time);
-			Play(TickSound, 0.35f, FMath::FRandRange(1.7f, 1.9f));
+			Play(TickSound, FMath::FRandRange(0.5f, 0.8f), FMath::FRandRange(0.95f, 1.05f));
 		}
 	}
 }
@@ -613,7 +765,9 @@ void AEscapeCapsule::UpdateWindow()
 			const double Settle = 1.0 + 2.5 * FMath::Exp(-(Time - FT::Breach) / 2.2);
 			const FRotator Turn(FloatPitch + (2.2 * FMath::Sin(Time * 0.9) + 0.8 * FMath::Sin(Time * 1.7)) * Sway * Settle, 0.0, 2.6 * FMath::Sin(Time * 0.7 + 1.0) * Sway * Settle);
 			const FVector Place(0.0, 0.0, FloatEyes - SeatedEyes + 9.0 * FMath::Sin(Time * 0.8) * Sway * Settle);
-			Sea->WatchFrom(Plain * FTransform(Turn, Place), Angle, Size, Surface);
+			const FTransform View = Plain * FTransform(Turn, Place);
+			Surface->SetEyes(View.GetLocation().Z / 100.0);
+			Sea->WatchFrom(View, Angle, Size, Surface);
 		}
 		else if (!bAfloat && !bDeep)
 		{
@@ -629,10 +783,14 @@ void AEscapeCapsule::UpdateWindow()
 	WindowLook->SetScalarParameterValue(TEXT("Scene"), bLive && !bDeep ? 1.f : 0.f);
 	WindowLook->SetScalarParameterValue(TEXT("Air"), bAfloat ? 1.f : 0.f);
 	WindowLook->SetScalarParameterValue(TEXT("Foam"), IsLaunched() ? FT::GetFoam(Time) : 0.f);
-	WindowLook->SetScalarParameterValue(TEXT("Runoff"), IsLaunched() ? FT::GetRunoff(Time) : 0.f);
+	const float Runoff = IsLaunched() ? FT::GetRunoff(Time) : 0.f;
+	WindowLook->SetScalarParameterValue(TEXT("Runoff"), Runoff);
+	// После водата се стече, но дребните капки остават.
+	WindowLook->SetScalarParameterValue(TEXT("Wet"), bAfloat && IsLaunched() ? FMath::Lerp(0.34f, 0.95f, Runoff) : 0.f);
+	WindowLook->SetScalarParameterValue(TEXT("Day"), IsLaunched() && !bAfloat ? Day : 0.f);
 	WindowLook->SetScalarParameterValue(TEXT("Blast"), IsLaunched() ? FT::GetBlast(Time, IsBitter()) * Calm : 0.f);
 	// Окото свиква: отблизо прожекторите са силни, а от 40 метра едва се виждат.
-	WindowLook->SetScalarParameterValue(TEXT("Exposure"), FMath::GetMappedRangeValueClamped(FVector2D(18.0, 45.0), FVector2D(0.5, 6.0), FT::GetDistance(Time)) * (1.f - FMath::SmoothStep(FT::Dark - 1.f, FT::Dark + 3.f, Time)));
+	WindowLook->SetScalarParameterValue(TEXT("Exposure"), FMath::GetMappedRangeValueClamped(FVector2D(20.0, 46.0), FVector2D(0.24, 6.0), FT::GetDistance(Time)) * (1.f - FMath::SmoothStep(FT::Dark - 1.f, FT::Dark + 3.f, Time)));
 	WindowLook->SetVectorParameterValue(TEXT("Water"), FMath::Lerp(DeepWater, BlueWater, Day));
 }
 
@@ -667,7 +825,9 @@ void AEscapeCapsule::Tick(float DeltaTime)
 			Launch();
 		}
 	}
+	UpdateFinger(DeltaTime);
 	UpdateSeat(DeltaTime);
+	UpdateLoops(DeltaTime);
 	if (IsLaunched())
 	{
 		UpdateLaunch(DeltaTime);

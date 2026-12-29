@@ -46,8 +46,6 @@ public:
 	void WatchFrom(const FTransform& Eyes, float Angle, const FIntPoint& Size, ASeaSurface* Surface);
 	/** 0 до 1: колко силно прожекторите осветяват корпуса. Самите лампи остават светли. */
 	void DimHull(float Share);
-	/** Люкът на кулата е отворен: капсулата е излязла. */
-	void OpenTower();
 	UTextureRenderTarget2D* GetWindowPicture() const { return WindowPicture; }
 
 	void SetCamera(EOuterCamera Camera) { Shown = Camera; }
@@ -150,9 +148,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Escape")
 	TArray<TObjectPtr<UStaticMeshComponent>> HullLamps;
 
-	/** Тъмният отвор на кулата и отвореният му капак. */
+	/** Отвореният люк на кулата, парапетите, люковете и шевовете: виждат се само от капсулата. */
 	UPROPERTY(VisibleAnywhere, Category = "Escape")
-	TArray<TObjectPtr<UStaticMeshComponent>> TowerHatch;
+	TObjectPtr<UStaticMeshComponent> Detail;
+
+	/** Червената светлина от празното гнездо на капсулата. */
+	UPROPERTY(VisibleAnywhere, Category = "Escape")
+	TObjectPtr<UPointLightComponent> MouthLight;
 
 	/** Слаба лампа до самите шахти. */
 	UPROPERTY(VisibleAnywhere, Category = "Camera")

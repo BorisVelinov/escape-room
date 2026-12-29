@@ -311,9 +311,17 @@ void ANereyPlayerController::StartEnding(bool bProof)
 		{
 			// Стените треперят до самия проблясък, после не се чува нищо.
 			Hero->Shake(UEndingWidget::BlastDelay * 2.f);
-			UGameplayStatics::PlaySound2D(this, BlastSound, 1.f, 0.6f);
-			GetWorldTimerManager().SetTimer(EndingTimer, FTimerDelegate::CreateWeakLambda(this, [this] { FadeWorldSounds(GetWorld(), 1.5f); }), UEndingWidget::BlastDelay + 0.6f, false);
+			UGameplayStatics::PlaySound2D(this, BlastSound);
+			GetWorldTimerManager().SetTimer(EndingTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+			{
+				FadeWorldSounds(GetWorld(), 1.5f);
+				UGameplayStatics::PlaySound2D(this, EndingMusic);
+			}), UEndingWidget::BlastDelay + 1.6f, false);
 		}
+	}
+	if (Info.Ending != EEnding::Bad)
+	{
+		UGameplayStatics::PlaySound2D(this, EndingMusic);
 	}
 	Ending = CreateWidget<UEndingWidget>(this, EndingClass);
 	Ending->OnFinished.BindUObject(this, &ANereyPlayerController::ReturnToMenu);
