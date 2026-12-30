@@ -419,7 +419,7 @@ def escape():
     save("S_Escape_Tick", fade(band(np.pad(noise.standard_normal(n) * np.exp(-np.arange(n) / RATE * 900), (0, 1200)), 1300, 9000), 0.0002, 0.01), 0.8)
     static = tape("COMStatic", 3, 9.2)
     tones = np.concatenate([np.sin(2 * np.pi * f * np.arange(int(d * RATE)) / RATE) * np.hanning(int(d * RATE)) ** 0.2 for f, d in ((980, 0.12), (1240, 0.12), (980, 0.2))])
-    save("S_Escape_Radio", fade(mix((0, 0.5 * click), (0.03, 0.5 * level(shape(band(static, 350, 3800), (0, 0.1, 5.4, 6.2), (0, 1, 0.8, 0)))), (0.7, 0.22 * tones), (5.2, 0.4 * click)), 0.002, 0.2), 0.6)
+    save("S_Escape_Radio", fade(mix((0, 0.5 * click), (0.03, 0.5 * level(shape(band(static, 350, 3800), (0, 0.1, 1.1, 1.4, 4.9, 5.2, 6.2), (0, 1, 1, 0.3, 0.3, 0.9, 0)))), (0.7, 0.22 * tones), (5.2, 0.4 * click)), 0.002, 0.2), 0.6)
 
     # Тихото пиано на края: приглушено, с дълго начало, за да влезе изпод вълните.
     data, rate = sf.read(TAPES / "emotional_piano_solo.ogg", always_2d=True)

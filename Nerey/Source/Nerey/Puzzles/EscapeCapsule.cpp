@@ -513,10 +513,12 @@ void AEscapeCapsule::UpdateLoops(float DeltaTime)
 	};
 	const bool bOut = IsLaunched();
 	const bool bEnding = Stage == EStage::Finished;
+	// Океанът отстъпва, докато радиото говори.
+	const bool bRadio = !IsBitter() && Time > FT::Voice - 0.4f && Time < FT::Speech + 4.2f;
 	// Дишането се чува най-ясно в тишината, а след изскачането утихва.
 	Move(*BreathLoop, BreathShown, !bOut || Time > FT::Calm ? 0.f : Time > FT::Dark - 4.f && Time < FT::Flash ? 0.85f : Time > FT::Clear ? 0.45f : 0.2f, 0.35f);
 	Move(*WaterLoop, WaterShown, !bOut || Time < FT::Boost || Time >= FT::Breach ? 0.f : Time < FT::Clear + 3.f ? 1.f : Time < FT::Rise ? 0.28f : 0.7f, Time >= FT::Breach ? 2.f : 0.5f);
-	Move(*OceanLoop, OceanShown, bOut && Time >= FT::Breach + 0.3f ? (bEnding ? 0.6f : 0.9f) : 0.f, 0.7f);
+	Move(*OceanLoop, OceanShown, !bOut || Time < FT::Breach + 0.3f ? 0.f : bRadio ? 0.3f : bEnding ? 0.6f : 0.9f, 0.7f);
 }
 
 bool AEscapeCapsule::PullLever()
@@ -682,9 +684,14 @@ void AEscapeCapsule::UpdateEvents(float From, float To)
 		}
 		else
 		{
-			Play(RadioSound);
-			Say(LOCTEXT("SayRadio", "Радио: „СИГНАЛЪТ Е ПРИЕТ. ПОМОЩТА ИДВА“"), 5.5f);
+			UGameplayStatics::PlaySound2D(this, RadioSound);
+			Say(LOCTEXT("SayStatic", "[Радиото оживява]"), 3.f);
 		}
+	}
+	if (!IsBitter() && Crossed(From, To, FT::Speech))
+	{
+		UGameplayStatics::PlaySound2D(this, VoiceSound, 1.7f);
+		Say(LOCTEXT("SayRadio", "Радио: „СИГНАЛЪТ Е ПРИЕТ. ПОМОЩТА ИДВА“"), 4.4f);
 	}
 	if (Crossed(From, To, FT::Ending) && Stage == EStage::Launched)
 	{

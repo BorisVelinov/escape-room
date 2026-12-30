@@ -108,6 +108,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> RadioSound;
 
+	/** „Сигналът е приет! Помощта идва.“ Прави го Tools/make_voice.py. */
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> VoiceSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> TickSound;
 

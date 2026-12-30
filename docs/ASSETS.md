@@ -142,7 +142,7 @@
 ## Глас на капитана: Piper
 | Ресурс | Къде се ползва | Лиценз |
 |---|---|---|
-| Български глас [dimitar (medium)](https://huggingface.co/rhasspy/piper-voices/tree/main/bg/bg_BG/dimitar/medium) | репликите в двата записа: S_Captain_1, S_Captain_2 и S_Captain_B_1 до 7 | обучен със записи CC0 върху основен модел, също със записи CC0 (по MODEL_CARD) |
+| Български глас [dimitar (medium)](https://huggingface.co/rhasspy/piper-voices/tree/main/bg/bg_BG/dimitar/medium) | репликите в двата записа: S_Captain_1, S_Captain_2 и S_Captain_B_1 до 7, и отговорът по радиото при добрия край: S_Radio_Voice | обучен със записи CC0 върху основен модел, също със записи CC0 (по MODEL_CARD) |
 | Програмата [piper-tts](https://github.com/OHF-Voice/piper1-gpl) | само прави звука, не влиза в играта | GPL 3.0 |
 
 Гласът е избран от автора на 26.12.2026. Това е синтезиран глас, не запис на човек.

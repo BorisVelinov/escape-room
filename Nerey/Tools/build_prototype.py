@@ -1196,7 +1196,7 @@ LOOPS = {"S_Steam": 1.0, "S_Alarm": 0.35, "S_Rumble": 1.0, "S_Hum": 1.0, "S_Cloc
 # Чуват се през целия корпус: капаците, въздухът, ударът и скърцането на загадка 7.
 WHOLE_HULL = ("S_Ballast_Hatch", "S_Ballast_Air", "S_Ballast_Impact", "S_Ballast_Creak", "S_Ballast_Emergency", "S_Helm_Hit")
 NEAR = ("S_Clock", "S_Drip", "S_Radio_Idle")
-FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro", "S_End_Music", "S_Escape_Radio")
+FLAT = ("S_Step", "S_Soft", "S_Switch", "S_Intro", "S_End_Music", "S_Escape_Radio", "S_Radio_Voice")
 
 
 def build_sounds():
@@ -2017,7 +2017,7 @@ def build_tower_blueprints():
         "proof_items": [asset("Items/DA_Logbook"), asset("Items/DA_Telegram")], "button_sound": asset("Audio/S_Terminal_Key"), "wrong_sound": asset("Audio/S_Wrong"), "open_sound": asset("Audio/S_Terminal_Ok"),
         "belt_sound": asset("Audio/S_Escape_Belt"), "buckle_sound": asset("Audio/S_Escape_Buckle"), "lever_sound": asset("Audio/S_Helm_Lock"), "clamp_sound": asset("Audio/S_Escape_Clamp"), "boost_sound": asset("Audio/S_Escape_Boost"),
         "bubble_sound": asset("Audio/S_Escape_Bubbles"), "shock_sound": asset("Audio/S_Escape_Shock"), "second_shock_sound": asset("Audio/S_Escape_Shock_2"), "crack_sound": asset("Audio/S_Escape_Crack"),
-        "splash_sound": asset("Audio/S_Escape_Splash"), "radio_sound": asset("Audio/S_Escape_Radio"), "tick_sound": asset("Audio/S_Escape_Tick"), "creak_sounds": sounds("S_Creak")})
+        "splash_sound": asset("Audio/S_Escape_Splash"), "radio_sound": asset("Audio/S_Escape_Radio"), "voice_sound": asset("Audio/S_Radio_Voice"), "tick_sound": asset("Audio/S_Escape_Tick"), "creak_sounds": sounds("S_Creak")})
     for loop, name in (("breath_loop", "Breath"), ("water_loop", "Water"), ("ocean_loop", "Ocean")):
         cdo.get_editor_property(loop).set_editor_property("sound", asset(f"Audio/S_Escape_{name}"))
     cdo.get_editor_property("shell").set_static_mesh(asset("Models/SM_Capsule_Shell"))

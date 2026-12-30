@@ -35,6 +35,8 @@ struct NEREY_API FEscapeTimeline
 	static constexpr float Calm = 76.f;
 	/** Радиото или дозиметърът, после думите за края. */
 	static constexpr float Voice = 78.f;
+	/** Гласът идва след сигнала от радиото. */
+	static constexpr float Speech = Voice + 1.35f;
 	static constexpr float Ending = 84.f;
 
 	/** Накъде от пода на капсулата е средата на илюминатора, гледана от седалката: толкова градуса надолу. */

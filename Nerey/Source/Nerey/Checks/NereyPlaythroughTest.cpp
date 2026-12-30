@@ -2094,7 +2094,8 @@ private:
 		ShootLaunch(T::SecondFlash + 0.6f, TEXT("g12_second"));
 		ShootLaunch(T::Breach - 4.f, TEXT("g13_blue"));
 		ShootLaunch(T::Breach + 1.6f, TEXT("g14_breach"));
-		ShootLaunch(T::Voice + 1.5f, TEXT("g15_dawn"));
+		ShootLaunch(T::Speech + 1.f, TEXT("g15_dawn"));
+		Check(TEXT("При добрия край радиото отговаря"), [] { return GetCapsule()->IsBitter() || GetHero()->GetSubtitle().ToString().Contains(TEXT("СИГНАЛЪТ Е ПРИЕТ. ПОМОЩТА ИДВА")); });
 	}
 
 	/** Думите, резултатът и авторите. Накрая е главното меню. */
@@ -2168,6 +2169,8 @@ private:
 		WatchLaunch();
 		CheckEnding(TEXT("добър"), { TEXT("Войната не започна"), TEXT("Доказателствата са у теб") }, TEXT("h1_good"));
 		StopRecording(TEXT("Escape"));
+		// Файлът се пише на друга нишка: да не го прекъсне затварянето на играта.
+		Wait(5.0);
 		ForgetSeen();
 	}
 

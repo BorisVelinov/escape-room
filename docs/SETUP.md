@@ -317,6 +317,15 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Снимки за автора | `Nerey/Saved/Screenshots/Капсула`, не са в Git |
 | Не е проверено | игра от човек, капсулата и краищата в самия Shipping, другите нива на графиката в тези сцени, екран, различен от 16:9, друг компютър |
 
+Гласът по радиото (30.12.2026):
+| Какво | Проверка |
+|---|---|
+| Тестове | шестте `Nerey.Puzzle9` през Unreal и `Nerey.Capsule` в билд Development. Веднъж `Nerey.Capsule` падна на вентила, защото истинската мишка беше мръдната |
+| Звук в играта | гласът е с 13 dB над вълните и шума, без претоварване. Програма за разпознаване на реч чува „Сигналът е приет. Помощта идва.“ в чистия запис, а в играта бърка „приет“. Не е слушан от човек |
+| Скорост | изстрелването 104 FPS средно, 78 за най-бавния 1%, с `r.VSync 0`. Без него излизат 58: ограничава екранът |
+| Билд Shipping | `check_launch.py`: 0 замръзвания от 6 |
+| Записи | от билда от 29.12.2026, 18:46 нататък остават годни: нивото не е сменено |
+
 ### Място в Git LFS
 Безплатният лимит на GitHub е 10 GB място и 10 GB трафик на месец ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
 | Какво | Колко |
@@ -334,7 +343,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 29.12.2026, 18:46). Не иска Unreal:
+Пускане на играта (най-новият билд, 30.12.2026, 20:56). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -609,7 +618,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\plan_signs.py "C:\Pr
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="$PWD\Nerey\Nerey.uproject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -prereqs -archive -archivedirectory="$PWD\Builds\Shipping"
 ```
-Деветте загадки и краищата са в билда Shipping от 29.12.2026, 18:46. Пускане:
+Деветте загадки и краищата са в билда Shipping от 30.12.2026, 20:56. Пускане:
 ```powershell
 & "$PWD\Builds\Shipping\Windows\Nerey.exe"
 ```
