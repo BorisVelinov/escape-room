@@ -4,6 +4,7 @@
 #include "Player/HandSway.h"
 #include "HeldItemComponent.generated.h"
 
+class UArmRigComponent;
 class UItemDefinition;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -47,7 +48,9 @@ public:
 	float GetTwist() const { return ShownTilt.X; }
 
 	UStaticMeshComponent* GetItemPart() const { return ItemPart; }
-	UStaticMeshComponent* GetArmPart() const { return ArmPart; }
+	/** Ръката, която държи предмета: новата с кости или старият твърд модел. */
+	const UPrimitiveComponent* GetArmPart() const;
+	const UArmRigComponent* GetGlove() const { return Glove; }
 
 	/** Предметите, които вече са били в ръката: бележката към тях се показва само първия път. */
 	TArray<FSoftObjectPath> HeldBefore;
@@ -85,6 +88,7 @@ private:
 	UStaticMeshComponent* MakePart(bool bItem);
 	UPointLightComponent* MakeLight();
 	void SetItem(UItemDefinition* Item);
+	void ShowParts(bool bShow);
 	void UpdatePose(float DeltaTime);
 	/** Свободна ли е дясната ръка: часовникът, лостовете и екраните са с предимство. */
 	bool IsFree() const;
@@ -100,6 +104,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ArmPart;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UArmRigComponent> Glove;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> EyeLight;

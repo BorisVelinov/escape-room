@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/DataAsset.h"
+#include "Player/ArmRigComponent.h"
 #include "ItemDefinition.generated.h"
 
 class UMaterialInterface;
@@ -16,6 +17,10 @@ struct FHoldPose
 	/** Ръката в позата за този предмет, с нула в средата му. Празно: предметът не се държи. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
 	TObjectPtr<UStaticMesh> Arm;
+
+	/** Новата ръка с ръкавица: позата на пръстите. Rest: ползва се старият модел Arm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
+	EHandPose Hand = EHandPose::Rest;
 
 	/** Докато героят ходи с него. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")

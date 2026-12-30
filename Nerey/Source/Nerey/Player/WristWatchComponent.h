@@ -5,7 +5,9 @@
 #include "Player/HandSway.h"
 #include "WristWatchComponent.generated.h"
 
+class UArmRigComponent;
 class UPointLightComponent;
+class USkeletalMesh;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTextBlock;
@@ -102,6 +104,10 @@ public:
 	UStaticMesh* GetGripSleeve() const { return GripSleeve; }
 	UStaticMesh* GetPointHand() const { return PointHand; }
 
+	/** Новата ръка с ръкавица и кости. Същият модел, обърнат огледално, е и дясната. */
+	USkeletalMesh* GetGloveMesh() const { return GloveMesh; }
+	UArmRigComponent* GetGlove() const { return Glove; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -117,7 +123,7 @@ protected:
 
 	/** Спрямо камерата. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FVector RaisedLocation = FVector(30.5, -0.4, -0.2);
+	FVector RaisedLocation = FVector(34.5, -5.0, -0.6);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	FVector LoweredLocation = FVector(19.0, -21.0, -33.0);
@@ -125,18 +131,30 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	float GlowIntensity = 0.010f;
 
+	/** Мекият отблясък от екрана върху ръкавицата и ръкава: колкото да личи формата им на червена светлина. */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	float GloveGlowIntensity = 0.036f;
+
 	/** Естествен наклон на ръката пред очите. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	FRotator RaisedRotation = FRotator(3.0, -5.0, -10.0);
+	FRotator RaisedRotation = FRotator(3.0, -11.0, -9.0);
 
 	/**
 	 * Ръката е смалена и приближена към окото със същото число: на екрана изглежда еднакво,
 	 * но цялата се побира пред играча и не може да мине през стена.
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	float ViewShare = 0.72f;
+	float ViewShare = 0.62f;
 
-	/** Ръката и корпусът на часовника. Нулата им е средата на екрана. */
+	/** Ръката с ръкавица, която показва часовника. */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<USkeletalMesh> GloveMesh;
+
+	/** Същият часовник с каишка по мярката на новата китка. */
+	UPROPERTY(EditDefaultsOnly, Category = "Watch")
+	TObjectPtr<UStaticMesh> GloveWatch;
+
+	/** Старата ръка и часовникът ѝ. Виждат се само при лостовете, докато и те минат към новата. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	TArray<TObjectPtr<UStaticMesh>> Parts;
 
@@ -156,6 +174,15 @@ private:
 	/** Едно парче от ръката. bLit: огрява го екранът на часовника. */
 	UStaticMeshComponent* MakePart(UStaticMesh* Mesh, bool bLit);
 	void UpdateGrip(float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UArmRigComponent> Glove;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> GloveWatchPart;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> OldParts;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ArmPart;
@@ -181,6 +208,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> CaseGlow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> GloveGlow;
 
 	UPointLightComponent* MakeGlow(float Intensity);
 	void UpdatePose(float DeltaTime);

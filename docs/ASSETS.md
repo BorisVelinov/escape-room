@@ -16,12 +16,12 @@
 | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) | прах, мръсотия, мокри петна |
 | [metal_plate](https://polyhaven.com/a/metal_plate) | под |
 | [scuffed_cement](https://polyhaven.com/a/scuffed_cement) | гума, керамика, бакелит |
-| [denim_fabric_05](https://polyhaven.com/a/denim_fabric_05) | тъканта на ръкава под камуфлажа, дрехите на помощник-капитана |
+| [denim_fabric_05](https://polyhaven.com/a/denim_fabric_05) | тъканта на ръкава под камуфлажа, ситният релеф на ръкавиците, дрехите на помощник-капитана |
 | [walnut_veneer](https://polyhaven.com/a/walnut_veneer) | ламперия и вратички в каютата |
 | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | тъмно дърво: бюро, легло, рамки |
 | [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | одеяло, завеса, килимче, плат в сейфа |
 | [cotton_jersey](https://polyhaven.com/a/cotton_jersey) | чаршаф, възглавница, кърпа, хартия |
-| [brown_leather](https://polyhaven.com/a/brown_leather) | пейки, подложка на бюрото, дневник, книги |
+| [brown_leather](https://polyhaven.com/a/brown_leather) | пейки, подложка на бюрото, дневник, книги, зърното на кожата по дланта на ръкавиците |
 | [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) | камъните на дъното пред външните камери |
 | [rock_face_03](https://polyhaven.com/a/rock_face_03) | скалите от двете страни на каналите (загадка 8) |
 
@@ -44,6 +44,15 @@
 |---|---|
 | [Human Base Meshes 1.4.1](https://www.blender.org/download/demo-files/), модел „Hand - Realistic“ (Dan Ulrich) | формата на лявата китка, на ръката върху лостовете и на дясната ръка с телефона. Лицензът CC0 е записан в самия файл (README) |
 | Същият пакет, модел „GEO-body_male_realistic“ | тялото на помощник-капитана, почти цялото е под одеяло |
+
+## Ръкавиците: Sketchfab, CC BY 4.0
+| Ресурс | Автор | Лиценз | Къде се ползва |
+|---|---|---|---|
+| [military glove](https://sketchfab.com/3d-models/military-glove-d1a4dee1c8594dfea92f8afe35692c13) | [alixor22](https://sketchfab.com/alixor22) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): ползване и разпространение в игра, ако авторът е посочен. Проверено на страницата на 31.12.2026 | ръкавиците на героя |
+
+Избран от автора на 31.12.2026. **Променено е:** формата е изгладена и уголемена, протекторите са по-меки, сложени са кости, цветът е тъмносив, протриването, прахът и фините текстури са нови. Авторът трябва да стои и в „Автори“ в играта (`CREDITS`).
+
+Иска вход в Sketchfab, затова `fetch_assets.py` не го сваля. Двата файла (`military-glove.zip` и `military_glove.glb`) се слагат на ръка в `Nerey/SourceAssets/Downloads/glove`, а архивът се разархивира в подпапка `fbx`. Не са в Git.
 
 ## Снимки в рамките: Poly Haven, CC0
 | Ресурс | Къде е |
@@ -188,7 +197,8 @@
 | Менюто, предупреждението и екраните | `build_menu()` и `build_ui()` в `Nerey/Tools/build_prototype.py`. Зад менюто е самото ниво |
 | Морзовата точка и тирето (чист тон) | `Nerey/Tools/make_sounds.py` |
 | Служебният телефон „НЕРЕЙ 071“: модел, счупеното стъкло, боя, надписи | `Nerey/Tools/models/phone.py`, `phone_signs.py`, `phone_layout.py` |
-| Ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
+| Новите ръце: кости, пози, кожа на китката, ръкав със симулация на плат, каишка; текстурите на ръкавицата, кожата и ситния камуфлаж | `Nerey/Tools/models/make_hands.py`, `hand_textures.py`, `hands_layout.py` |
+| Старите ръкав, часовник и текстури на кожата | `Nerey/Tools/models/make_arm.py` |
 | Пикселният камуфлаж (собствена шарка), драскотините и тъканата каишка | `Nerey/Tools/models/arm_textures.py`. Снимките на автора са само за цветовете, нищо не е копирано от тях |
 | Картинки в инвентара | тестът `Nerey.Icons` и `Nerey/Tools/make_icons.py` |
 | Табели и скали на уредите | `Nerey/Tools/models/signs.py` |

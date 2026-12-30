@@ -26,6 +26,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/HeldItemComponent.h"
+#include "Player/ArmRigComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
@@ -318,6 +319,7 @@ public:
 		{
 			bGraphics = true;
 			ApplyGraphicsParam(*Player);
+			Test->TestTrue(TEXT("Моделът на ръката има всички кости за позите"), Watch->GetGlove() && Watch->GetGlove()->IsComplete());
 		}
 		if (Now < NextTime)
 		{
@@ -429,7 +431,7 @@ private:
 		const FVector Eyes = Hero.GetCamera()->GetComponentLocation();
 		const FTransform Arm = Hero.GetWatch()->GetComponentTransform();
 		const FCollisionQueryParams Params(NAME_None, true, &Hero);
-		for (const FVector& Point : { FVector(1.7, 17.0, 0.0), FVector(2.0, 16.0, 4.0), FVector(2.0, 12.0, -6.0), FVector(-1.0, 0.0, 3.0), FVector(3.0, 0.0, -3.5), FVector(0.0, -9.0, 4.0), FVector(3.0, -9.0, -5.0), FVector(4.0, -16.0, 3.0) })
+		for (const FVector& Point : { FVector(1.7, 17.0, 0.0), FVector(2.0, 16.0, 4.0), FVector(2.0, 12.0, -6.0), FVector(-1.0, 0.0, 3.0), FVector(3.0, 0.0, -3.5), FVector(0.0, -9.0, 4.0), FVector(3.0, -9.0, -5.0), FVector(4.0, -16.0, 3.0), FVector(6.0, 25.0, 0.0), FVector(3.0, 20.0, -6.0), FVector(5.0, 22.0, 5.0) })
 		{
 			FHitResult Hit;
 			const bool bBlocked = Hero.GetWorld()->LineTraceSingleByChannel(Hit, Eyes, Arm.TransformPosition(Point), ECC_Visibility, Params);

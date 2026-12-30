@@ -718,6 +718,36 @@ uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py -- --hold
 ```
 
+### Новите ръце с ръкавици
+Един модел с кости, `SK_Arm`: лявата ръка. Дясната е огледалото ѝ и се прави в играта. Засега с него са часовникът и телефонът.
+
+1. Формата за рисуване:
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_hands.py -- --prepare
+```
+2. Текстурите (`glove`, `skin` или `camo` накрая рисува само едно, `--draft` е бърза проба):
+```powershell
+uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\hand_textures.py
+```
+3. Симулацията на ръкава, под минута. Само ако се сменят мерките или гънките (`FOLDS`):
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_hands.py -- --sleeve
+```
+4. Моделите и позите. С `-- --rough --preview папка` само снима, за проба:
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_hands.py
+```
+5. Компилирай (позите са в `Player/HandPoses.inl`), после `build_prototype.py` с `NEREY_STEPS = "textures,models,hands"` и `NEREY_ONLY = "^T_(Glove|Wrist|CamoFine)|^SM_Watch_Wide$"`.
+
+| Какво | Къде |
+|---|---|
+| Дебелина на китката, мащаб на ръкавицата, места на ставите | `hands_layout.py` |
+| Позите на пръстите | `WATCH` и `phone_pose()` в `make_hands.py` |
+| Мястото на ръката в кадъра, отблясъкът върху ръкавицата | `RaisedLocation`, `RaisedRotation`, `GloveGlowIntensity` в `WristWatchComponent.h` |
+| Яркост на ръкавицата и кожата, ситният релеф | `glove_material()` и `wrist_material()` в `build_prototype.py` |
+
+Проверка: `Nerey.Watch` и `Nerey.Held`.
+
 ### Предмет в дясната ръка
 Системата е обща (`Player/HeldItemComponent`), засега я ползва само телефонът. За нов предмет:
 1. Моделът му да е с лице по +X и нула в средата.

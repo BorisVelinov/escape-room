@@ -117,7 +117,8 @@ def build_textures():
                  "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
                  "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Missile", "T_Missile_arm", "T_Access", "T_Access_arm",
                  "T_Ballast", "T_Ballast_arm", "T_Bridge", "T_Bridge_arm", "T_Bridge_Screen", "T_Plan_1_arm", "T_Plan_2_arm", "T_HullTile_diffuse", "T_HullTile_nor_dx", "T_HullTile_arm",
-                 "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx"):
+                 "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx",
+                 "T_Glove_diffuse", "T_Glove_nor_dx", "T_Glove_arm", "T_Wrist_diffuse", "T_Wrist_nor_dx", "T_Wrist_arm", "T_CamoFine"):
         files[name] = os.path.join(SOURCE, "Textures", f"{name}.png")
     files = wanted(files)
     import_files(files, "Textures")
@@ -397,13 +398,13 @@ def skin_material():
     g.finish(nanite=True)
 
 
-def camo_material():
+def camo_material(name="M_Camo", print_name="T_Camo", tiling=4.55):
     """Плътен памучен плат с камуфлаж: шарката е отпечатана, а тъканта отдолу се вижда."""
-    g = Graph("M_Camo")
+    g = Graph(name)
     g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLOTH)
     coordinates = g.node("TextureCoordinate")
     weave_uv = g.mul(coordinates, g.scalar("Weave", 9.0))
-    print_ = g.texture("Print", "Textures/T_Camo", g.mul(coordinates, g.scalar("Print", 4.55)))
+    print_ = g.texture("Print", f"Textures/{print_name}", g.mul(coordinates, g.scalar("Print", tiling)))
     weave = g.texture("BaseColor", "Textures/T_denim_fabric_05_diffuse", weave_uv)
     normal = g.texture("Normal", "Textures/T_denim_fabric_05_nor_dx", weave_uv, SAMPLER.SAMPLERTYPE_NORMAL)
     arm = g.texture("ARM", "Textures/T_denim_fabric_05_arm", weave_uv, SAMPLER.SAMPLERTYPE_MASKS)
@@ -421,6 +422,105 @@ def camo_material():
     g.output(g.node("Constant3Vector", constant=color(0.010, 0.012, 0.016)), "SUBSURFACE_COLOR")
     g.output(g.node("Constant", r=0.45), "CUSTOM_DATA0")
     return g.finish(nanite=True)
+
+
+def glove_material():
+    """Ръкавицата: релефът и цветът са нарисувани, а отблизо се вижда и истинската тъкан или зърното на кожата."""
+    g = Graph("M_Tactical")
+    coordinates = g.node("TextureCoordinate")
+    diffuse = g.texture("BaseColor", "Textures/T_Glove_diffuse")
+    normal = g.texture("Normal", "Textures/T_Glove_nor_dx", None, SAMPLER.SAMPLERTYPE_NORMAL)
+    arm = g.texture("ARM", "Textures/T_Glove_arm", None, SAMPLER.SAMPLERTYPE_MASKS)
+    cloth_uv, hide_uv = g.mul(coordinates, g.scalar("ClothTiling", 15.0)), g.mul(coordinates, g.scalar("HideTiling", 8.0))
+    cloth = g.texture("ClothNormal", "Textures/T_denim_fabric_05_nor_dx", cloth_uv, SAMPLER.SAMPLERTYPE_NORMAL)
+    hide = g.texture("HideNormal", "Textures/T_brown_leather_nor_dx", hide_uv, SAMPLER.SAMPLERTYPE_NORMAL)
+    # Синият канал: 0 е кожа, 0.5 гума и конци, 1 плат.
+    kind = g.add(g.mul((arm[0], "B"), 2.0), -1.0)
+    is_cloth, is_hide = g.clamp(kind), g.clamp(g.mul(kind, -1.0))
+    flat = g.node("Constant3Vector", constant=color(0, 0, 1))
+    bump = lambda picture, amount: g.mul(g.add((picture[0], "RGB"), g.mul(flat, -1.0)), amount)
+    relief = g.add(g.mul(bump(cloth, is_cloth), g.scalar("ClothRelief", 0.75)), g.mul(bump(hide, is_hide), g.scalar("HideRelief", 0.8)))
+    g.output(g.node("Normalize", {"": g.add((normal[0], "RGB"), relief)}), "NORMAL")
+    thread = g.grey(g.texture("ClothColor", "Textures/T_denim_fabric_05_diffuse", cloth_uv))
+    shade = g.lerp(1.0, g.clamp(g.add(g.mul(thread, 4.0), 0.45)), g.mul(is_cloth, 0.8))
+    g.output(g.mul(g.mul((diffuse[0], "RGB"), shade), g.scalar("Brightness", 0.8)), "BASE_COLOR")
+    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
+    g.output((arm[0], "G"), "ROUGHNESS")
+    g.output(g.lerp(0.42, 0.22, is_cloth), "SPECULAR")
+    return finish_skinned(g)
+
+
+def wrist_material():
+    """Тясната ивица кожа между ръкавицата и ръкава."""
+    g = Graph("M_Wrist")
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+    g.material.set_editor_property("subsurface_profile", skin_profile())
+    diffuse = g.texture("BaseColor", "Textures/T_Wrist_diffuse")
+    normal = g.texture("Normal", "Textures/T_Wrist_nor_dx", None, SAMPLER.SAMPLERTYPE_NORMAL)
+    arm = g.texture("ARM", "Textures/T_Wrist_arm", None, SAMPLER.SAMPLERTYPE_MASKS)
+    tone = g.lerp((diffuse[0], "RGB"), g.grey((diffuse[0], "RGB")), g.scalar("Pale", 0.30))
+    g.output(g.mul(tone, g.scalar("Brightness", 0.34)), "BASE_COLOR")
+    # Порите и линиите са под милиметър: без усилване кожата изглежда като восък.
+    g.output(g.node("Normalize", {"": g.mul((normal[0], "RGB"), g.node("Constant3Vector", constant=color(2.6, 2.6, 1.0)))}), "NORMAL")
+    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
+    g.output((arm[0], "G"), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.4), "SPECULAR")
+    # При пълна сила сянката под китката става яркочервена ивица.
+    g.output(g.node("Constant", r=0.3), "OPACITY")
+    return finish_skinned(g)
+
+
+def trim_material():
+    """Конците и копчето на ръкава."""
+    g = Graph("M_SleeveTrim")
+    g.output(g.vector("Color", 0.035, 0.045, 0.062), "BASE_COLOR")
+    g.output(g.scalar("Roughness", 0.8), "ROUGHNESS")
+    g.output(g.node("Constant", r=0.3), "SPECULAR")
+    return finish_skinned(g)
+
+
+def finish_skinned(g):
+    """Материал върху модел с кости: без това разрешение в билда излиза сив."""
+    MEL.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    return g.finish()
+
+
+def build_hands():
+    """Новите ръце: материали, SK_Arm, часовникът с широката каишка, позата на телефона. Преди него: textures и models за техните файлове."""
+    glove_material()
+    wrist_material()
+    trim = trim_material()
+    camo = camo_material("M_CamoFine", "T_CamoFine", 3.26)
+    MEL.set_base_material_usage(camo, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    MEL.recompile_material(camo)
+    save(camo)
+    instance("MI_SleeveButton", trim, None, {"Color": (0.012, 0.016, 0.026)}, {"Roughness": 0.38})
+    options = unreal.FbxImportUI()
+    options.set_editor_properties({"import_mesh": True, "import_materials": False, "import_textures": False, "import_as_skeletal": True, "import_animations": False,
+                                   "create_physics_asset": False, "mesh_type_to_import": unreal.FBXImportType.FBXIT_SKELETAL_MESH})
+    options.skeletal_mesh_import_data.set_editor_properties({
+        "normal_import_method": unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, "vertex_color_import_option": unreal.VertexColorImportOption.REPLACE})
+    import_files({"SK_Arm": os.path.join(SOURCE, "Models", "SK_Arm.fbx")}, "Models", options)
+    arm = asset("Models/SK_Arm")
+    look = {"Tactical": "M_Tactical", "Wrist": "M_Wrist", "Camo": "M_CamoFine", "SleeveThread": "M_SleeveTrim", "ButtonPlastic": "MI_SleeveButton"}
+    slots = arm.get_editor_property("materials")
+    for k, slot in enumerate(slots):
+        slot.set_editor_property("material_interface", asset(f"Materials/{look[str(slot.get_editor_property('material_slot_name'))]}"))
+        slots[k] = slot
+    arm.set_editor_property("materials", slots)
+    save(arm)
+    save(arm.get_editor_property("skeleton"))
+    box = arm.get_bounds().box_extent
+    unreal.log(f"SK_Arm half size {box}, slots {[str(s.get_editor_property('material_slot_name')) for s in slots]}")
+
+    bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
+    cdo.get_editor_property("watch").set_editor_properties({"glove_mesh": arm, "glove_watch": asset("Models/SM_Watch_Wide")})
+    finish_blueprint(bp)
+    phone = asset("Items/DA_Phone")
+    hold = phone.get_editor_property("hold")
+    hold.set_editor_properties({"arm": None, "hand": unreal.HandPose.PHONE})
+    phone.set_editor_property("hold", hold)
+    save(phone)
 
 
 def coated_material():
@@ -1162,7 +1262,7 @@ EXACT = ("SM_Ballast_Walls", "SM_Ballast_Floor", "SM_Ballast_Shafts", "SM_Ballas
 
 def build_models():
     folder = os.path.join(SOURCE, "Models")
-    files = {name[:-4]: os.path.join(folder, name) for name in sorted(os.listdir(folder)) if name.endswith(".fbx")}
+    files = {name[:-4]: os.path.join(folder, name) for name in sorted(os.listdir(folder)) if name.endswith(".fbx") and not name.startswith("SK_")}
     files = wanted(files)
     options = unreal.FbxImportUI()
     options.set_editor_properties({"import_mesh": True, "import_materials": False, "import_textures": False, "import_as_skeletal": False,
@@ -1333,7 +1433,7 @@ def build_items():
     item("DA_Long_Screwdriver", "Дълга отвертка", "Screwdriver", 0, "", "SM_flathead_screwdriver", "Тежка, с гладка дръжка.")
     item("DA_Bunk_Spring", "Пружина от койка", "Spring", 0, "", "SM_Bunk_Spring", "Здрава пружина с кука на всеки край.")
     # В ръката. twist_axis е числото, което пише make_arm.py --hold.
-    phone = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
+    phone = struct(unreal.HoldPose, hand=unreal.HandPose.PHONE, place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
                    close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
     item("DA_Phone", "Стар телефон", "Tool", 0, "", "SM_Phone", "Служебен телефон. Екранът е счупен и не светва. Копчетата се четат.", hold=phone)
     # Загадка 9. Листът се държи с ръката на телефона за долния ръб: собствена ръка идва в етап Б.
@@ -1477,6 +1577,7 @@ WARNING = ("Играта има мигащи светлини, искри, въ�
 CREDITS = (
     ("НЕРЕЙ", "Идея и дизайн: Борис Велинов\nРазработка: с помощта на Claude Code"),
     ("МОДЕЛИ И ТЕКСТУРИ, CC0", "Poly Haven (polyhaven.com)\nHuman Base Meshes: Blender Studio, „Hand - Realistic“ от Dan Ulrich"),
+    ("РЪКАВИЦИТЕ, CC BY 4.0", "„military glove“ от alixor22 (sketchfab.com/alixor22), променени: цвят, форма, кости\nЛиценз: creativecommons.org/licenses/by/4.0"),
     ("ЗВУЦИ, CC0", "Записи от архива на USC, качени от Craig Smith в Internet Archive\n100 CC0 metal and wood SFX, OpenGameArt\nМузика на края: „Emotional Piano“ от Centurion_of_war, OpenGameArt"),
     ("ГЛАСЪТ НА КАПИТАНА", "Синтезиран глас „dimitar“ от проекта Piper"),
     ("ШРИФТОВЕ", "Roboto, Apache License 2.0\nBad Script, SIL Open Font License 1.1"),
@@ -2062,7 +2163,8 @@ def build_blueprints():
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
     cdo.get_editor_property("watch").set_editor_properties({
         "screen_class": bp_class("WBP_Watch", "UI"), "parts": [asset("Models/SM_Arm"), asset("Models/SM_Watch")],
-        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve"), "point_hand": asset("Models/SM_Grip_Point")})
+        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve"), "point_hand": asset("Models/SM_Grip_Point"),
+        "glove_mesh": asset("Models/SK_Arm"), "glove_watch": asset("Models/SM_Watch_Wide")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)
@@ -2971,7 +3073,7 @@ def build_level():
     save_layout()
 
 
-BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "bridge_blueprints": build_bridge_blueprints, "bridge_materials": build_bridge_materials, "access_materials": build_access_materials, "tower_materials": build_tower_materials, "tower_blueprints": build_tower_blueprints, "arm_materials": build_arm_materials, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
+BUILDERS = {"textures": build_textures, "materials": build_materials, "steam_materials": build_steam_materials, "radio_materials": build_radio_materials, "passage_materials": build_passage_materials, "reactor_materials": build_reactor_materials, "missile_materials": build_missile_materials, "ballast_materials": build_ballast_materials, "ballast_blueprints": build_ballast_blueprints, "bridge_blueprints": build_bridge_blueprints, "bridge_materials": build_bridge_materials, "access_materials": build_access_materials, "tower_materials": build_tower_materials, "tower_blueprints": build_tower_blueprints, "arm_materials": build_arm_materials, "hands": build_hands, "models": build_models, "sounds": build_sounds, "icons": build_icons, "items": build_items,
             "ui": build_ui, "blueprints": build_blueprints, "level": build_level}
 for step in STEPS:
     BUILDERS[step]()

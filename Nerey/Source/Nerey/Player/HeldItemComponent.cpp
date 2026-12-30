@@ -4,6 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Inventory/InventoryComponent.h"
 #include "Inventory/ItemDefinition.h"
+#include "Engine/SkeletalMesh.h"
+#include "Player/ArmRigComponent.h"
 #include "Player/NereyCharacter.h"
 #include "Player/NereyPlayerController.h"
 #include "Player/WristWatchComponent.h"
@@ -73,7 +75,7 @@ UStaticMeshComponent* UHeldItemComponent::MakePart(bool bItem)
 
 bool UHeldItemComponent::CanHold(const UItemDefinition* Item)
 {
-	return Item && Item->Mesh && Item->Hold.Arm;
+	return Item && Item->Mesh && (Item->Hold.Arm || Item->Hold.Hand != EHandPose::Rest);
 }
 
 void UHeldItemComponent::Hold(UItemDefinition* Item)
@@ -91,6 +93,21 @@ void UHeldItemComponent::SetItem(UItemDefinition* Item)
 		return;
 	}
 	ArmPart->SetStaticMesh(Item->Hold.Arm);
+	if (Item->Hold.Hand != EHandPose::Rest && !Glove)
+	{
+		// Чак сега: часовникът вече е готов и моделът на ръката е при него.
+		Glove = NewObject<UArmRigComponent>(GetOwner());
+		Glove->SetupAttachment(this);
+		Glove->SetSkinnedAssetAndUpdate(CastChecked<ANereyCharacter>(GetOwner())->GetWatch()->GetGloveMesh());
+		Glove->SetLightingChannels(true, false, true);
+		Glove->SetVisibility(false);
+		Glove->RegisterComponent();
+	}
+	if (Glove && Item->Hold.Hand != EHandPose::Rest)
+	{
+		Glove->SetRelativeTransform(UArmRigComponent::GetPlace(Item->Hold.Hand));
+		Glove->SetHand(Item->Hold.Hand, Item->Hold.Hand, 1.f);
+	}
 	ItemPart->SetStaticMesh(Item->Mesh);
 	ItemPart->EmptyOverrideMaterials();
 	if (Item->Material)
@@ -106,6 +123,24 @@ void UHeldItemComponent::SetItem(UItemDefinition* Item)
 			Hero->ShowHint(LOCTEXT("HintHold", "Задръж десния бутон: отблизо, мишката го върти     E: прибери"), 10.f);
 		}
 	}
+}
+
+const UPrimitiveComponent* UHeldItemComponent::GetArmPart() const
+{
+	return Glove && Shown && Shown->Hold.Hand != EHandPose::Rest ? static_cast<const UPrimitiveComponent*>(Glove) : ArmPart;
+}
+
+void UHeldItemComponent::ShowParts(bool bShow)
+{
+	const bool bGlove = Shown && Shown->Hold.Hand != EHandPose::Rest;
+	SetVisibility(bShow, true);
+	ArmPart->SetVisibility(bShow && !bGlove);
+	if (Glove)
+	{
+		Glove->SetVisibility(bShow && bGlove);
+	}
+	EyeLight->SetVisibility(bShow);
+	HandLight->SetVisibility(bShow);
 }
 
 void UHeldItemComponent::AddTilt(const FVector2D& Delta)
@@ -161,9 +196,7 @@ void UHeldItemComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	CloseAlpha = FMath::FInterpConstantTo(CloseAlpha, bInspecting ? 1.f : 0.f, DeltaTime, HoldCloseSpeed);
 	if (bWasVisible != (RaiseAlpha > 0.f))
 	{
-		SetVisibility(RaiseAlpha > 0.f, true);
-		EyeLight->SetVisibility(RaiseAlpha > 0.f);
-		HandLight->SetVisibility(RaiseAlpha > 0.f);
+		ShowParts(RaiseAlpha > 0.f);
 	}
 	if (!bInspecting)
 	{

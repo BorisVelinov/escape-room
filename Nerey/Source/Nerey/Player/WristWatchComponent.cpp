@@ -6,8 +6,10 @@
 #include "Components/WidgetComponent.h"
 #include "Core/CountdownSubsystem.h"
 #include "Core/HintSubsystem.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Player/ArmRigComponent.h"
 #include "Player/GripPose.h"
 #include "World/AlarmSpeaker.h"
 
@@ -87,6 +89,16 @@ void UWristWatchComponent::BeginPlay()
 	{
 		UStaticMeshComponent* Part = MakePart(Mesh, Mesh == Parts[0]);
 		ArmPart = ArmPart ? ArmPart.Get() : Part;
+		OldParts.Add(Part);
+	}
+	if (GloveMesh)
+	{
+		Glove = NewObject<UArmRigComponent>(GetOwner());
+		Glove->SetupAttachment(this);
+		Glove->SetSkinnedAssetAndUpdate(GloveMesh);
+		Glove->SetLightingChannels(true, true, false);
+		Glove->RegisterComponent();
+		GloveWatchPart = MakePart(GloveWatch, false);
 	}
 	GripHandPart = MakePart(GripHands.IsEmpty() ? nullptr : GripHands[0], true);
 	GripSleevePart = MakePart(GripSleeve, true);
@@ -106,6 +118,16 @@ void UWristWatchComponent::BeginPlay()
 	// Екранът огрява ръката и корпуса на часовника.
 	Glow = MakeGlow(GlowIntensity);
 	Glow->SetLightingChannels(false, true, false);
+	if (Glove)
+	{
+		// Точка до самия екран прегаря кожата до него, а пръстите остават тъмни. Затова светлината е широка и по-далеч.
+		Glow->SetIntensity(GlowIntensity * 0.12f);
+		GloveGlow = MakeGlow(GloveGlowIntensity);
+		GloveGlow->SetRelativeLocation(FVector(-15.0, 7.0, 7.0));
+		GloveGlow->SetAttenuationRadius(60.f);
+		GloveGlow->SetSourceRadius(4.f);
+		GloveGlow->SetLightingChannels(false, true, false);
+	}
 	CaseGlow = MakeGlow(GlowIntensity * 0.12f);
 	CaseGlow->SetLightingChannels(false, false, true);
 
@@ -231,6 +253,11 @@ void UWristWatchComponent::UpdatePose(float DeltaTime)
 	SetRelativeLocation((FMath::Lerp(LoweredLocation, RaisedLocation, Raise) + Arc + Offset * Raise) * ViewShare);
 	const FRotator Tremble(0.35 * Sway.Breath, 0.25 * Sway.Drift, 0.4 * Sway.Drift + 0.25 * Sway.Lag.X);
 	SetRelativeRotation(FQuat::Slerp(FRotator(-42.0, 16.0, 30.0).Quaternion(), (RaisedRotation + Tremble).Quaternion(), Wrist));
+	if (Glove)
+	{
+		// Дланта се свива чак когато ръката вече е пред очите.
+		Glove->SetHand(EHandPose::Rest, EHandPose::Watch, FMath::SmoothStep(0.2f, 1.f, Raise), 1.f);
+	}
 }
 
 void UWristWatchComponent::Toggle()
@@ -282,9 +309,16 @@ void UWristWatchComponent::SetPartsVisible(bool bShow)
 	SetVisibility(bShow, true);
 	// Двете ръце никога не се виждат заедно.
 	const bool bGrip = bShow && GripAlpha > 0.f;
-	if (ArmPart)
+	for (UStaticMeshComponent* Part : OldParts)
 	{
-		ArmPart->SetVisibility(bShow && !bGrip);
+		Part->SetVisibility(bShow && (Glove ? bGrip && Part != ArmPart : Part != ArmPart || !bGrip));
+	}
+	if (Glove)
+	{
+		Glove->SetVisibility(bShow && !bGrip);
+		GloveWatchPart->SetVisibility(bShow && !bGrip);
+		// Старата ръка при лостовете е светла и няма нужда от нея.
+		GloveGlow->SetVisibility(bShow && !bGrip);
 	}
 	GripHandPart->SetVisibility(bGrip);
 	GripSleevePart->SetVisibility(bGrip);
@@ -323,9 +357,15 @@ void UWristWatchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	{
 		const bool bUrgent = IsUrgent();
 		Widget->SetContent(GetShownTime(), GetShownMessage(), bUrgent);
-		for (UPointLightComponent* Light : { Glow.Get(), CaseGlow.Get() })
+		for (UPointLightComponent* Light : { Glow.Get(), CaseGlow.Get(), GloveGlow.Get() })
 		{
-			Light->SetLightColor(bUrgent ? FLinearColor(1.f, 0.16f, 0.08f) : FLinearColor(1.f, 0.66f, 0.36f));
+			if (!Light)
+			{
+				continue;
+			}
+			// Широкият отблясък е по-блед: ръкавицата трябва да остане черна, а не кафява.
+			const FLinearColor Calm = Light == GloveGlow ? FLinearColor(1.f, 0.84f, 0.68f) : FLinearColor(1.f, 0.66f, 0.36f);
+			Light->SetLightColor(bUrgent ? FLinearColor(1.f, 0.16f, 0.08f) : Calm);
 		}
 	}
 }
