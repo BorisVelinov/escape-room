@@ -486,7 +486,7 @@ def finish_skinned(g):
 
 
 def build_hands():
-    """Новите ръце: материали, SK_Arm, часовникът с широката каишка, позата на телефона. Преди него: textures и models за техните файлове."""
+    """Новите ръце: материали, SK_Arm, часовникът с широката каишка, позите на телефона и листовете. Преди него: textures и models за техните файлове."""
     glove_material()
     wrist_material()
     trim = trim_material()
@@ -516,11 +516,12 @@ def build_hands():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.get_editor_property("watch").set_editor_properties({"glove_mesh": arm, "glove_watch": asset("Models/SM_Watch_Wide")})
     finish_blueprint(bp)
-    phone = asset("Items/DA_Phone")
-    hold = phone.get_editor_property("hold")
-    hold.set_editor_properties({"arm": None, "hand": unreal.HandPose.PHONE})
-    phone.set_editor_property("hold", hold)
-    save(phone)
+    for name, pose in (("DA_Phone", unreal.HandPose.PHONE), ("DA_Plan_1", unreal.HandPose.SHEET), ("DA_Plan_2", unreal.HandPose.SHEET)):
+        item = asset(f"Items/{name}")
+        hold = item.get_editor_property("hold")
+        hold.set_editor_property("hand", pose)
+        item.set_editor_property("hold", hold)
+        save(item)
 
 
 def coated_material():
@@ -1437,7 +1438,7 @@ def build_items():
                    close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
     item("DA_Phone", "Стар телефон", "Tool", 0, "", "SM_Phone", "Служебен телефон. Екранът е счупен и не светва. Копчетата се четат.", hold=phone)
     # Загадка 9. Листът се държи с ръката на телефона за долния ръб: собствена ръка идва в етап Б.
-    sheet = struct(unreal.HoldPose, arm=asset("Models/SM_Hold_Phone"), place=vec((33, 10, -13)), turn=unreal.Rotator(roll=5, pitch=4, yaw=-6), close_place=vec((30, 0, -9)), close_turn=unreal.Rotator(0, 0, 0),
+    sheet = struct(unreal.HoldPose, hand=unreal.HandPose.SHEET, place=vec((33, 10, -13)), turn=unreal.Rotator(roll=5, pitch=4, yaw=-6), close_place=vec((30, 0, -9)), close_turn=unreal.Rotator(0, 0, 0),
                    back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=60.0, twist_axis=vec((0.45, -0.601, -0.661)), note="Прозрачен лист с линии. Това е само половината от плана.")
     item("DA_Plan_1", "План, лист 1", "Plan", 1, "", "SM_Plan_1", "Прозрачен лист. Беше на масата с картите на мостика.", hold=sheet)
     item("DA_Plan_2", "План, лист 2", "Plan", 2, "", "SM_Plan_2", "Прозрачен лист. Беше на площадката в кулата.", hold=sheet)
@@ -2162,9 +2163,7 @@ def build_blueprints():
     bp, cdo = blueprint("BP_NereyCharacter", unreal.NereyCharacter)
     cdo.set_editor_properties({"flashlight_sound": asset("Audio/S_Switch"), "step_sounds": sounds("S_Step"), "soft_step_sounds": sounds("S_Soft")})
     cdo.get_editor_property("watch").set_editor_properties({
-        "screen_class": bp_class("WBP_Watch", "UI"), "parts": [asset("Models/SM_Arm"), asset("Models/SM_Watch")],
-        "grip_hands": [asset(f"Models/SM_Grip_{k}") for k in range(4)], "grip_sleeve": asset("Models/SM_Grip_Sleeve"), "point_hand": asset("Models/SM_Grip_Point"),
-        "glove_mesh": asset("Models/SK_Arm"), "glove_watch": asset("Models/SM_Watch_Wide")})
+        "screen_class": bp_class("WBP_Watch", "UI"), "glove_mesh": asset("Models/SK_Arm"), "glove_watch": asset("Models/SM_Watch_Wide")})
     finish_blueprint(bp)
 
     bp, cdo = blueprint("BP_NereyPlayerController", unreal.NereyPlayerController)

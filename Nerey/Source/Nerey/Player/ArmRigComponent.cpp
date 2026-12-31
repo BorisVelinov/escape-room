@@ -12,6 +12,10 @@ namespace
 		{
 		case EHandPose::Watch: return HandWatch;
 		case EHandPose::Phone: return HandPhone;
+		case EHandPose::Open: return HandOpen;
+		case EHandPose::Grip: return HandGrip;
+		case EHandPose::Point: return HandPoint;
+		case EHandPose::Sheet: return HandSheet;
 		default: return nullptr;
 		}
 	}
@@ -62,6 +66,17 @@ bool UArmRigComponent::IsComplete()
 
 void UArmRigComponent::SetHand(EHandPose From, EHandPose To, float Alpha, float Alive)
 {
+	Apply(From, To, Alpha, Alive, nullptr, nullptr);
+}
+
+void UArmRigComponent::SetReach(EHandPose From, EHandPose To, float Alpha, const FQuat& Wrist, const FQuat& Elbow)
+{
+	ShownWrist = Wrist;
+	Apply(From, To, Alpha, 0.f, &Wrist, &Elbow);
+}
+
+void UArmRigComponent::Apply(EHandPose From, EHandPose To, float Alpha, float Alive, const FQuat* Wrist, const FQuat* Elbow)
+{
 	FindBones();
 	if (RestPlaces.IsEmpty() || BoneSpaceTransforms.Num() != RestPlaces.Num())
 	{
@@ -87,6 +102,11 @@ void UArmRigComponent::SetHand(EHandPose From, EHandPose To, float Alpha, float 
 				Turn = FQuat::MakeFromRotationVector(Turn.ToRotationVector() * (1.0 + 0.16 * Alive * Drift));
 			}
 		}
+		if (Wrist && Index != INDEX_NONE)
+		{
+			const FName Name = Bones.GetBoneName(Bone);
+			Turn = Name == TEXT("hand") ? *Wrist : Name == TEXT("upper") ? *Elbow : Turn;
+		}
 		// Завъртане около ставата, в осите на модела. Така не зависи как са обърнати самите кости.
 		const FVector Joint = RestPlaces[Bone].GetLocation();
 		const FTransform Own(Turn, Joint - Turn.RotateVector(Joint));
@@ -99,12 +119,7 @@ void UArmRigComponent::SetHand(EHandPose From, EHandPose To, float Alpha, float 
 	RefreshBoneTransforms();
 }
 
-FVector UArmRigComponent::GetBonePlace(FName Bone) const
-{
-	return GetSocketLocation(Bone);
-}
-
 FTransform UArmRigComponent::GetPlace(EHandPose Pose)
 {
-	return Pose == EHandPose::Phone ? HandPhonePlace : FTransform::Identity;
+	return Pose == EHandPose::Phone ? HandPhonePlace : Pose == EHandPose::Sheet ? HandSheetPlace : FTransform::Identity;
 }

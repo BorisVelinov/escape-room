@@ -32,8 +32,12 @@ void UHeldItemComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	// Всяка част е със своя слаба светлина, а стаята не ги усеща.
-	ArmPart = MakePart(false);
-	ItemPart = MakePart(true);
+	ItemPart = NewObject<UStaticMeshComponent>(GetOwner());
+	ItemPart->SetupAttachment(this);
+	ItemPart->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ItemPart->SetCastShadow(false);
+	ItemPart->SetLightingChannels(true, true, false);
+	ItemPart->RegisterComponent();
 
 	EyeLight = MakeLight();
 	EyeLight->SetLightingChannels(false, true, false);
@@ -62,20 +66,9 @@ UPointLightComponent* UHeldItemComponent::MakeLight()
 	return Light;
 }
 
-UStaticMeshComponent* UHeldItemComponent::MakePart(bool bItem)
-{
-	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
-	Part->SetupAttachment(this);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Part->SetCastShadow(false);
-	Part->SetLightingChannels(true, bItem, !bItem);
-	Part->RegisterComponent();
-	return Part;
-}
-
 bool UHeldItemComponent::CanHold(const UItemDefinition* Item)
 {
-	return Item && Item->Mesh && (Item->Hold.Arm || Item->Hold.Hand != EHandPose::Rest);
+	return Item && Item->Mesh && Item->Hold.Hand != EHandPose::Rest;
 }
 
 void UHeldItemComponent::Hold(UItemDefinition* Item)
@@ -92,8 +85,7 @@ void UHeldItemComponent::SetItem(UItemDefinition* Item)
 	{
 		return;
 	}
-	ArmPart->SetStaticMesh(Item->Hold.Arm);
-	if (Item->Hold.Hand != EHandPose::Rest && !Glove)
+	if (!Glove)
 	{
 		// Чак сега: часовникът вече е готов и моделът на ръката е при него.
 		Glove = NewObject<UArmRigComponent>(GetOwner());
@@ -103,11 +95,8 @@ void UHeldItemComponent::SetItem(UItemDefinition* Item)
 		Glove->SetVisibility(false);
 		Glove->RegisterComponent();
 	}
-	if (Glove && Item->Hold.Hand != EHandPose::Rest)
-	{
-		Glove->SetRelativeTransform(UArmRigComponent::GetPlace(Item->Hold.Hand));
-		Glove->SetHand(Item->Hold.Hand, Item->Hold.Hand, 1.f);
-	}
+	Glove->SetRelativeTransform(UArmRigComponent::GetPlace(Item->Hold.Hand));
+	Glove->SetHand(Item->Hold.Hand, Item->Hold.Hand, 1.f);
 	ItemPart->SetStaticMesh(Item->Mesh);
 	ItemPart->EmptyOverrideMaterials();
 	if (Item->Material)
@@ -125,20 +114,9 @@ void UHeldItemComponent::SetItem(UItemDefinition* Item)
 	}
 }
 
-const UPrimitiveComponent* UHeldItemComponent::GetArmPart() const
-{
-	return Glove && Shown && Shown->Hold.Hand != EHandPose::Rest ? static_cast<const UPrimitiveComponent*>(Glove) : ArmPart;
-}
-
 void UHeldItemComponent::ShowParts(bool bShow)
 {
-	const bool bGlove = Shown && Shown->Hold.Hand != EHandPose::Rest;
 	SetVisibility(bShow, true);
-	ArmPart->SetVisibility(bShow && !bGlove);
-	if (Glove)
-	{
-		Glove->SetVisibility(bShow && bGlove);
-	}
 	EyeLight->SetVisibility(bShow);
 	HandLight->SetVisibility(bShow);
 }

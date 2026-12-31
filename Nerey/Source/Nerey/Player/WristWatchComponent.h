@@ -99,12 +99,7 @@ public:
 
 	UWatchWidget* GetScreenWidget() const;
 
-	/** Същите модели ползва и дясната ръка, обърнати огледално. */
-	const TArray<TObjectPtr<UStaticMesh>>& GetGripHands() const { return GripHands; }
-	UStaticMesh* GetGripSleeve() const { return GripSleeve; }
-	UStaticMesh* GetPointHand() const { return PointHand; }
-
-	/** Новата ръка с ръкавица и кости. Същият модел, обърнат огледално, е и дясната. */
+	/** Ръката с ръкавица и кости. Същият модел, обърнат огледално, е и дясната. */
 	USkeletalMesh* GetGloveMesh() const { return GloveMesh; }
 	UArmRigComponent* GetGlove() const { return Glove; }
 
@@ -146,33 +141,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	float ViewShare = 0.62f;
 
-	/** Ръката с ръкавица, която показва часовника. */
+	/** Ръката: показва часовника, стиска дръжки. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	TObjectPtr<USkeletalMesh> GloveMesh;
 
-	/** Същият часовник с каишка по мярката на новата китка. */
+	/** Корпусът на часовника. Нулата му е средата на екрана. */
 	UPROPERTY(EditDefaultsOnly, Category = "Watch")
 	TObjectPtr<UStaticMesh> GloveWatch;
 
-	/** Старата ръка и часовникът ѝ. Виждат се само при лостовете, докато и те минат към новата. */
-	UPROPERTY(EditDefaultsOnly, Category = "Watch")
-	TArray<TObjectPtr<UStaticMesh>> Parts;
-
-	/** Същата ръка за хващане: положенията на пръстите от протегната до стисната. Правят се от make_arm.py --grip. */
-	UPROPERTY(EditDefaultsOnly, Category = "Grip")
-	TArray<TObjectPtr<UStaticMesh>> GripHands;
-
-	/** Същият ръкав, но по-дълъг. */
-	UPROPERTY(EditDefaultsOnly, Category = "Grip")
-	TObjectPtr<UStaticMesh> GripSleeve;
-
-	/** Протегнат показалец за копчетата. */
-	UPROPERTY(EditDefaultsOnly, Category = "Grip")
-	TObjectPtr<UStaticMesh> PointHand;
-
 private:
-	/** Едно парче от ръката. bLit: огрява го екранът на часовника. */
-	UStaticMeshComponent* MakePart(UStaticMesh* Mesh, bool bLit);
 	void UpdateGrip(float DeltaTime);
 
 	UPROPERTY(Transient)
@@ -180,18 +157,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> GloveWatchPart;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> OldParts;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> ArmPart;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> GripHandPart;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> GripSleevePart;
 
 	TWeakObjectPtr<USceneComponent> GripHandle;
 	/** Последното място на дръжката: оттам ръката се прибира. */

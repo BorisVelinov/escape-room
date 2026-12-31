@@ -13,6 +13,14 @@ enum class EHandPose : uint8
 	Watch,
 	/** Държи телефона. */
 	Phone,
+	/** Протяга се към дръжка. */
+	Open,
+	/** Стиска дръжка с радиус 1.7 см. */
+	Grip,
+	/** Протегнат показалец за копчетата. */
+	Point,
+	/** Държи прозрачния лист от плана за долния ръб. */
+	Sheet,
 };
 
 /**
@@ -29,9 +37,11 @@ public:
 
 	/** Между две пози. Alive: колко мърдат пръстите сами, 0 е никак. */
 	void SetHand(EHandPose From, EHandPose To, float Alpha, float Alive = 0.f);
+	/** Протегната ръка: китката и лакътят идват отвън, пръстите са между двете пози. */
+	void SetReach(EHandPose From, EHandPose To, float Alpha, const FQuat& Wrist, const FQuat& Elbow);
 
-	/** Мястото на костта в координатите на нивото. */
-	FVector GetBonePlace(FName Bone) const;
+	/** Как е извита китката при протегната ръка. */
+	const FQuat& GetWrist() const { return ShownWrist; }
 
 	/** Къде е ръката спрямо предмета в нея, заедно с огледалото за дясната. */
 	static FTransform GetPlace(EHandPose Pose);
@@ -41,7 +51,9 @@ public:
 
 private:
 	void FindBones();
+	void Apply(EHandPose From, EHandPose To, float Alpha, float Alive, const FQuat* Wrist, const FQuat* Elbow);
 
+	FQuat ShownWrist = FQuat::Identity;
 	/** За всяка кост от модела: номерът ѝ в позите, или INDEX_NONE. */
 	TArray<int32> PoseIndex;
 	/** Костите в покой, в осите на модела. */

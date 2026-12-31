@@ -521,8 +521,8 @@ uv run --with pillow --with numpy python Nerey\Tools\models\plan_signs.py "C:\Pr
 | Скалите (от 0 до 120) | `GaugeMaximum` и `DIAL_MAXIMUM` трябва да са еднакви | `ReactorConsole.cpp`, `reactor_layout.py` |
 | Светлина и бръмчене според мощността | `UpdateReactor` | `ReactorConsole.cpp` |
 | Колко бързо посяга ръката | `GrabSpeed`, `LetGoSpeed` | `WristWatchComponent.cpp` |
-| Откъде идва ръката и колко се извива китката | `ShoulderFromEyes`, `HandSkew`, `WristSkew` | `WristWatchComponent.cpp` |
-| Средата на дръжката в дланта | `GripCenter`: числото „GRIP handle center“ от `make_arm.py -- --grip` | `WristWatchComponent.cpp` |
+| Откъде идва ръката и колко се извива китката | `GetShoulder`, `HandSkew`, `WristSkew` | `GripPose.h` |
+| Средата на дръжката в дланта | `HandGripCenter`, смята се сам | `HandPoses.inl` |
 | Кога светва всяка лампа | `solved_delay` | `build_reactor()` и `build_missile_room()` в `build_prototype.py` |
 | Кога се отваря решетката | `unlock_delay` 5 сек | `Grille_Door` в `build_missile_room()` |
 | Кога идва съобщението на ЦЕРБЕР | `MessageDelay` 6 сек | `ReactorConsole.h` |
@@ -700,7 +700,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\phone_signs.py "C:\P
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
 
-Ръката с часовника е отделно: първо камуфлажът, драскотините и каишката, после моделът и кожата (около 1 минута, от които 15 секунди е симулацията на ръкава):
+**Стара ръка, вече не се ползва в играта:** първо камуфлажът, драскотините и каишката, после моделът и кожата (около 1 минута, от които 15 секунди е симулацията на ръкава):
 ```powershell
 uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
 ```
@@ -708,18 +708,8 @@ uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py
 ```
 
-Само ръката, която стиска лостовете (около 40 секунди). Не пипа одобрената ръка и текстурите ѝ. После `build_prototype.py` с `NEREY_ONLY = "^SM_Grip"` и `NEREY_STEPS = "models"`:
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py -- --grip
-```
-
-Само дясната ръка с телефона (около 40 секунди). Пръстите сами се сгъват, докато опрат в кутията `HELD_BOX`, а кожата се притиска в нея. После `build_prototype.py` с `NEREY_ONLY = "^SM_Hold"` и `NEREY_STEPS = "models,items"`:
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py -- --hold
-```
-
 ### Новите ръце с ръкавици
-Един модел с кости, `SK_Arm`: лявата ръка. Дясната е огледалото ѝ и се прави в играта. Засега с него са часовникът и телефонът.
+Един модел с кости, `SK_Arm`: лявата ръка. Дясната е огледалото ѝ и се прави в играта. Ползват го всички хватове.
 
 1. Формата за рисуване:
 ```powershell
@@ -742,7 +732,7 @@ uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\hand_te
 | Какво | Къде |
 |---|---|
 | Дебелина на китката, мащаб на ръкавицата, места на ставите | `hands_layout.py` |
-| Позите на пръстите | `WATCH` и `phone_pose()` в `make_hands.py` |
+| Позите на пръстите | `WATCH`, `OPEN`, `phone_pose()`, `bar_pose()`, `point_pose()`, `sheet_pose()` в `make_hands.py`. Само за снимка на някои: `--shots watch,arm,grip,phone,sheet` |
 | Мястото на ръката в кадъра, отблясъкът върху ръкавицата | `RaisedLocation`, `RaisedRotation`, `GloveGlowIntensity` в `WristWatchComponent.h` |
 | Яркост на ръкавицата и кожата, ситният релеф | `glove_material()` и `wrist_material()` в `build_prototype.py` |
 
@@ -751,8 +741,8 @@ uv run --with pillow --with numpy --with scipy python Nerey\Tools\models\hand_te
 ### Предмет в дясната ръка
 Системата е обща (`Player/HeldItemComponent`), засега я ползва само телефонът. За нов предмет:
 1. Моделът му да е с лице по +X и нула в средата.
-2. Ръка в неговата поза: в `make_arm.py` размерите `HELD_BOX`, мястото на дланта `PALM`, палецът `THUMB_PAD` и името на модела в `hold()`. Скриптът пише оста на китката („HOLD twist axis“).
-3. В `build_items()` в `build_prototype.py`: `hold=struct(unreal.HoldPose, ...)` с ръката, местата, оста и бележката. Текстът за четене остава празен.
+2. Нова поза: функция като `phone_pose()` в `make_hands.py`, ред в `EHandPose` и в двата списъка в `ArmRigComponent.cpp`. `twist_axis` е посоката към лакътя (`ELBOW_WAY`) в осите на предмета.
+3. В `build_items()` в `build_prototype.py`: `hold=struct(unreal.HoldPose, hand=...)` с позата, местата, оста и бележката. Текстът за четене остава празен.
 4. Снимай го с теста `Nerey.Held`.
 
 | Какво | Къде |

@@ -476,7 +476,7 @@ public:
 		{
 			return false;
 		}
-		enum EAct { None = 0, Close = 1, Torch = 2, Desk = 4, Away = 8 };
+		enum EAct { None = 0, Close = 1, Torch = 2, Desk = 4, Away = 8, Plan = 16 };
 		static const struct { const TCHAR* Name; FVector Place; FRotator View; int32 Act; FVector2D Tilt; } Shots[] =
 		{
 			{ TEXT("01_desk"), FVector(2322.0, 45.0, 90.0), FRotator(-64.0, 90.0, 0.0), Desk, FVector2D::ZeroVector },
@@ -496,6 +496,10 @@ public:
 			{ TEXT("15_wall_door"), FVector(985.0, 0.0, 90.0), FRotator(0.0, 0.0, 0.0), None, FVector2D::ZeroVector },
 			{ TEXT("16_lock"), FVector(-1585.0, -88.0, 90.0), FRotator(0.0, 180.0, 0.0), None, FVector2D::ZeroVector },
 			{ TEXT("17_away"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Away, FVector2D::ZeroVector },
+			{ TEXT("18_plan"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Plan, FVector2D::ZeroVector },
+			{ TEXT("19_plan_close"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Plan | Close, FVector2D::ZeroVector },
+			{ TEXT("20_plan_side"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Plan | Close, FVector2D(-60.0, 0.0) },
+			{ TEXT("21_plan_away"), FVector(2322.0, 20.0, 90.0), FRotator(-8.0, 60.0, 0.0), Away, FVector2D::ZeroVector },
 		};
 		const auto Send = [Player](const FKey& Key, EInputEvent Event) { Player->InputKey(FInputKeyEventArgs(GEngine->GameViewport->Viewport, FInputDeviceId::CreateFromInternalId(0), Key, Event, Event == IE_Pressed ? 1.f : 0.f, false, FPlatformTime::Cycles64())); };
 		const double Now = FPlatformTime::Seconds();
@@ -568,7 +572,7 @@ public:
 		const int32 Act = Shots[Index].Act;
 		if (!(Act & Desk) && !(Act & Away) && !Held->IsHolding())
 		{
-			UItemDefinition* Phone = LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Phone.DA_Phone"));
+			UItemDefinition* Phone = LoadObject<UItemDefinition>(nullptr, Act & Plan ? TEXT("/Game/Nerey/Items/DA_Plan_1.DA_Plan_1") : TEXT("/Game/Nerey/Items/DA_Phone.DA_Phone"));
 			if (!Hero->GetInventory()->Contains(Phone))
 			{
 				Hero->ReceiveItem(Phone);

@@ -262,8 +262,9 @@ def wrist_skin():
 
 
 CUFF, SEAM, SLEEVE_END = -4.55, -9.9, -48.0
+SLEEVE_TOP = -100.0
 # Колко е по-дълъг платът, колко е хлабав ръкавът и колко е корава тъканта.
-FOLDS = {"name": "", "slack": 1.55, "ease": 1.1, "bend": 6.0, "fall": 0.45}
+FOLDS = {"name": "", "slack": 1.18, "ease": 1.25, "bend": 10.0, "fall": 0.6}
 for _word in ARGS:
     if "=" in _word:
         _key, _value = _word.split("=")
@@ -389,6 +390,22 @@ def sleeve():
             a = k * (around + 1) + i
             F.append([a, a + 1, a + around + 2, a + around + 1])
     m.add(P, N, F, U, "Camo", W)
+
+    # Нагоре ръкавът продължава далеч зад рамото: при протегната ръка краят му никога не бива да се вижда.
+    last, end_axis = grid[-1], L.axis_at(SLEEVE_END)
+
+    def upper(u, v):
+        a = 2 * math.pi * u
+        y = SLEEVE_END - (SLEEVE_END - SLEEVE_TOP) * v
+        k = u * around
+        i = int(k) % around
+        edge = V(last[i]).lerp(V(last[(i + 1) % around]), k - int(k))
+        fold = 0.50 * noise.noise(V((math.cos(a) * 1.3, math.sin(a) * 1.3, y * 0.15))) + 0.22 * noise.noise(V((math.cos(a) * 3, math.sin(a) * 3, y * 0.4)))
+        q = round_arm(a, y, 1.35 + fold)
+        x, z = L.axis_at(y)
+        kept = V((edge.x - end_axis[0] + x, y + (edge.y - SLEEVE_END) * (1 - v), edge.z - end_axis[1] + z))
+        return kept.lerp(q, L.smooth(0.0, 0.22, v))
+    surface(m, "Camo", around, 90, upper, lambda q: V((q.x - L.axis_at(q.y)[0], 0, q.z - L.axis_at(q.y)[1])), (36, SLEEVE_END - SLEEVE_TOP))
 
     turn, begin = 1.12, math.radians(232)
     middle = lambda y: V((L.axis_at(y)[0], y, L.axis_at(y)[1]))
@@ -572,22 +589,156 @@ def phone_pose(points, W):
     for name, spread in zip(four, (-3, 0, 3, 6)):
         fit(name, (30, 25, 15, spread, 0), np.array((-3.05, 0, 0.45)), np.array((1, 0, 1)), ((-15, 95), (0, 85), (0, 60), (spread - 7, spread + 7), (-10, 10)), 2.7)
     fit("thumb", (0, 10, 10, 0, 0), THUMB_PAD, np.ones(3), ((-45, 50), (-8, 20), (-5, 26), (-45, 45), (-45, 45)), 2.7)
-    # Китката се извива, докато предмишницата тръгне към лакътя.
-    way = np.linalg.solve(axes.T, ELBOW_WAY / np.linalg.norm(ELBOW_WAY))
+    return pose, *held_place(pose, axes, root, spot, ELBOW_WAY)
+
+
+HANDLE = 1.7                                    # радиусът на всички дръжки в играта, см
+OPEN = {"index": (-16, -4, 2, -5, 0), "middle": (-12, 0, 2, -1, 0), "ring": (-14, 0, 0, 3, 0), "pinky": (-16, 0, 2, 8, 0), "thumb": (-14, -4, 4, -16, 0)}
+
+
+def capsule(points, a, b, radius):
+    """Разстояние до пръст, представен като заоблена пръчка."""
+    way = b - a
+    t = np.clip(((points - a) @ way) / (way @ way), 0, 1)
+    return np.linalg.norm(points - a - t[:, None] * way, axis=1) - radius
+
+
+def search(cost, start, limits, seeds=((0, 0, 0, 0, 0),), steps=260, seed=5):
+    rng = np.random.default_rng(seed)
+    low, high = np.array(limits, float).T
+    tries = []
+    for shift in seeds:
+        best, step = np.clip(np.array(start, float) + shift, low, high), 9.0
+        score = cost(best)
+        for _ in range(steps):
+            trial = np.clip(best + rng.normal(0, step, 5), low, high)
+            value = cost(trial)
+            if value < score:
+                best, score = trial, value
+            step = max(0.5, step * 0.985)
+        tries.append((score, tuple(best)))
+    return min(tries)
+
+
+def bar_pose(points, W):
+    """Ръката стиска дръжка с радиус HANDLE, легнала напречно в дланта. Връща позата и средата на дръжката."""
+    names = list(BONES)
+    four = ("index", "middle", "ring", "pinky")
+    root = np.mean([CHAINS[f][0] for f in four], 0)
+    y = root[1] - 0.1
+    hand = W[:, names.index("hand")] + W[:, [names.index(f"{f}_0") for f in four]].sum(1)
+    palm = (hand > 0.85) & (np.abs(points[:, 1] - y + 1.2) < 1.6) & (points[:, 0] > root[0])
+    # Кожата по дланта поддава с 2-3 милиметра.
+    x = np.percentile(points[palm, 0], 96) + HANDLE - 0.25
+    bar = lambda p: np.hypot(p[:, 0] - x, p[:, 1] - y) - HANDLE
+    pose = {}
+    for name in four:
+        spread = {"index": 1, "middle": 0, "ring": -2, "pinky": -4}[name]
+        own = np.nonzero(W[:, [names.index(f"{name}_{k}") for k in range(3)]].sum(1) > 0.5)[0]
+        pieces = [np.nonzero(W[own, names.index(f"{name}_{k}")] > 0.6)[0] for k in range(3)]
+
+        def cost(v):
+            gap = bar(posed(points[own], W[own], rotations({name: v})))
+            # Всяка фаланга опира в дръжката, но не влиза в нея повече от милиметър-два: толкова поддава ръкавицата.
+            touch = sum(share * max(0.0, np.sort(gap[q])[:6].mean() + 0.06) ** 2 for q, share in zip(pieces, (1, 3, 5)))
+            return touch + (np.minimum(gap + 0.12, 0) ** 2).sum() * 0.6 + ((np.array(v)[3:] - (spread, 0)) ** 2).sum() * 0.002
+        score, best = search(cost, (45, 60, 35, spread, 0), ((5, 90), (15, 92), (8, 62), (spread - 5, spread + 5), (-6, 6)), ((0, 0, 0, 0, 0), (-25, 15, 0, 0, 0), (25, -10, 0, 0, 0)))
+        pose[name] = best
+        gap = bar(posed(points[own], W[own], rotations({name: best})))
+        print("GRIP", name, np.round(best), "cost", round(score, 3), "deepest", gap.min().round(2), "tip gap", gap[pieces[2]].min().round(2))
+    # Палецът минава отгоре върху показалеца и средния пръст, както при истински юмрук около пръчка.
+    D = moves(rotations(pose))
+    joint = lambda bone, p: (D[bone] @ np.r_[p, 1])[:3]
+    bones = [(joint(f"{f}_{k}", CHAINS[f][k]), joint(f"{f}_{k}", CHAINS[f][k + 1])) for f in ("index", "middle") for k in range(3)]
+    own = np.nonzero(W[:, [names.index(f"thumb_{k}") for k in range(3)]].sum(1) > 0.4)[0]
+    far = own[W[own, names.index("thumb_2")] > 0.6]
+    a, b = bones[1]
+    target = (a + b) / 2 + np.array((0.9, -0.35, 0.3))
+
+    def cost(v):
+        q = posed(points[own], W[own], rotations({"thumb": v}))
+        tip = posed(points[far], W[far], rotations({"thumb": v}))
+        near = np.sort(np.linalg.norm(tip - target, axis=1))[:12].mean()
+        inside = np.minimum(bar(q) + 0.1, 0)
+        clash = sum((np.minimum(capsule(q, s, e, 0.88), 0) ** 2).sum() for s, e in bones)
+        return near ** 2 + (inside ** 2).sum() * 4 + clash * 3
+    score, best = search(cost, (20, 20, 20, 0, 0), ((-30, 65), (0, 60), (0, 65), (-45, 50), (-50, 50)), ((0, 0, 0, 0, 0), (0, 0, 0, 30, 0), (20, 0, 0, -25, 20), (0, 20, 0, 20, -30)))
+    pose["thumb"] = best
+    q = posed(points[own], W[own], rotations({"thumb": best}))
+    print("GRIP thumb", np.round(best), "cost", round(score, 2), "bar", bar(q).min().round(2), "fingers", min(capsule(q, s, e, 0.88).min() for s, e in bones).round(2))
+    return pose, (x, y, 0.35)
+
+
+def point_pose(points, W, grip):
+    """Протегнат показалец. Другите пръсти са свити, палецът е върху средния."""
+    pose = {**grip, "index": (-8, -10, -8, 0, 0), "thumb": (24, 6, 10, 0, 26)}
+    for name in ("middle", "ring", "pinky"):
+        pose[name] = tuple(np.array(grip[name]) + (8, 6, 6, 0, 0))
+    own = W[:, list(BONES).index("index_2")] > 0.6
+    q = posed(points[own], W[own], rotations(pose))
+    way = q[:, 1] * 0.92 + q[:, 0] * 0.39
+    return pose, q[np.argsort(way)[-14:]].mean(0)
+
+
+def held_place(pose, axes, root, spot, elbow_way):
+    """Китката се извива към лакътя. Връща къде е моделът спрямо предмета: a, b, c стават (c, -a, b) на Unreal."""
+    way = np.linalg.solve(axes.T, elbow_way / np.linalg.norm(elbow_way))
     Q = np.array(Vector(way).rotation_difference(Vector((0, -1, 0))).to_matrix())
     print("wrist bend", round(math.degrees(Vector(way).angle(Vector((0, -1, 0))))))
     pose["hand"] = Q
-    # Къде е началото на модела спрямо телефона. a, b, c стават (c, -a, b) на Unreal.
     unreal = np.array(((0, 0, 1.0), (-1.0, 0, 0), (0, 1.0, 0)))
     w = np.array(WRIST)
-    M = unreal @ axes.T @ Q.T
-    offset = unreal @ (axes.T @ (w - Q.T @ w - root) + spot)
-    return pose, M, offset
+    return unreal @ axes.T @ Q.T, unreal @ (axes.T @ (w - Q.T @ w - root) + spot)
 
 
-def write_poses(poses, places):
+SHEET_LOW = -3.0                                # долният ръб на листа под нулата му (tower_layout: SHEET_GRIP - SHEET / 2)
+
+
+def sheet_pose(points, W):
+    """Тънкият лист е между палеца отпред и пръстите отзад, за долния ръб. Пръстите остават под линиите на плана: тъмната ръкавица ги скрива."""
+    names = list(BONES)
+    lean = math.radians(24)
+    s, c = math.sin(lean), math.cos(lean)
+    fingers, thumb_side = np.array((-s, c, 0.0)), np.array((c, s, 0.0))
+    axes = np.stack([(0.0, 0.0, 1.0), fingers, -thumb_side])
+    root = np.mean([CHAINS[f][0] for f in ("index", "middle", "ring", "pinky")], 0)
+    spot = np.array((1.2, SHEET_LOW - 2.7, -2.0))
+    to_sheet = lambda p: (p - root) @ axes + spot
+    pose = {}
+
+    def fit(name, target, side, start, limits):
+        own = np.nonzero(W[:, [names.index(f"{name}_{k}") for k in range(3)]].sum(1) > 0.4)[0]
+        joint, tip = CHAINS[name][2], CHAINS[name][3]
+        pad = np.argsort(np.linalg.norm(points[own] - (joint * 0.30 + tip * 0.70) - np.array((0.75, -0.3, 0)), axis=1))[:10]
+
+        def cost(v):
+            q = to_sheet(posed(points[own], W[own], rotations({name: v})))
+            over = np.clip(q[:, 1] - SHEET_LOW + 0.3, 0, 1)
+            wrong = np.minimum(q[:, 2] * side, 0) * over      # от другата страна на листа
+            return (((q[pad].mean(0) - target) * (0.5, 0.5, 2)) ** 2).sum() + (wrong ** 2).sum() * 6 + ((np.array(v) - start) ** 2).sum() * 0.0004
+        score, best = search(cost, start, limits, ((0, 0, 0, 0, 0), (-15, 0, 0, 0, 0), (20, 0, 0, 0, 0)))
+        pose[name] = best
+        q = to_sheet(posed(points[own], W[own], rotations({name: best})))
+        above = q[:, 1] > SHEET_LOW
+        print("SHEET", name, np.round(best), "cost", round(score, 2), "pad", q[pad].mean(0).round(2), "through", (q[above, 2] * side).min().round(2) if above.any() else "-")
+    reach = {"index": (0.3, 3.0), "middle": (-1.5, 3.2), "ring": (-3.3, 2.3), "pinky": (-4.9, 0.2)}
+    for name, (a, b) in reach.items():
+        fit(name, np.array((a, b, -0.08)), -1, np.array((-6, 0, 0, 0, 0)), ((-35, 40), (-18, 45), (-14, 35), (-14, 14), (-12, 12)))
+    fit("thumb", np.array((0.6, -1.4, 0.08)), 1, np.array((10, 0, 0, 0, 0)), ((-35, 65), (-10, 35), (-12, 40), (-55, 55), (-55, 55)))
+    # Ако връх на пръст все пак минава през листа, цялата ръка се отдръпва с толкова.
+    fingers_only = W[:, [names.index(f"{f}_{k}") for f in reach for k in range(3)]].sum(1) > 0.4
+    q = to_sheet(posed(points[fingers_only], W[fingers_only], rotations(pose)))
+    back = max(0.0, q[q[:, 1] > SHEET_LOW, 2].max() + 0.05)
+    print("SHEET moved back", round(back, 2))
+    return pose, *held_place(pose, axes, root, spot - (0, 0, back), np.array((0.50, -0.78, 0.34)))
+
+
+def write_poses(poses, places, spots):
     lines = ["// Прави се от Tools/models/make_hands.py. Не се пипа на ръка.", "// Завъртане на всяка става спрямо покоя, в осите на модела. Редът на костите е в ArmBones.", "",
              "inline const TCHAR* const ArmBones[] = { " + ", ".join(f'TEXT("{n}")' for n in BONES) + " };", ""]
+    for name, (note, spot) in spots.items():
+        lines += [f"/** {note} */", f"inline const FVector {name}({', '.join(f'{v:.4f}' for v in spot)});"]
+    lines.append("")
     for name, pose in poses.items():
         R = rotations(pose)
         lines += [f"inline const FQuat Hand{name}[] = {{"] + ["\tFQuat(" + ", ".join(f"{v:.5f}" for v in quat(R[n])) + ")," for n in BONES] + ["};", ""]
@@ -628,8 +779,14 @@ def main():
     rig = make_rig()
     W = weigh_glove(glove, rig, part)
     poses = {"Watch": WATCH}
-    poses["Phone"], M, offset = phone_pose(points, W)
-    write_poses(poses, {"Phone": (M, offset)})
+    poses["Phone"], *phone = phone_pose(points, W)
+    poses["Open"] = OPEN
+    poses["Grip"], center = bar_pose(points, W)
+    poses["Point"], tip = point_pose(points, W, poses["Grip"])
+    poses["Sheet"], *sheet = sheet_pose(points, W)
+    write_poses(poses, {"Phone": phone, "Sheet": sheet}, {
+        "ArmWrist": ("Китката, лакътят и рамото в покой, в осите на модела.", WRIST), "ArmElbow": ("Лакътят.", ELBOW_AT), "ArmShoulder": ("Краят на ръкава.", SHOULDER),
+        "HandGripCenter": ("Средата на стиснатата дръжка. Оста ѝ е Z.", center), "HandPointTip": ("Върхът на протегнатия показалец.", tip)})
     refine(glove, 1 if "--rough" in ARGS else 2)
     mesh = glove.data
     mesh.materials.clear()
@@ -652,7 +809,7 @@ def main():
     # Старият SM_Watch остава за старите хватове, докато и те минат към новата ръка.
     clock.name = clock.data.name = "SM_Watch_Wide"
     if "--preview" in ARGS:
-        preview(Path(ARGS[ARGS.index("--preview") + 1]), glove, clock, poses, (M, offset))
+        preview(Path(ARGS[ARGS.index("--preview") + 1]), glove, clock, poses, {"Phone": phone, "Sheet": sheet}, center)
         return
     make_arm.export(clock)
     glove.parent = rig
@@ -660,7 +817,7 @@ def main():
     export_rig(rig, glove)
 
 
-def preview(folder, arm, clock, poses, held):
+def preview(folder, arm, clock, poses, held, center):
     """Снимки само за проверка, с приблизително същите материали като в играта."""
     flat = {"SleeveThread": (0.05, 0.06, 0.08), "WatchBody": (0.012, 0.012, 0.013), "WatchCase": (0.02, 0.02, 0.022), "ButtonPlastic": (0.012, 0.015, 0.025), "Webbing": (0.02, 0.022, 0.024), "WatchBolt": (0.2, 0.2, 0.2), "Cabin": (0.1, 0.1, 0.1), "Watch_glass": (0.005, 0.005, 0.005), "Phone": (0.03, 0.05, 0.04)}
     phone = Model("Phone")
@@ -750,21 +907,53 @@ def preview(folder, arm, clock, poses, held):
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     bpy.ops.mesh.customdata_custom_splitnormals_clear()
-    put(arm.data, posed(rest, W, rotations(poses["Watch"])))
-    shoot("watch", (-33, 1.5, 3), (3, 1.5, 0))
-    shoot("watch_hand", (-17, 20, 9), (4, 13, 0), 32)
-    shoot("watch_cuff", (-15, -11, 6), (3, -7, 0), 32)
-    shoot("watch_palm", (34, 8, -8), (4, 6, 0), 32)
-    M, offset = held
-    clock.hide_render, phone.hide_render = True, False
-    put(arm.data, posed(rest, W, rotations(poses["Phone"])) @ M.T + offset)
-    arm.data.flip_normals()
+    wanted = ARGS[ARGS.index("--shots") + 1].split(",") if "--shots" in ARGS else ["watch", "phone", "grip", "sheet"]
+    stick, page = Model("Stick"), Model("Page")
+    stick.tube([(center[0], center[1], center[2] - 6.8), (center[0], center[1], center[2] + 6.8)], HANDLE, "WatchBolt", sides=32)
+    page.box((0, 0, 8), (0.05, 22, 22), "WatchBolt", bevel=0.01)
+    stick, page = stick.build(), page.build()
+    stick.hide_render = page.hide_render = True
+    if "watch" in wanted:
+        put(arm.data, posed(rest, W, rotations(poses["Watch"])))
+        shoot("watch", (-33, 1.5, 3), (3, 1.5, 0))
+        shoot("watch_hand", (-17, 20, 9), (4, 13, 0), 32)
+        shoot("watch_cuff", (-15, -11, 6), (3, -7, 0), 32)
+        shoot("watch_palm", (34, 8, -8), (4, 6, 0), 32)
+    if "arm" in wanted:
+        put(arm.data, posed(rest, W, rotations(poses["Grip"])))
+        shoot("arm_top", (-62, -8, 24), (2, -14, 0), 34)
+        shoot("arm_side", (-30, -30, 60), (2, -16, 0), 34)
+    if "grip" in wanted:
+        put(arm.data, posed(rest, W, rotations(poses["Open"])))
+        shoot("open", (-22, 24, -14), (5, 15, 0), 32)
+        put(arm.data, posed(rest, W, rotations(poses["Grip"])))
+        stick.hide_render = False
+        shoot("grip_back", (-24, 26, 6), (5, 15, 0), 34)
+        shoot("grip_front", (16, 42, 6), (6, 15, 0), 34)
+        shoot("grip_thumb", (22, 24, -24), (6, 15, 0), 34)
+        shoot("grip_palm", (36, 8, 4), (6, 14, 0), 34)
+        stick.hide_render = True
+        put(arm.data, posed(rest, W, rotations(poses["Point"])))
+        shoot("point", (-20, 24, -20), (5, 16, 0), 32)
+    clock.hide_render = True
     for lamp, place in zip(lamps, ((45, -25, 40), (30, 40, 10), (-40, 0, 40))):
         lamp.location = flip(place)
         lamp.rotation_euler = (flip((0, 0, 0)) - lamp.location).to_track_quat("-Z", "Y").to_euler()
-    shoot("phone_front", (30, 0, 2), (0, -2, -2), 40)
-    shoot("phone_side", (12, 26, 4), (0, 0, -1), 40)
-    shoot("phone_back", (-28, -10, 6), (0, 0, -1), 40)
+    turned = False
+    for name, thing in (("Phone", phone), ("Sheet", page)):
+        if name.lower() not in wanted:
+            continue
+        M, offset = held[name]
+        put(arm.data, posed(rest, W, rotations(poses[name])) @ M.T + offset)
+        if not turned:
+            arm.data.flip_normals()
+            turned = True
+        thing.hide_render = False
+        stem = name.lower()
+        shoot(f"{stem}_front", (34, 0, 2), (0, -2, -3), 40)
+        shoot(f"{stem}_side", (12, 26, 4), (0, 0, -1), 40)
+        shoot(f"{stem}_back", (-28, -10, 6), (0, 0, -1), 40)
+        thing.hide_render = True
 
 
 if __name__ == "__main__":

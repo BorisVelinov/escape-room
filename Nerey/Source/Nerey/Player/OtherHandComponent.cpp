@@ -1,6 +1,7 @@
 #include "Player/OtherHandComponent.h"
 
-#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Player/ArmRigComponent.h"
 #include "Player/GripPose.h"
 #include "Player/HeldItemComponent.h"
 #include "Player/NereyCharacter.h"
@@ -19,17 +20,6 @@ UOtherHandComponent::UOtherHandComponent()
 	SetUsingAbsoluteLocation(true);
 	SetUsingAbsoluteRotation(true);
 	SetUsingAbsoluteScale(true);
-}
-
-UStaticMeshComponent* UOtherHandComponent::MakePart()
-{
-	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
-	Part->SetupAttachment(this);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Part->SetCastShadow(false);
-	Part->RegisterComponent();
-	Part->SetVisibility(false);
-	return Part;
 }
 
 void UOtherHandComponent::Grab(USceneComponent* Handle, const FVector& InOffset)
@@ -82,19 +72,17 @@ void UOtherHandComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		if (Before > 0.f && Hand)
 		{
 			Hand->SetVisibility(false);
-			Sleeve->SetVisibility(false);
 		}
 		return;
 	}
-	const UWristWatchComponent* Other = Hero->GetWatch();
 	if (!Hand)
 	{
-		Hand = MakePart();
-		Sleeve = MakePart();
-		Sleeve->SetStaticMesh(Other->GetGripSleeve());
+		Hand = NewObject<UArmRigComponent>(GetOwner());
+		Hand->SetupAttachment(this);
+		Hand->SetSkinnedAssetAndUpdate(Hero->GetWatch()->GetGloveMesh());
+		Hand->RegisterComponent();
 	}
 	Hand->SetVisibility(true);
-	Sleeve->SetVisibility(true);
 	if (Handle)
 	{
 		const FVector Wanted = Handle->GetComponentTransform().TransformPosition(Offset);
@@ -110,16 +98,8 @@ void UOtherHandComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	const auto Turn = [&Side](const FVector& Way) { return Way - Side * 2.0 * (Way | Side); };
 	const auto Move = [&Turn, &Head](const FVector& Spot) { return Head + Turn(Spot - Head); };
 	const FGripPose Pose = bPressing ? FGripPose::Press(Head, Yaw, Move(Place), Turn(Axis), Alpha) : FGripPose::Hold(Head, Yaw, Move(Place), Turn(Axis), Alpha);
-	const FMatrix Axes(Turn(Pose.Turn.GetAxisX()), -Turn(Pose.Turn.GetAxisY()), Turn(Pose.Turn.GetAxisZ()), FVector::ZeroVector);
-	SetWorldTransform(FTransform(Axes.ToQuat(), Move(Pose.Location), FVector(1.0, -1.0, 1.0)));
-	const TArray<TObjectPtr<UStaticMesh>>& Hands = Other->GetGripHands();
-	if (bPressing && Other->GetPointHand())
-	{
-		Hand->SetStaticMesh(Other->GetPointHand());
-	}
-	else if (!Hands.IsEmpty())
-	{
-		Hand->SetStaticMesh(Hands[FMath::Clamp(FMath::RoundToInt32(Pose.Close * (Hands.Num() - 1)), 0, Hands.Num() - 1)]);
-	}
-	Sleeve->SetRelativeTransform(FTransform(Pose.SleeveTurn, Pose.SleevePlace, FVector(1.0, Pose.SleeveLength, 1.0)));
+	const FQuat Arm = Pose.Arm.GetRotation();
+	const FMatrix Axes(Turn(Arm.GetAxisX()), -Turn(Arm.GetAxisY()), Turn(Arm.GetAxisZ()), FVector::ZeroVector);
+	SetWorldTransform(FTransform(Axes.ToQuat(), Move(Pose.Arm.GetLocation()), FVector(1.0, -1.0, 1.0)));
+	Hand->SetReach(EHandPose::Open, bPressing ? EHandPose::Point : EHandPose::Grip, Pose.Close, Pose.Wrist, Pose.Elbow);
 }

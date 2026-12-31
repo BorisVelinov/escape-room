@@ -3,10 +3,10 @@
 #include "Components/SceneComponent.h"
 #include "OtherHandComponent.generated.h"
 
-class UStaticMeshComponent;
+class UArmRigComponent;
 
 /**
- * Дясната ръка без предмет: стиска дръжка или натиска копче с показалеца. Огледало е на лявата от UWristWatchComponent, със същите модели.
+ * Дясната ръка без предмет: стиска дръжка или натиска копче с показалеца. Огледало е на лявата от UWristWatchComponent, със същия модел.
  * Предметът в ръката (UHeldItemComponent) се прибира, докато тя работи.
  */
 UCLASS(ClassGroup = (Nerey))
@@ -32,13 +32,8 @@ public:
 	float GetAlpha() const { return Alpha; }
 
 private:
-	UStaticMeshComponent* MakePart();
-
 	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> Hand;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> Sleeve;
+	TObjectPtr<UArmRigComponent> Hand;
 
 	TWeakObjectPtr<USceneComponent> Target;
 	FVector Offset = FVector::ZeroVector;

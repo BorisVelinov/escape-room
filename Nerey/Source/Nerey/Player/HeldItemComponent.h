@@ -11,7 +11,7 @@ class UStaticMeshComponent;
 
 /**
  * Предмет в дясната ръка. Работи за всеки предмет с попълнено Hold в UItemDefinition.
- * Ръката е отделен модел в позата за този предмет (make_arm.py --hold), нулата му е средата на предмета.
+ * Ръката е SK_Arm, обърнат огледално, в позата за този предмет (make_hands.py).
  */
 UCLASS(ClassGroup = (Nerey))
 class NEREY_API UHeldItemComponent : public USceneComponent
@@ -48,9 +48,7 @@ public:
 	float GetTwist() const { return ShownTilt.X; }
 
 	UStaticMeshComponent* GetItemPart() const { return ItemPart; }
-	/** Ръката, която държи предмета: новата с кости или старият твърд модел. */
-	const UPrimitiveComponent* GetArmPart() const;
-	const UArmRigComponent* GetGlove() const { return Glove; }
+	const UArmRigComponent* GetArmPart() const { return Glove; }
 
 	/** Предметите, които вече са били в ръката: бележката към тях се показва само първия път. */
 	TArray<FSoftObjectPath> HeldBefore;
@@ -85,7 +83,6 @@ protected:
 	float HandLightIntensity = 0.13f;
 
 private:
-	UStaticMeshComponent* MakePart(bool bItem);
 	UPointLightComponent* MakeLight();
 	void SetItem(UItemDefinition* Item);
 	void ShowParts(bool bShow);
@@ -101,9 +98,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ItemPart;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> ArmPart;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UArmRigComponent> Glove;

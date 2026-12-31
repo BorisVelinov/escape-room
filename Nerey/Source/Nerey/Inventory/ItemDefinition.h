@@ -14,11 +14,7 @@ struct FHoldPose
 {
 	GENERATED_BODY()
 
-	/** Ръката в позата за този предмет, с нула в средата му. Празно: предметът не се държи. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
-	TObjectPtr<UStaticMesh> Arm;
-
-	/** Новата ръка с ръкавица: позата на пръстите. Rest: ползва се старият модел Arm. */
+	/** Позата на пръстите за този предмет. Rest: предметът не се държи. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
 	EHandPose Hand = EHandPose::Rest;
 
@@ -43,7 +39,7 @@ struct FHoldPose
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
 	float CloseViewAngle = 54.f;
 
-	/** Накъде е лакътят в осите на предмета: около тази ос се върти китката. Пише го make_arm.py --hold. */
+	/** Накъде е лакътят в осите на предмета: около тази ос се върти китката. Обратното на ELBOW_WAY в make_hands.py. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hold")
 	FVector TwistAxis = FVector(0.0, 0.0, -1.0);
 
