@@ -17,7 +17,7 @@ MIDDLE = (WINDOW["high"] + WINDOW["low"]) / 2
 DOOR_GAP = rounded(112, 216, 22, (0, 102.2))
 # Лице към гледащия: a е надясно за него.
 FACE = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
-HANDLE = 1.7                    # радиусът на дръжката: същият е в make_arm.py
+HANDLE = 1.7                    # радиусът на дръжката: същият е в make_hands.py
 
 
 def plaque(m, name, frame, width, thick=0.5):

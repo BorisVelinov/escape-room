@@ -1,7 +1,6 @@
-"""Рисува камуфлажа, драскотините и каишката на часовника. Шарката е собствена: само цветовете са като на морска униформа.
+"""Рисува драскотините и каишката на часовника. Ръкавицата, кожата и камуфлажът са в hand_textures.py.
 
 Пускане от корена: uv run --with pillow --with numpy python Nerey/Tools/models/arm_textures.py
-Кожата се рисува от make_arm.py, защото зависи от формата на ръката.
 """
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parents[2] / "SourceAssets" / "Textures"
 RNG = np.random.default_rng(71)
+RNG.normal(size=(128, 128))                      # тук се рисуваше старият камуфлаж: без този ред драскотините излизат други
 
 
 def field(rows, columns, high, wide, seed):
@@ -20,37 +20,6 @@ def field(rows, columns, high, wide, seed):
     band = np.exp(-2 * (np.pi ** 2) * ((y * high) ** 2 + (x * wide) ** 2)) * (1 - np.exp(-((y * rows / 2.2) ** 2 + (x * columns / 2.2) ** 2)))
     out = np.fft.ifft2(np.fft.fft2(noise) * band).real
     return (out - out.mean()) / out.std()
-
-
-def camouflage():
-    """128 x 128 пиксела плат, всеки около 2.5 милиметра. По u е обиколката на ръкава, натам са разтеглени петната."""
-    n = 128
-    rough = lambda seed, amount: field(n, n, 0.55, 0.9, seed) * amount
-    palette = {"navy": (27, 38, 63), "black": (15, 21, 35), "slate": (56, 75, 97), "green": (49, 70, 79), "light": (143, 157, 179)}
-    grid = np.full((n, n, 3), palette["navy"], float)
-    dark = field(n, n, 2.0, 4.4, 1) + rough(2, 0.35)
-    grid[dark > 0.75] = palette["black"]
-    slate = field(n, n, 1.7, 4.0, 3) + rough(4, 0.42)
-    grid[slate > 0.72] = palette["slate"]
-    green = field(n, n, 1.8, 4.2, 5) + rough(6, 0.42)
-    grid[green > 0.92] = palette["green"]
-    # Светлите пиксели са на малки групи по долния край на средните петна.
-    edge = np.roll(slate, 1, 0) - np.roll(slate, -1, 0)
-    light = field(n, n, 0.85, 2.0, 7) + rough(8, 0.45) + np.clip(edge, -0.6, 0.9) * 0.55
-    grid[light > 1.62] = palette["light"]
-    grid *= 1 + RNG.normal(0, 0.035, (n, n, 1))
-    image = Image.fromarray(np.clip(grid, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.NEAREST)
-    # Боята леко се разлива по нишките.
-    wide = Image.new("RGB", (1088, 1088))
-    for x in (-1024 + 32, 32):
-        for y in (-1024 + 32, 32):
-            wide.paste(image, (x, y))
-            wide.paste(image, (x + 1024, y))
-            wide.paste(image, (x, y + 1024))
-            wide.paste(image, (x + 1024, y + 1024))
-    wide.filter(ImageFilter.GaussianBlur(0.9)).crop((32, 32, 1056, 1056)).save(OUT / "T_Camo.png")
-    shares = {k: round(float((np.abs(grid / np.array(v) - 1).max(2) < 0.2).mean()), 2) for k, v in palette.items()}
-    print("camouflage", shares)
 
 
 def to_normal(height, strength):
@@ -98,6 +67,5 @@ def webbing():
     store("T_Webbing_arm", np.stack([0.35 + 0.65 * height, 0.78 + 0.1 * height + fuzz, np.zeros_like(height)], -1))
 
 
-camouflage()
 scratches()
 webbing()

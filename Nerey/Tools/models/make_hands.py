@@ -25,9 +25,9 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import hands_layout as L  # noqa: E402
-import make_arm  # noqa: E402
 from cabin import surface  # noqa: E402
-from shapes import V, Frame, Model, rounded  # noqa: E402
+from cabin_layout import spot  # noqa: E402
+from shapes import V, Frame, Model, chamfered, rounded  # noqa: E402
 
 ASSETS = HERE.parents[1] / "SourceAssets"
 GLOVE = ASSETS / "Downloads" / "glove" / "fbx" / "source" / "military glove.fbx"
@@ -450,6 +450,87 @@ def sleeve():
     return m
 
 
+def watch(center, section):
+    """Служебен часовник, собствен модел: матов черен корпус, четири болта, бутони с предпазители, стъкло и тъкана каишка."""
+    m = Model("SM_Watch")
+    face = Frame((0, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0))
+    m.plate(chamfered(6.1, 4.8, 0.95), 1.2, "WatchCase", face.at(c=-2.0), bevel=0.25, margin=0.2, wear=0.35)
+    m.plate(chamfered(6.75, 5.5, 1.15), 1.05, "WatchCase", face.at(c=-1.3), bevel=0.3, margin=0.25, wear=0.8)
+    # Горната част: широка рамка, после по-тясна с наклон към стъклото.
+    hole = rounded(5.42, 3.40, 0.36)
+    m.plate(chamfered(6.45, 5.2, 1.05), 0.30, "WatchCase", face.at(c=-0.27), hole, bevel=0.11, margin=0.06, wear=1.0)
+    m.plate(chamfered(6.05, 4.8, 0.95), 0.50, "WatchCase", face.at(c=-0.27), rounded(5.30, 3.28, 0.32), bevel=0.15, margin=0.05, wear=1.0)
+    m.plate(rounded(5.42, 3.44, 0.36), 0.24, "WatchBody", face.at(c=-0.22), rounded(4.94, 2.86, 0.12), bevel=0.1, margin=0.03, wear=0)
+    # Насечки за хващане отгоре и отдолу по рамката.
+    for b in (-1, 1):
+        for k in range(-3, 4):
+            m.box((k * 0.42, b * 2.56, -0.12), (0.22, 0.12, 0.26), "WatchCase", face, bevel=0.04, wear=0.9)
+    # Болтове с вътрешен шестостен, всеки завит различно.
+    for a in (-2.58, 2.58):
+        for b in (-1.98, 1.98):
+            screw = face.at(a, b, 0.21, spin=a * 31 + b * 17)
+            m.lathe([(0.30, -0.02), (0.30, 0.03), (0.27, 0.035)], "WatchCase", screw, 28, 0.3)
+            m.lathe([(0.245, -0.05), (0.245, 0.06), (0.205, 0.10), (0.13, 0.10)], "WatchBolt", screw, 28, 0.7)
+            m.lathe([(0.13, 0.10), (0.12, 0.0), (0, 0.0)], "WatchBolt", screw, 6, 0.0, smooth=1)
+    # Бутоните са между предпазни зъби.
+    for a in (-1, 1):
+        for b in (-1.52, 0.0, 1.52):
+            m.box((a * 3.22, b, -0.80), (0.86, 0.46 if b else 0.40, 0.86), "WatchCase", face, bevel=0.15, wear=0.9)
+        for b in (-0.76, 0.76):
+            m.box((a * 3.28, b, -0.78), (0.80, 0.86, 0.58), "WatchBody", face, bevel=0.14, wear=0)
+            for k in range(-3, 4):
+                m.box((a * 3.70, b + k * 0.115, -0.76), (0.07, 0.05, 0.42), "WatchBody", face, bevel=0.015, wear=0)
+    m.picture(3.5, 0.33, spot("watch"), "Cabin", face.at(0, 1.99, 0.235))
+    m.picture(4.2, 0.26, spot("keys"), "Cabin", face.at(0, -1.99, 0.235))
+    m.plate(rounded(5.32, 3.30, 0.32), 0.05, "Watch_glass", face.at(c=0.10), bevel=0.012, margin=0.02, wear=0)
+
+    # Каишката следва истинската форма на китката, затова не виси и не потъва.
+    cx, cz = center
+    lug = 2.62
+    path = [(1.05, lug)]
+    begin = math.atan2(lug + 0.1, 1.35 - cx)
+    begin = begin if begin > 0 else begin + 2 * math.pi
+    for k in range(97):
+        t = begin - 2 * begin * k / 96
+        radius = section(t) + 0.10
+        path.append((cx + math.cos(t) * radius, cz + math.sin(t) * radius))
+    path.append((1.05, -lug))
+
+    def strap(path, width, rise, first=0.0):
+        P, N, U, F = [], [], [], []
+        profile = [(-1, 0), (-0.99, 0.6), (-0.94, 1), (-0.5, 1.06), (0, 1.08), (0.5, 1.06), (0.94, 1), (0.99, 0.6), (1, 0)]
+        length = first
+        for k, (x, z) in enumerate(path):
+            before, after = path[max(k - 1, 0)], path[min(k + 1, len(path) - 1)]
+            tangent = V((after[0] - before[0], 0, after[1] - before[1])).normalized()
+            out = V((tangent.z, 0, -tangent.x))
+            out = out if out.dot(V((x - cx, 0, z - cz))) > 0 else -out
+            if k:
+                length += math.dist(path[k - 1], path[k])
+            for j, (side, h) in enumerate(profile):
+                P.append(V((x, side * width / 2, z)) + out * h * rise)
+                N.append((V((0, side * max(0, abs(side) - 0.9) * 10, 0)) + out * (0.15 + h)).normalized())
+                U.append((side * width / 200, length / 100))
+        n = len(profile)
+        for k in range(len(path) - 1):
+            for j in range(n - 1):
+                a = k * n + j
+                F.append([a, a + 1, a + n + 1, a + n])
+        m.add(P, N, F, U, "Webbing", 0.0)
+    strap(path, 2.35, 0.15)
+    # Свободният край минава отгоре и влиза в гайките.
+    strap([(cx + (x - cx) * 1.045, cz + (z - cz) * 1.045) for x, z in path[34:72]], 2.30, 0.14, 0.4)
+    for z in (lug, -lug):
+        m.tube([(0.95, -1.5, z), (0.95, 1.5, z)], 0.15, "WatchBolt", sides=14, wear=0.6)
+        for y in (-1.42, 1.42):
+            m.box((0.95, y, z), (0.95, 0.42, 0.62), "WatchCase", bevel=0.14, wear=0.9)
+    for t in (math.radians(-64), math.radians(-40)):
+        radius = section(t) + 0.36
+        out = V((math.cos(t), 0, math.sin(t)))
+        m.box((0, 0, 0.06), (2.62, 0.42, 0.13), "WatchCase", Frame((cx + out.x * radius, 0, cz + out.z * radius), (0, 1, 0), out.cross(V((0, 1, 0))), out), bevel=0.05, wear=0.9)
+    return m
+
+
 def bind(obj, weights):
     """weights: функция от Y, връща {кост: тежест}."""
     groups = {n: obj.vertex_groups.new(name=n) for n in BONES}
@@ -734,7 +815,7 @@ def sheet_pose(points, W):
 
 
 def write_poses(poses, places, spots):
-    lines = ["// Прави се от Tools/models/make_hands.py. Не се пипа на ръка.", "// Завъртане на всяка става спрямо покоя, в осите на модела. Редът на костите е в ArmBones.", "",
+    lines = ["#pragma once", "", "// Прави се от Tools/models/make_hands.py. Не се пипа на ръка.", "// Завъртане на всяка става спрямо покоя, в осите на модела. Редът на костите е в ArmBones.", "",
              "inline const TCHAR* const ArmBones[] = { " + ", ".join(f'TEXT("{n}")' for n in BONES) + " };", ""]
     for name, (note, spot) in spots.items():
         lines += [f"/** {note} */", f"inline const FVector {name}({', '.join(f'{v:.4f}' for v in spot)});"]
@@ -757,6 +838,15 @@ def section(angle):
     x, z = L.axis_at(0.0)
     q = round_arm(angle, 0.0)
     return math.hypot(q.x - x, q.z - z)
+
+
+def export(obj):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.fbx(filepath=str(ASSETS / "Models" / f"{obj.name}.fbx"), use_selection=True, object_types={"MESH"}, mesh_smooth_type="FACE",
+                             use_tspace=False, colors_type="LINEAR", add_leaf_bones=False, bake_anim=False, path_mode="STRIP")
+    print("MODEL", obj.name, [round(d * 100, 1) for d in obj.dimensions], len(obj.data.polygons), [m.name for m in obj.data.materials])
 
 
 def export_rig(rig, arm):
@@ -805,13 +895,12 @@ def main():
     bpy.context.view_layer.objects.active = glove
     bpy.ops.object.join()
     glove.name = glove.data.name = "SK_Arm"
-    clock = make_arm.watch((L.CENTER_X, 0.0), section).build()
-    # Старият SM_Watch остава за старите хватове, докато и те минат към новата ръка.
+    clock = watch((L.CENTER_X, 0.0), section).build()
     clock.name = clock.data.name = "SM_Watch_Wide"
     if "--preview" in ARGS:
         preview(Path(ARGS[ARGS.index("--preview") + 1]), glove, clock, poses, {"Phone": phone, "Sheet": sheet}, center)
         return
-    make_arm.export(clock)
+    export(clock)
     glove.parent = rig
     glove.modifiers.new("Armature", "ARMATURE").object = rig
     export_rig(rig, glove)

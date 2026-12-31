@@ -113,8 +113,8 @@ def build_textures():
     for model, kinds in library_textures().items():
         for kind, path in kinds.items():
             files[f"T_{model}_{kind}"] = path
-    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", "T_Skin_diffuse", "T_Skin_nor_dx", "T_Skin_arm",
-                 "T_Camo", "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
+    for name in ("T_Signs", "T_Signs_ARM", "T_Cabin", "T_Cabin_ARM", 
+                 "T_Scratch_arm", "T_Webbing_nor_dx", "T_Webbing_arm",
                  "T_Steam", "T_Steam_arm", "T_Drops_nor_dx", "T_Drops_arm", "T_Puff_arm", "T_Radio", "T_Radio_arm", "T_Passage", "T_Passage_arm", "T_Reactor", "T_Reactor_arm", "T_Missile", "T_Missile_arm", "T_Access", "T_Access_arm",
                  "T_Ballast", "T_Ballast_arm", "T_Bridge", "T_Bridge_arm", "T_Bridge_Screen", "T_Plan_1_arm", "T_Plan_2_arm", "T_HullTile_diffuse", "T_HullTile_nor_dx", "T_HullTile_arm",
                  "T_Phone_diffuse", "T_Phone_arm", "T_Phone_nor_dx",
@@ -163,8 +163,6 @@ SURFACES = {
     "Ceramic": ("scuffed_cement", (0.56, 0.51, 0.41), 0.45, 0.0, 0.0, {"Normal": 0.35, "Tiling": 4.0, "Dirt": 0.7}),
     "Bakelite": ("scuffed_cement", (0.03, 0.016, 0.011), 0.5, 0.0, 0.0, {"Normal": 0.4, "Tiling": 2.0}),
     "Burnt": ("scuffed_cement", (0.014, 0.012, 0.011), 1.1, 0.0, 0.3, {"Tiling": 4.0, "Normal": 1.4}),
-    "SleeveThread": ("scuffed_cement", (0.035, 0.045, 0.062), 0.9, 0.0, 0.0, {"Normal": 0.2}),
-    "ButtonPlastic": ("scuffed_cement", (0.012, 0.016, 0.026), 0.45, 0.0, 0.0, {"Normal": 0.1, "Tiling": 8.0}),
     "WatchBody": ("scuffed_cement", (0.012, 0.012, 0.013), 0.75, 0.0, 0.0, {"Normal": 0.5, "Tiling": 10.0}),
     "Glove": ("scuffed_cement", (0.022, 0.021, 0.02), 0.7, 0.0, 0.0, {"Normal": 1.2, "Tiling": 6.0}),
     # Каютата и столовата. По-чисти са от електроотсека: тук се живее.
@@ -370,41 +368,13 @@ def skin_profile():
     return profile
 
 
-def skin_material():
-    """Кожа: светлината влиза вътре и сенките се зачервяват. Пръстите едва се движат, както при отпусната ръка."""
-    g = Graph("M_Skin")
-    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
-    g.material.set_editor_property("subsurface_profile", skin_profile())
-    diffuse = g.texture("BaseColor", "Textures/T_Skin_diffuse")
-    normal = g.texture("Normal", "Textures/T_Skin_nor_dx", None, SAMPLER.SAMPLERTYPE_NORMAL)
-    arm = g.texture("ARM", "Textures/T_Skin_arm", None, SAMPLER.SAMPLERTYPE_MASKS)
-    # Квадратът усилва разликите: вени, гънки и мръсотия личат и на силна светлина.
-    rgb = (diffuse[0], "RGB")
-    tone = g.lerp(rgb, g.mul(g.mul(rgb, rgb), 2.0), 0.35)
-    tone = g.lerp(tone, g.grey((diffuse[0], "RGB")), 0.46)
-    g.output(g.mul(tone, g.vector("Tint", 0.215, 0.212, 0.208)), "BASE_COLOR")
-    g.output((normal[0], "RGB"), "NORMAL")
-    g.output((arm[0], "R"), "AMBIENT_OCCLUSION")
-    g.output((arm[0], "G"), "ROUGHNESS")
-    g.output(g.node("Constant", r=0.4), "SPECULAR")
-    g.output(g.node("Constant", r=1.0), "OPACITY")
-    # Зеленият канал на върха е колко се сгъва точката, синият е кой пръст е.
-    vertex = g.node("VertexColor")
-    turn = g.add(g.mul(g.node("Time"), 0.11), g.mul((vertex[0], "B"), 0.45))
-    bend = g.mul(g.mul(g.node("Sine", {"": turn}, period=1.0), (vertex[0], "G")), g.scalar("FingerSway", 0.16))
-    push = g.node("Transform", {"": g.mul(bend, g.node("Constant3Vector", constant=color(1, 0, 0)))},
-                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
-    g.output(push, "WORLD_POSITION_OFFSET")
-    g.finish(nanite=True)
-
-
-def camo_material(name="M_Camo", print_name="T_Camo", tiling=4.55):
+def camo_material():
     """Плътен памучен плат с камуфлаж: шарката е отпечатана, а тъканта отдолу се вижда."""
-    g = Graph(name)
+    g = Graph("M_CamoFine")
     g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLOTH)
     coordinates = g.node("TextureCoordinate")
     weave_uv = g.mul(coordinates, g.scalar("Weave", 9.0))
-    print_ = g.texture("Print", f"Textures/{print_name}", g.mul(coordinates, g.scalar("Print", tiling)))
+    print_ = g.texture("Print", "Textures/T_CamoFine", g.mul(coordinates, g.scalar("Print", 3.26)))
     weave = g.texture("BaseColor", "Textures/T_denim_fabric_05_diffuse", weave_uv)
     normal = g.texture("Normal", "Textures/T_denim_fabric_05_nor_dx", weave_uv, SAMPLER.SAMPLERTYPE_NORMAL)
     arm = g.texture("ARM", "Textures/T_denim_fabric_05_arm", weave_uv, SAMPLER.SAMPLERTYPE_MASKS)
@@ -421,7 +391,7 @@ def camo_material(name="M_Camo", print_name="T_Camo", tiling=4.55):
     g.output(g.node("Constant", r=0.25), "SPECULAR")
     g.output(g.node("Constant3Vector", constant=color(0.010, 0.012, 0.016)), "SUBSURFACE_COLOR")
     g.output(g.node("Constant", r=0.45), "CUSTOM_DATA0")
-    return g.finish(nanite=True)
+    return finish_skinned(g)
 
 
 def glove_material():
@@ -490,10 +460,7 @@ def build_hands():
     glove_material()
     wrist_material()
     trim = trim_material()
-    camo = camo_material("M_CamoFine", "T_CamoFine", 3.26)
-    MEL.set_base_material_usage(camo, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
-    MEL.recompile_material(camo)
-    save(camo)
+    camo_material()
     instance("MI_SleeveButton", trim, None, {"Color": (0.012, 0.016, 0.026)}, {"Roughness": 0.38})
     options = unreal.FbxImportUI()
     options.set_editor_properties({"import_mesh": True, "import_materials": False, "import_textures": False, "import_as_skeletal": True, "import_animations": False,
@@ -569,16 +536,13 @@ def watch_glass_material():
 
 
 def build_arm_materials():
-    """Само материалите на ръката и часовника."""
-    skin_material()
-    camo_material()
+    """Само материалите на часовника. Ръцете са в build_hands."""
     coated_material()
     webbing_material()
     watch_glass_material()
     instance("MI_WatchCase", asset("Materials/M_Coated"))
     instance("MI_WatchBolt", asset("Materials/M_Coated"), None, {"Color": (0.09, 0.09, 0.095)}, {"Metallic": 1.0, "Roughness": 0.42, "Scratches": 0.8})
-    for name in ("SleeveThread", "ButtonPlastic", "WatchBody"):
-        surface_instance(name)
+    surface_instance("WatchBody")
 
 
 def glass_material():
@@ -1201,7 +1165,6 @@ def build_steam_materials():
 
 def build_materials():
     surface_material()
-    skin_material()
     prop, glass = prop_material(), glass_material()
     for make in (glow_material, spark_material, label_material, smoke_material):
         make()
@@ -1233,12 +1196,10 @@ def build_materials():
 # ---------------------------------------------------------------- Модели
 
 def slot_material(slot):
-    if slot == "Skin":
-        return asset("Materials/M_Skin")
     if slot == "Glow":
         return asset("Materials/M_Glow")
-    if slot in ("Camo", "Webbing"):
-        return asset(f"Materials/M_{slot}")
+    if slot == "Webbing":
+        return asset("Materials/M_Webbing")
     if slot == "Phone_glass":
         return asset("Materials/MI_PhoneGlass")
     if slot == "Watch_glass":
@@ -1433,7 +1394,7 @@ def build_items():
     item("DA_Strap", "Каиш", "Strap", 0, "", "SM_Strap", "Гладък кожен каиш с катарама.")
     item("DA_Long_Screwdriver", "Дълга отвертка", "Screwdriver", 0, "", "SM_flathead_screwdriver", "Тежка, с гладка дръжка.")
     item("DA_Bunk_Spring", "Пружина от койка", "Spring", 0, "", "SM_Bunk_Spring", "Здрава пружина с кука на всеки край.")
-    # В ръката. twist_axis е числото, което пише make_arm.py --hold.
+    # В ръката. twist_axis е посоката към лакътя: ELBOW_WAY в make_hands.py.
     phone = struct(unreal.HoldPose, hand=unreal.HandPose.PHONE, place=vec((29.5, 13, -8.5)), turn=unreal.Rotator(roll=7, pitch=6, yaw=-8),
                    close_place=vec((24, 0, -0.4)), close_turn=unreal.Rotator(0, 0, 0), back_turn=unreal.Rotator(roll=-38, pitch=4, yaw=6), close_view_angle=54.0, twist_axis=vec((0.45, -0.601, -0.661)), note=PHONE_NOTE)
     item("DA_Phone", "Стар телефон", "Tool", 0, "", "SM_Phone", "Служебен телефон. Екранът е счупен и не светва. Копчетата се четат.", hold=phone)
@@ -1577,7 +1538,7 @@ WARNING = ("Играта има мигащи светлини, искри, въ�
 
 CREDITS = (
     ("НЕРЕЙ", "Идея и дизайн: Борис Велинов\nРазработка: с помощта на Claude Code"),
-    ("МОДЕЛИ И ТЕКСТУРИ, CC0", "Poly Haven (polyhaven.com)\nHuman Base Meshes: Blender Studio, „Hand - Realistic“ от Dan Ulrich"),
+    ("МОДЕЛИ И ТЕКСТУРИ, CC0", "Poly Haven (polyhaven.com)\nHuman Base Meshes: Blender Studio"),
     ("РЪКАВИЦИТЕ, CC BY 4.0", "„military glove“ от alixor22 (sketchfab.com/alixor22), променени: цвят, форма, кости\nЛиценз: creativecommons.org/licenses/by/4.0"),
     ("ЗВУЦИ, CC0", "Записи от архива на USC, качени от Craig Smith в Internet Archive\n100 CC0 metal and wood SFX, OpenGameArt\nМузика на края: „Emotional Piano“ от Centurion_of_war, OpenGameArt"),
     ("ГЛАСЪТ НА КАПИТАНА", "Синтезиран глас „dimitar“ от проекта Piper"),

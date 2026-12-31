@@ -326,6 +326,18 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | Билд Shipping | `check_launch.py`: 0 замръзвания от 6 |
 | Записи | от билда от 29.12.2026, 18:46 нататък остават годни: нивото не е сменено |
 
+Новите ръце с ръкавици (31.12.2026), в билд Development, извън редактора:
+| Какво | Проверка |
+|---|---|
+| Бързи тестове | 42 от 42, през Unreal |
+| Цялата игра | `Nerey.Playthrough`, пусната сама: от предупреждението през деветте загадки до добрия край, авторите и менюто, после рестарт и загуба |
+| Всички други тестове | 21, пуснати един след друг. 20 минаха веднага. `Nerey.Radio` падна, защото прескача каютата, а не даваше ключ 1 за загадка 6: поправен е тестът, играта не е засегната. След поправката минава и той, в последния билд |
+| Скорост на „Висока“, 1920x1080 | цялата игра 89 FPS средно, 66 за най-бавния 1%; коридорът с пара 70 и 63; ракетният пулт 83 и 64; баластът 83 и 68; мостикът 94 и 76; изстрелването 101 и 79; с вдигнат часовник 96, с телефон 106 |
+| Билд Shipping | `check_shipping.py`: предупреждение, меню, интро, събуждане с новата ръка, ходене, пауза. `check_launch.py`: 0 замръзвания от 8 |
+| Записи | нивото и предметите в него не са местени |
+| Снимки за автора | `Nerey/Saved/Screenshots/Ръце`, не са в Git |
+| Не е проверено | игра от човек, хватовете в самия Shipping (същият код е минал в Development), другите нива на графиката, екран, различен от 16:9, друг компютър |
+
 ### Място в Git LFS
 Безплатният лимит на GitHub е 10 GB място и 10 GB трафик на месец ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)).
 | Какво | Колко |
@@ -343,7 +355,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 - Ако Claude Code не намира `uvx`: затвори приложението напълно и го пусни пак.
 
 ## Unreal проект
-Пускане на играта (най-новият билд, 30.12.2026, 20:56). Не иска Unreal:
+Пускане на играта (най-новият билд, 31.12.2026, 03:53). Не иска Unreal:
 ```powershell
 & "C:\Users\boris\Documents\GitHub\escape-room\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -380,7 +392,7 @@ Unreal Editor се отваря, C++ проектът се компилира и
 | `Nerey/Tools/make_voice.py` | гласът на капитана |
 | `Nerey/Tools/check_launch.py` | пуска готовата игра много пъти и брои замръзванията |
 | `Nerey/Tools/check_shipping.py` | управлява готовата игра с истинска мишка и клавиатура и снима |
-| `Nerey/Tools/models/make_arm.py`, `arm_textures.py` | ръката, ръкавът, часовникът и камуфлажът |
+| `Nerey/Tools/models/make_hands.py`, `hand_textures.py`, `hands_layout.py`, `arm_textures.py` | ръцете, ръкавът, часовникът, позите и текстурите им |
 | `Nerey/Saved/layout.json` | къде е всичко в нивото, за `check_layout.py` |
 | `Nerey/SourceAssets/Downloads` | свалените CC0 файлове, не са в Git |
 | `Nerey/Saved` | снимки, логове и звукозапис от тестовете, не е в Git |
@@ -618,7 +630,7 @@ uv run --with pillow --with numpy python Nerey\Tools\models\plan_signs.py "C:\Pr
 ```powershell
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="$PWD\Nerey\Nerey.uproject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -prereqs -archive -archivedirectory="$PWD\Builds\Shipping"
 ```
-Деветте загадки и краищата са в билда Shipping от 30.12.2026, 20:56. Пускане:
+Деветте загадки и краищата са в билда Shipping от 31.12.2026, 03:53. Пускане:
 ```powershell
 & "$PWD\Builds\Shipping\Windows\Nerey.exe"
 ```
@@ -700,12 +712,9 @@ uv run --with pillow --with numpy python Nerey\Tools\models\phone_signs.py "C:\P
 & "C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Nerey\Nerey.uproject" -run=pythonscript -script="$PWD\Nerey\Tools\build_prototype.py" -unattended -AllowCommandletRendering
 ```
 
-**Стара ръка, вече не се ползва в играта:** първо камуфлажът, драскотините и каишката, после моделът и кожата (около 1 минута, от които 15 секунди е симулацията на ръкава):
+Драскотините и каишката на часовника, само ако се сменят:
 ```powershell
 uv run --with pillow --with numpy python Nerey\Tools\models\arm_textures.py
-```
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P Nerey\Tools\models\make_arm.py
 ```
 
 ### Новите ръце с ръкавици
@@ -774,7 +783,7 @@ uv run --with piper-tts --with soundfile --with numpy --with scipy python Nerey\
 uv run --with pillow --with numpy python Nerey\Tools\make_icons.py
 ```
 
-Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `ballast_materials` за водата и екрана с камерите (а `ballast_blueprints` прави само Blueprints на загадка 7, `bridge_blueprints` само пулта на мостика, а `bridge_materials` табелите, екраните и скалите), `access_materials` за телефона, картата и таблото, а `arm_materials` за ръката и часовника. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
+Само част от етапите: преди последната команда задай `$env:NEREY_STEPS = "items,ui,blueprints,level"`. След `ui` винаги пускай и `blueprints`. Етап `steam_materials` прави само материалите на коридора с пара, а `radio_materials` тези на радиорубката. `passage_materials` е за табелите на отсеците, `reactor_materials` за скалите на реактора, `missile_materials` за табелите на ракетния отсек, `ballast_materials` за водата и екрана с камерите (а `ballast_blueprints` прави само Blueprints на загадка 7, `bridge_blueprints` само пулта на мостика, а `bridge_materials` табелите, екраните и скалите), `access_materials` за телефона, картата и таблото, `arm_materials` за часовника, а `hands` внася ръцете с материалите им. Само някои ресурси: `$env:NEREY_ONLY = "^SM_Cabin"` (за textures, models и sounds), а в Blender: `-- --only "Cabin"`. Етапите `sounds` и `blueprints` презаписват и файлове, които не си променял: преди commit ги върни с Git, за да не расте LFS.
 
 За скорост без ограничение: `t.MaxFPS 0, ` пред `Automation RunTests`.
 
@@ -847,6 +856,9 @@ Claude Code вече чете записа, но се свързва само п
 - [ ] Авторът казва за загадка 8: карането, сонарът, камерите, ръката, звуците, трудността. Въпроси 17, 18 и 19 в [GDD.md](GDD.md).
 
 ## Известни проблеми
+- **Билдът пада с „redefinition“, а редакторът се компилира:** в билда всички файлове се сливат в един. Общ `.inl` или `.h` иска `#pragma once`.
+- **Краят на ръкава се вижда отворен при далечен лост:** ръкавът стига до `SLEEVE_TOP` в `make_hands.py`. Никой тест не го хваща: гледай снимките.
+- **Китката свети в ярко червено отдолу:** Subsurface Profile с пълна сила. В `wrist_material()` `OPACITY` е 0.3.
 - **Модел излиза на сиви квадрати пред външните камери:** той е повторен (Instanced Static Mesh), а материалът няма разрешение за това. За `M_Surface` се дава в `build_ballast_materials()`. След стъпка `materials` пусни и `ballast_materials`.
 - **`missing usage flag Nanite` в лога на билда:** в редактора всичко е наред, а в билда се вижда предупреждение и част от екрана може да липсва. Материал върху модел с Nanite иска `finish(nanite=True)` в `build_prototype.py`. Търси `usage flag` в лога на билда след всеки нов екран.
 - **Тест в билда замръзва на старта:** на 29.12.2026 билдът Development замръзна 2 от 16 пъти, а готовата игра (Shipping) 0 от 16, и старата, и новата. Познатият проблем е само при тестовете.
@@ -884,6 +896,7 @@ Claude Code вече чете записа, но се свързва само п
 - **Картинка в инвентара е розова мрежа:** снета е, преди материалът да се е сглобил. Пусни `Nerey.Icons` пак.
 - **Тест гърми с `CopyBox.right <= SubresourceWidth`:** прозорецът е бил минимизиран точно при снимка. Пусни го пак и не го минимизирай.
 - **`Nerey.Playthrough` пада, ако е пуснат след други тестове:** предупреждението за мигащи светлини е само веднъж на пускане. Пусни го сам или пръв.
+- **Кратък тест пада, защото липсва предмет:** тестовете, които започват по средата, получават предметите от `SkipTo()` в `NereyPlaythroughTest.cpp`. Нова загадка с предмет от по-рано иска ред и там.
 - **`Nerey.Radio` веднъж даде 3 грешки за вратата на ракетния отсек:** в билда отпреди телефона. След това не се повтори, причината не е търсена.
 - **Тест стои на място, защото е натиснат Esc на истинската клавиатура:** `Nerey.Held` сам продължава след паузата. При другите не пипай, докато вървят.
 - **Предмет в ръката е прегорял от фенера:** той е на 20 см от него. Затова лъчът се отмества и отслабва, докато героят държи нещо (`UpdateGaze`).
@@ -925,7 +938,7 @@ Claude Code вече чете записа, но се свързва само п
 - **SizeBox не спазва размера:** от Python свойството `width_override` не стига, трябва функцията `set_width_override`.
 - **Парата изглежда като черен дим на ниска графика:** облачетата не се осветяват. Нужни са `EffectsQuality` поне 1 и `r.VolumetricFog` 1 (`Core/NereyUserSettings.cpp`).
 - **Кожата прегаря:** Subsurface Profile пропуска светлина през ръката, защото тя не хвърля сянка. Затова в `SSP_Skin` пропускането е спряно (`transmission_tint_color` и `extinction_scale`).
-- **Платът в Blender пропада през тялото или прилепва като чорап:** стените на тялото гледат навътре. Виж `draped()` в `make_arm.py`.
+- **Платът в Blender пропада през тялото или прилепва като чорап:** стените на тялото гледат навътре. Виж `simulate_sleeve()` в `make_hands.py`.
 - **Черният часовник изглежда сив:** екранът го огрява отпред. Рамката и ръката са с отделни светлини (`Glow` и `CaseGlow` в `WristWatchComponent.cpp`).
 - **Димът с материал Volume върху куб** се рисуваше гъст, каквото и число да се зададе. Вместо него има равномерна мъгла и облачета (`SmokeComponent`).
 - **Табела трепти:** картинката е твърде близо до плочката. Нужни са поне 0.1 см.

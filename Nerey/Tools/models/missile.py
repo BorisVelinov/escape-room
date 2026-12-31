@@ -13,7 +13,7 @@ from room import ALONG_X, flange, handwheel
 from shapes import FLOOR, Frame, Model, rounded
 
 FACE = Frame((0, 0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0))
-GRIP = 1.7                      # радиусът на дръжките: същият е в make_arm.py
+GRIP = 1.7                      # радиусът на дръжките: същият е в make_hands.py
 RING = 8                        # колко излизат фланците на шахтите
 
 

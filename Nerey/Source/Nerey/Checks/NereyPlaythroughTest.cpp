@@ -2451,13 +2451,16 @@ private:
 			{
 				GetGameWorld()->GetSubsystem<UStorySubsystem>()->CompletePuzzle(Number);
 			}
+			if (Solved >= 3)
+			{
+				// Каютата е прескочена: ключ 1 е от сейфа и трябва за загадка 6.
+				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Key_1.DA_Key_1")));
+			}
 			if (Solved >= 4)
 			{
 				// Радиорубката е прескочена: картата е у играча, а думата е позната.
 				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_ReactorCard.DA_ReactorCard")));
 				PhoneWord = GetLock()->GetWord();
-				// Каютата също: ключ 1 е от сейфа.
-				GetHero()->ReceiveItem(LoadObject<UItemDefinition>(nullptr, TEXT("/Game/Nerey/Items/DA_Key_1.DA_Key_1")));
 				GetHero()->RememberCode(TEXT("725"));
 			}
 		});

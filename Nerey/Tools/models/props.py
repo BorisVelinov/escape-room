@@ -1,4 +1,4 @@
-"""Предмети, с които се играе, лампите и моделите от Poly Haven. Ръката с часовника е в make_arm.py."""
+"""Предмети, с които се играе, лампите и моделите от Poly Haven. Ръката с часовника е в make_hands.py."""
 import math
 from pathlib import Path
 
